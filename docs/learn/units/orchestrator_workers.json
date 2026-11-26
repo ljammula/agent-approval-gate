@@ -1,0 +1,65 @@
+{
+  "id": "orchestrator_workers",
+  "title": "Orchestrator-workers",
+  "aliases": [
+    "multi-agent collaboration"
+  ],
+  "sources": {
+    "gulli": 7,
+    "anthropic": "orchestrator-workers"
+  },
+  "path": "autonomy",
+  "requires": [
+    "parallelization"
+  ],
+  "problem": "A weekly brief needs several different looks at the ledger and outcomes, and one prompt cannot hold them all.",
+  "flow": [
+    "brief task --> [1 orchestrator splits] --> up to 3 workers",
+    "workers --> [2 combine] --> report"
+  ],
+  "cost": "More calls and a combine step that can drop or distort a worker's finding.",
+  "not_for": "work that one agent does in a single pass",
+  "confused_with": [
+    {
+      "id": "parallelization",
+      "difference": "there code fixes the pieces; here a model decides them per task"
+    }
+  ],
+  "switch": "orchestrate: {max_workers: 3}",
+  "scenario": {
+    "example": "delivery",
+    "text": "a brief over the ledger and outcomes"
+  },
+  "code": {
+    "file": "agents/runtime/orchestrate.py",
+    "phase": 17
+  },
+  "eval": {
+    "ref": "delivery/brief-workers",
+    "walk": "make walk P=orchestrator_workers",
+    "file": "examples/delivery/evals/brief-workers.yaml"
+  },
+  "checks": [
+    {
+      "question": "What caps the fan-out?",
+      "options": [
+        {
+          "text": "At most three workers",
+          "correct": true,
+          "why": "The count is fixed in the spec, not chosen by the model."
+        },
+        {
+          "text": "Whatever the orchestrator wants",
+          "correct": false,
+          "why": "An unbounded fan-out is unbounded cost."
+        },
+        {
+          "text": "One worker per ledger row",
+          "correct": false,
+          "why": "That would grow with the data."
+        }
+      ]
+    }
+  ],
+  "out_of_scope": null
+}

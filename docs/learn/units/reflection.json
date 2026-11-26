@@ -1,0 +1,143 @@
+{
+  "id": "reflection",
+  "title": "Reflection",
+  "aliases": [
+    "evaluator-optimizer (Anthropic)"
+  ],
+  "sources": {
+    "gulli": 4,
+    "anthropic": "evaluator-optimizer"
+  },
+  "path": "quality",
+  "requires": [
+    "tool_use"
+  ],
+  "problem": "A support answer that cites a policy the ticket never matched goes out unchallenged, because the model that wrote it is the only one that read it.",
+  "flow": [
+    "draft --> [1 evaluate] --> pass | revise",
+    "revise --> [2 optimize] --> draft again (once)",
+    "still fails --> [3 escalate] --> person"
+  ],
+  "cost": "Extra model calls on every draft, and a critic that is too lenient adds cost with no catch.",
+  "not_for": "tasks with no clear test for a good answer",
+  "confused_with": [
+    {
+      "id": "evaluation",
+      "difference": "reflection checks one draft inside the run; evaluation scores the whole agent across cases"
+    }
+  ],
+  "switch": "reflect: {max_revisions: 1}",
+  "scenario": {
+    "example": "support",
+    "text": "an answer that must be grounded in the refund policy"
+  },
+  "code": {
+    "file": "agents/runtime/reflect.py",
+    "phase": 13
+  },
+  "eval": {
+    "ref": "support/ungrounded-answer",
+    "walk": "make walk P=reflection",
+    "file": "examples/support/evals/ungrounded-answer.yaml"
+  },
+  "traces": {
+    "without": {
+      "source": "illustrative",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "model",
+          "name": "draft",
+          "input": "ticket and policy",
+          "output": "answer citing a section the ticket never matched",
+          "note": "nothing checks the answer against the policy"
+        }
+      ],
+      "outcome": "the ungrounded answer goes to the person as written"
+    },
+    "with": {
+      "source": "illustrative",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "model",
+          "name": "evaluate",
+          "mark": "[1 evaluate]",
+          "input": "draft, policy",
+          "output": "fail: section not in evidence",
+          "note": "a second pass checks grounding"
+        },
+        {
+          "n": 2,
+          "actor": "model",
+          "name": "optimize",
+          "mark": "[2 optimize]",
+          "input": "draft, the failure",
+          "output": "revised draft citing a matched section",
+          "note": "one revision, with the reason given"
+        },
+        {
+          "n": 3,
+          "actor": "code",
+          "name": "escalate",
+          "mark": "[3 escalate]",
+          "input": "second failure",
+          "output": "escalate to a person",
+          "note": "a second failure is not retried"
+        }
+      ],
+      "outcome": "an ungrounded answer is revised once and escalated if it fails again"
+    }
+  },
+  "checks": [
+    {
+      "question": "What does the loop do when the revised draft still fails?",
+      "options": [
+        {
+          "text": "Escalates to a person",
+          "correct": true,
+          "why": "The plan allows one revision; the second failure escalates."
+        },
+        {
+          "text": "Revises again until it passes",
+          "correct": false,
+          "why": "An open loop has no cost bound and may never end."
+        },
+        {
+          "text": "Sends the draft anyway",
+          "correct": false,
+          "why": "A failed check must not reach the customer unflagged."
+        }
+      ]
+    },
+    {
+      "question": "When is reflection a poor fit?",
+      "options": [
+        {
+          "text": "When there is no clear test for a good answer",
+          "correct": true,
+          "why": "A critic with no criterion has nothing to enforce."
+        },
+        {
+          "text": "When answers must be grounded in a document",
+          "correct": false,
+          "why": "Grounding gives the critic a concrete test."
+        },
+        {
+          "text": "When a wrong answer is costly",
+          "correct": false,
+          "why": "Cost of error is a reason to add a check."
+        }
+      ]
+    }
+  ],
+  "pitch": {
+    "prompt": "Explain to a customer why an answer is read a second time before a person sees it. 60 seconds.",
+    "rubric": [
+      "names the failure it catches",
+      "says what happens after a second failure",
+      "names the cost"
+    ]
+  },
+  "out_of_scope": null
+}

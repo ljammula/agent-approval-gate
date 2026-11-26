@@ -1,0 +1,58 @@
+{
+  "id": "mcp",
+  "title": "Model Context Protocol",
+  "aliases": [],
+  "sources": {
+    "gulli": 10,
+    "anthropic": null
+  },
+  "path": "autonomy",
+  "requires": [
+    "tool_use"
+  ],
+  "problem": "Every agent would need its own glue to reach each read tool, and each integration is built again.",
+  "flow": [
+    "agent --> [1 call over MCP] --> server",
+    "server --> [2 mount read tools] --> result"
+  ],
+  "cost": "A server to run, and tools it exposes are a surface to secure.",
+  "not_for": "a single tool used in one place",
+  "confused_with": [],
+  "switch": "MCP server per example",
+  "scenario": {
+    "example": "delivery",
+    "text": "agents reach read tools through one MCP server"
+  },
+  "code": {
+    "file": "core/api/mcpapi/server.go",
+    "phase": 4
+  },
+  "eval": {
+    "ref": "delivery/mcp-claim",
+    "walk": "make walk P=mcp",
+    "file": "examples/delivery/evals/mcp-claim.yaml"
+  },
+  "checks": [
+    {
+      "question": "What does MCP give the agent?",
+      "options": [
+        {
+          "text": "One standard way to claim work and call tools",
+          "correct": true,
+          "why": "A shared protocol stops each tool needing its own glue."
+        },
+        {
+          "text": "A way to skip approval",
+          "correct": false,
+          "why": "Proposals still go to the gate."
+        },
+        {
+          "text": "Direct database access",
+          "correct": false,
+          "why": "MCP exposes tools; it does not open the database."
+        }
+      ]
+    }
+  ],
+  "out_of_scope": null
+}

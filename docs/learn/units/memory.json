@@ -1,0 +1,58 @@
+{
+  "id": "memory",
+  "title": "Memory management",
+  "aliases": [],
+  "sources": {
+    "gulli": 8,
+    "anthropic": "augmented LLM (memory)"
+  },
+  "path": "autonomy",
+  "requires": [
+    "tool_use"
+  ],
+  "problem": "An agent proposing again on a subject it already proposed on has no way to know it was rejected.",
+  "flow": [
+    "task --> [1 read ledger] --> earlier proposals on the subject",
+    "ledger --> [2 include] --> prompt"
+  ],
+  "cost": "More prompt text, and a stale memory can mislead.",
+  "not_for": "tasks where past results do not matter",
+  "confused_with": [],
+  "switch": "memory: ledger",
+  "scenario": {
+    "example": "delivery",
+    "text": "a stuck order that was already proposed on and rejected"
+  },
+  "code": {
+    "file": "agents/runtime/memory.py",
+    "phase": 12
+  },
+  "eval": {
+    "ref": "delivery/ledger-memory",
+    "walk": "make walk P=memory",
+    "file": "examples/delivery/evals/ledger-memory.yaml"
+  },
+  "checks": [
+    {
+      "question": "Where does this repo keep what the agent should remember?",
+      "options": [
+        {
+          "text": "In the ledger the gate already writes",
+          "correct": true,
+          "why": "The record of proposals and decisions doubles as memory."
+        },
+        {
+          "text": "In the model's weights",
+          "correct": false,
+          "why": "Weights are not changed by a run."
+        },
+        {
+          "text": "In a free-text note the agent edits",
+          "correct": false,
+          "why": "A self-edited note would escape review."
+        }
+      ]
+    }
+  ],
+  "out_of_scope": null
+}

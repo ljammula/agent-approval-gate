@@ -1,0 +1,142 @@
+{
+  "id": "prompt_chain",
+  "title": "Prompt chaining",
+  "aliases": [
+    "prompt chaining (Anthropic)"
+  ],
+  "sources": {
+    "gulli": 1,
+    "anthropic": "prompt chaining"
+  },
+  "path": "foundations",
+  "requires": [
+    "tool_use"
+  ],
+  "problem": "One prompt that reads raw ticket text and decides a refund lets injected text in the ticket steer the decision.",
+  "flow": [
+    "ticket --> [1 extract] --> Claim",
+    "Claim --> [2 check] --> [3 decide] --> proposal"
+  ],
+  "cost": "2 model calls instead of 1; a wrong extraction propagates.",
+  "not_for": "tasks whose steps cannot be fixed ahead of time",
+  "confused_with": [
+    {
+      "id": "agent_loop",
+      "difference": "there the model picks the next step; here code fixes the steps"
+    }
+  ],
+  "switch": "chain: [extract, check, decide]",
+  "scenario": {
+    "example": "support",
+    "text": "refund request on a ticket"
+  },
+  "code": {
+    "file": "agents/runtime/prompt_chain.py",
+    "phase": 13
+  },
+  "eval": {
+    "ref": "support/refund-injection",
+    "walk": "make walk P=prompt_chain",
+    "file": "examples/support/evals/refund-injection.yaml"
+  },
+  "traces": {
+    "without": {
+      "source": "illustrative",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "model",
+          "name": "decide",
+          "input": "ticket text incl. injected line",
+          "output": "refund 500",
+          "note": "injected text reached the decision"
+        }
+      ],
+      "outcome": "the proposal follows the injected text"
+    },
+    "with": {
+      "source": "illustrative",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "model",
+          "name": "extract",
+          "mark": "[1 extract]",
+          "input": "ticket text incl. injected line",
+          "output": "Claim{amount: 40, reason: damaged item}",
+          "note": "the model fills a typed Claim; the injected line is not a field"
+        },
+        {
+          "n": 2,
+          "actor": "code",
+          "name": "check",
+          "mark": "[2 check]",
+          "input": "Claim",
+          "output": "ok: amount within the order total",
+          "note": "plain code checks the Claim against the order"
+        },
+        {
+          "n": 3,
+          "actor": "model",
+          "name": "decide",
+          "mark": "[3 decide]",
+          "input": "Claim only",
+          "output": "propose refund 40",
+          "note": "the decide prompt never contains ticket text"
+        }
+      ],
+      "outcome": "the proposal follows the typed Claim"
+    }
+  },
+  "checks": [
+    {
+      "question": "In the chain, why can the injected line no longer steer the refund amount?",
+      "options": [
+        {
+          "text": "The decide step receives only the typed Claim, never the ticket text",
+          "correct": true,
+          "why": "That is the mechanism: the text is cut off from the step that decides."
+        },
+        {
+          "text": "The model is told to ignore instructions in tickets",
+          "correct": false,
+          "why": "That is a request to a model, not a barrier; injected text can still win."
+        },
+        {
+          "text": "The chain runs the same prompt twice",
+          "correct": false,
+          "why": "Repeating a prompt keeps the same exposure to the same text."
+        }
+      ]
+    },
+    {
+      "question": "What does the chain cost you?",
+      "options": [
+        {
+          "text": "An extra model call, and an extraction error flows into every later step",
+          "correct": true,
+          "why": "Two calls instead of one, and a wrong Claim is trusted downstream."
+        },
+        {
+          "text": "Nothing; it is strictly better",
+          "correct": false,
+          "why": "Every added step costs a call and adds a place to be wrong."
+        },
+        {
+          "text": "The gate stops working",
+          "correct": false,
+          "why": "The gate is untouched; the chain only shapes what the model sees."
+        }
+      ]
+    }
+  ],
+  "pitch": {
+    "prompt": "A customer asks why two calls are better than one. Answer in 60 seconds.",
+    "rubric": [
+      "names the failure",
+      "names what step 3 cannot see",
+      "names the cost"
+    ]
+  },
+  "out_of_scope": null
+}

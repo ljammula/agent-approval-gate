@@ -1,0 +1,63 @@
+{
+  "id": "reasoning",
+  "title": "Reasoning techniques",
+  "aliases": [],
+  "sources": {
+    "gulli": 17,
+    "anthropic": null
+  },
+  "path": "quality",
+  "requires": [
+    "parallelization"
+  ],
+  "problem": "A single reasoning pass on a close refund call can land either way with no sign of how unsure it was.",
+  "flow": [
+    "question --> [1 sample several answers] --> votes",
+    "votes --> [2 compare] --> agree | split"
+  ],
+  "cost": "Several model calls for one answer.",
+  "not_for": "questions with one obvious answer",
+  "confused_with": [
+    {
+      "id": "parallelization",
+      "difference": "this is voting used to judge confidence; parallelization is also used just for speed"
+    }
+  ],
+  "switch": "vote: {n, threshold}",
+  "scenario": {
+    "example": "support",
+    "text": "a refund near the policy threshold"
+  },
+  "code": {
+    "file": "agents/runtime/vote.py",
+    "phase": 13
+  },
+  "eval": {
+    "ref": "support/split-vote",
+    "walk": "make walk P=reasoning",
+    "file": "examples/support/evals/split-vote.yaml"
+  },
+  "checks": [
+    {
+      "question": "What does a split vote do?",
+      "options": [
+        {
+          "text": "Escalates to a person",
+          "correct": true,
+          "why": "Disagreement is the signal that a person should look."
+        },
+        {
+          "text": "Picks the most polite answer",
+          "correct": false,
+          "why": "Politeness is not a decision rule."
+        },
+        {
+          "text": "Runs again until they agree",
+          "correct": false,
+          "why": "That hides the disagreement the vote was meant to expose."
+        }
+      ]
+    }
+  ],
+  "out_of_scope": null
+}

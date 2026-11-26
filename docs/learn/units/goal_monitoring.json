@@ -1,0 +1,58 @@
+{
+  "id": "goal_monitoring",
+  "title": "Goal setting and monitoring",
+  "aliases": [],
+  "sources": {
+    "gulli": 11,
+    "anthropic": null
+  },
+  "path": "control",
+  "requires": [
+    "human_in_the_loop"
+  ],
+  "problem": "An executed action is recorded as done, but nobody records whether the order was actually delivered by the deadline.",
+  "flow": [
+    "action executed --> [1 set goal and deadline]",
+    "deadline --> [2 record met | missed]"
+  ],
+  "cost": "A goal and deadline per action kind, and storage for the outcome.",
+  "not_for": "actions with no measurable goal",
+  "confused_with": [],
+  "switch": "outcome: {goal, deadline}",
+  "scenario": {
+    "example": "delivery",
+    "text": "a reassigned order that should reach the customer by a deadline"
+  },
+  "code": {
+    "file": "core/outcome/outcome.go",
+    "phase": 16
+  },
+  "eval": {
+    "ref": "delivery/outcome-deadline",
+    "walk": "make walk P=goal_monitoring",
+    "file": "examples/delivery/evals/outcome-deadline.yaml"
+  },
+  "checks": [
+    {
+      "question": "What does the outcome record at the deadline?",
+      "options": [
+        {
+          "text": "Met or missed, for the executed action",
+          "correct": true,
+          "why": "It answers whether the action reached its goal."
+        },
+        {
+          "text": "Only that the action ran",
+          "correct": false,
+          "why": "Running is not the same as working."
+        },
+        {
+          "text": "A score out of ten",
+          "correct": false,
+          "why": "The record is met or missed, not a rating."
+        }
+      ]
+    }
+  ],
+  "out_of_scope": null
+}

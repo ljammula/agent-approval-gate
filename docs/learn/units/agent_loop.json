@@ -1,0 +1,66 @@
+{
+  "id": "agent_loop",
+  "title": "Agent loop",
+  "aliases": [
+    "autonomous agent (Anthropic)",
+    "ReAct"
+  ],
+  "sources": {
+    "gulli": null,
+    "anthropic": "autonomous agents"
+  },
+  "path": "autonomy",
+  "requires": [
+    "prompt_chain"
+  ],
+  "problem": "A stuck order does not say which reads it needs; the next step depends on what the last one returned.",
+  "flow": [
+    "state --> [1 choose tool] --> call",
+    "result --> [2 observe] --> done | step again (capped)"
+  ],
+  "cost": "More model calls, and a step cap is the only thing that ends it.",
+  "not_for": "tasks with a fixed set of steps; use a chain",
+  "confused_with": [
+    {
+      "id": "prompt_chain",
+      "difference": "here the model picks the next step; in a chain code fixes the steps"
+    }
+  ],
+  "switch": "loop: {tools, max_steps}",
+  "scenario": {
+    "example": "delivery",
+    "text": "a bounded investigate loop on a stuck order"
+  },
+  "code": {
+    "file": "agents/runtime/investigate.py",
+    "phase": 15
+  },
+  "eval": {
+    "ref": "delivery/step-cap",
+    "walk": "make walk P=agent_loop",
+    "file": "examples/delivery/evals/step-cap.yaml"
+  },
+  "checks": [
+    {
+      "question": "What ends the loop if the model never finishes?",
+      "options": [
+        {
+          "text": "A step cap that escalates",
+          "correct": true,
+          "why": "The loop is bounded by code, not by the model."
+        },
+        {
+          "text": "The model deciding it is tired",
+          "correct": false,
+          "why": "That is not a bound."
+        },
+        {
+          "text": "A timeout that hides the cause",
+          "correct": false,
+          "why": "The cap escalates with the reason on record."
+        }
+      ]
+    }
+  ],
+  "out_of_scope": null
+}

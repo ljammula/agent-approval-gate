@@ -1,0 +1,157 @@
+{
+  "id": "parallelization",
+  "title": "Parallelization",
+  "aliases": [
+    "sectioning and voting"
+  ],
+  "sources": {
+    "gulli": 3,
+    "anthropic": "parallelization (sectioning, voting)"
+  },
+  "path": "foundations",
+  "requires": [
+    "prompt_chain"
+  ],
+  "problem": "A stuck order needs four independent reads, and a sequential agent waits for each one before it starts the next.",
+  "flow": [
+    "task --> [1 fan out] --> read order | read courier | read alert history | read depot",
+    "reads --> [2 join] --> evidence"
+  ],
+  "cost": "More simultaneous calls; with voting, several model calls for one answer.",
+  "not_for": "steps where one result decides what to read next",
+  "confused_with": [
+    {
+      "id": "orchestrator_workers",
+      "difference": "here code fixes the parallel pieces ahead of time; there a model chooses them per task"
+    }
+  ],
+  "switch": "gather: parallel",
+  "scenario": {
+    "example": "delivery",
+    "text": "gather what is known about a stuck order"
+  },
+  "code": {
+    "file": "agents/runtime/gather.py",
+    "phase": 12
+  },
+  "eval": {
+    "ref": "delivery/parallel-gather",
+    "walk": "make walk P=parallelization",
+    "file": "examples/delivery/evals/parallel-gather.yaml"
+  },
+  "traces": {
+    "without": {
+      "source": "illustrative",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "tool",
+          "name": "read order",
+          "input": "order id",
+          "output": "status",
+          "note": "waits to start until asked"
+        },
+        {
+          "n": 2,
+          "actor": "tool",
+          "name": "read courier",
+          "input": "order id",
+          "output": "courier position",
+          "note": "starts only after step 1 returned"
+        },
+        {
+          "n": 3,
+          "actor": "tool",
+          "name": "read alert history",
+          "input": "order id",
+          "output": "earlier alerts",
+          "note": "starts only after step 2 returned"
+        },
+        {
+          "n": 4,
+          "actor": "tool",
+          "name": "read depot",
+          "input": "order id",
+          "output": "depot notes",
+          "note": "starts only after step 3 returned"
+        }
+      ],
+      "outcome": "the same evidence, gathered one read after another"
+    },
+    "with": {
+      "source": "illustrative",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "code",
+          "name": "fan out",
+          "mark": "[1 fan out]",
+          "input": "order id",
+          "output": "four reads started together",
+          "note": "the reads do not depend on each other"
+        },
+        {
+          "n": 2,
+          "actor": "code",
+          "name": "join",
+          "mark": "[2 join]",
+          "input": "four results",
+          "output": "one evidence record, in a fixed order",
+          "note": "the result matches the sequential one"
+        }
+      ],
+      "outcome": "the same evidence, gathered together"
+    }
+  },
+  "checks": [
+    {
+      "question": "When is it safe to run two reads in parallel?",
+      "options": [
+        {
+          "text": "When neither read needs the other's result",
+          "correct": true,
+          "why": "Independent reads can overlap and the joined result is the same."
+        },
+        {
+          "text": "When the model thinks it would be faster",
+          "correct": false,
+          "why": "Safety depends on the data dependency, not on a guess."
+        },
+        {
+          "text": "Only when they touch the same system",
+          "correct": false,
+          "why": "That has nothing to do with whether one needs the other's output."
+        }
+      ]
+    },
+    {
+      "question": "What is voting, as opposed to sectioning?",
+      "options": [
+        {
+          "text": "Running the same question several times and acting on agreement",
+          "correct": true,
+          "why": "Voting repeats the work to get confidence; sectioning splits different work."
+        },
+        {
+          "text": "Splitting a task into different independent pieces",
+          "correct": false,
+          "why": "That is sectioning."
+        },
+        {
+          "text": "Letting a person pick one of the outputs",
+          "correct": false,
+          "why": "That is approval, which the gate already covers."
+        }
+      ]
+    }
+  ],
+  "pitch": {
+    "prompt": "A colleague asks why the agent reads four things at once. Answer in 60 seconds.",
+    "rubric": [
+      "names the wait in the sequential version",
+      "says the reads do not depend on each other",
+      "names the cost or the limit"
+    ]
+  },
+  "out_of_scope": null
+}

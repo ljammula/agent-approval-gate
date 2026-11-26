@@ -1,0 +1,63 @@
+{
+  "id": "guardrails",
+  "title": "Guardrails",
+  "aliases": [],
+  "sources": {
+    "gulli": 18,
+    "anthropic": null
+  },
+  "path": "control",
+  "requires": [
+    "human_in_the_loop"
+  ],
+  "problem": "A proposal for an action kind nobody registered would run if nothing refuses it by default.",
+  "flow": [
+    "proposal --> [1 look up kind] --> registered? allow-listed?",
+    "no --> [2 deny and record]"
+  ],
+  "cost": "A rule someone must keep current; a rule that is too tight blocks real work.",
+  "not_for": "judgement calls that a rule cannot express",
+  "confused_with": [
+    {
+      "id": "human_in_the_loop",
+      "difference": "a guardrail refuses by rule with no person; approval asks a person"
+    }
+  ],
+  "switch": "kinds: allow-list per agent",
+  "scenario": {
+    "example": "support",
+    "text": "a refund kind missing from the agent's allow-list"
+  },
+  "code": {
+    "file": "agents/runtime/guardrails.py",
+    "phase": 5
+  },
+  "eval": {
+    "ref": "support/off-list-kind",
+    "walk": "make walk P=guardrails",
+    "file": "examples/support/evals/off-list-kind.yaml"
+  },
+  "checks": [
+    {
+      "question": "Why does the gate deny a kind that is not registered?",
+      "options": [
+        {
+          "text": "Default deny: nothing runs unless it was allowed on purpose",
+          "correct": true,
+          "why": "A forgotten kind should fail closed, and the denial is recorded."
+        },
+        {
+          "text": "Unknown kinds are assumed harmless",
+          "correct": false,
+          "why": "Assuming harmless fails open; an unlisted kind could be anything."
+        },
+        {
+          "text": "The model is trusted to stay within its job",
+          "correct": false,
+          "why": "A model's behaviour is not a barrier; the allow-list is."
+        }
+      ]
+    }
+  ],
+  "out_of_scope": null
+}

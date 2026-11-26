@@ -1,0 +1,63 @@
+{
+  "id": "prioritization",
+  "title": "Prioritization",
+  "aliases": [],
+  "sources": {
+    "gulli": 20,
+    "anthropic": null
+  },
+  "path": "control",
+  "requires": [
+    "routing"
+  ],
+  "problem": "When many tasks wait, the ones that matter most can sit behind the ones that arrived first.",
+  "flow": [
+    "tasks --> [1 order by priority] --> claim next",
+    "lowest priority --> [2 still claimed within N claims]"
+  ],
+  "cost": "A starved low priority needs a rule to be served at all.",
+  "not_for": "queues where everything is equal",
+  "confused_with": [
+    {
+      "id": "routing",
+      "difference": "routing picks the handler; prioritization picks which task goes first"
+    }
+  ],
+  "switch": "task priority in the router",
+  "scenario": {
+    "example": "delivery",
+    "text": "an alert for a late order outranks a routine one"
+  },
+  "code": {
+    "file": "core/router/claim.go",
+    "phase": 3
+  },
+  "eval": {
+    "ref": "delivery/priority-claim",
+    "walk": "make walk P=prioritization",
+    "file": "examples/delivery/evals/priority-claim.yaml"
+  },
+  "checks": [
+    {
+      "question": "What stops the lowest priority from waiting forever?",
+      "options": [
+        {
+          "text": "A rule that it is still claimed within N claims",
+          "correct": true,
+          "why": "The router guarantees a floor on how long anything waits."
+        },
+        {
+          "text": "Nothing; low priority just waits",
+          "correct": false,
+          "why": "That is starvation; the plan rules it out."
+        },
+        {
+          "text": "Priority is ignored after an hour",
+          "correct": false,
+          "why": "That would defeat the ordering the priority exists for."
+        }
+      ]
+    }
+  ],
+  "out_of_scope": null
+}
