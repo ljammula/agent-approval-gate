@@ -77,6 +77,16 @@ func contractCreateConflicts(t *testing.T, s gate.Store) {
 	if err := s.Create(ctx, denied); err != nil {
 		t.Errorf("denied row on a subject with a pending one: got %v, want nil", err)
 	}
+	// A retry breaks both rules (same key, subject already pending): the key wins, so the gate
+	// returns the existing intervention instead of denying the retry.
+	if err := s.Create(ctx, row("a1", "k1", "w1", 4)); !errors.Is(err, gate.ErrDuplicateKey) {
+		t.Errorf("same key and a pending subject: got %v, want ErrDuplicateKey", err)
+	}
+	reused := row("a4", "k5", "w9", 5)
+	reused.ID = denied.ID
+	if err := s.Create(ctx, reused); !errors.Is(err, gate.ErrInvalid) {
+		t.Errorf("an id already stored: got %v, want ErrInvalid", err)
+	}
 }
 
 func contractByKey(t *testing.T, s gate.Store) {

@@ -32,6 +32,9 @@ func (s *MemStore) find(id uuid.UUID) int {
 func (s *MemStore) Create(_ context.Context, iv gate.Intervention) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.find(iv.ID) >= 0 {
+		return fmt.Errorf("%w: id %s is already stored", gate.ErrInvalid, iv.ID)
+	}
 	for _, r := range s.rows {
 		if r.ProposedBy == iv.ProposedBy && r.ClientKey == iv.ClientKey {
 			return gate.ErrDuplicateKey

@@ -19,6 +19,7 @@ words:
 
 test:
 	go test -race ./...
+	@if [ -z "$$AAG_TEST_DATABASE_URL" ]; then echo "NOTE: Postgres tests skipped (AAG_TEST_DATABASE_URL unset); run make verify-db for the full check" >&2; fi
 
 DB_URL := postgres://aag:aag@127.0.0.1:55432/aag?sslmode=disable
 
@@ -26,10 +27,13 @@ db-up:
 	docker rm -f aag-test-db >/dev/null 2>&1 || true
 	docker run -d --name aag-test-db -e POSTGRES_USER=aag -e POSTGRES_PASSWORD=aag -e POSTGRES_DB=aag \
 		-p 127.0.0.1:55432:5432 postgres:17-alpine
-	until docker exec aag-test-db pg_isready -U aag -d aag -h 127.0.0.1 >/dev/null 2>&1; do sleep 1; done
+	@n=0; until docker exec aag-test-db pg_isready -U aag -d aag -h 127.0.0.1 >/dev/null 2>&1; do \
+		n=$$((n+1)); if [ $$n -ge 60 ]; then echo "aag-test-db not ready after 60 s" >&2; docker logs aag-test-db >&2; exit 1; fi; \
+		sleep 1; done
 
 db-down:
 	docker rm -f aag-test-db
 
+# verify-db is the full check: the Postgres tests run, and the container goes either way.
 verify-db: db-up
-	AAG_TEST_DATABASE_URL='$(DB_URL)' $(MAKE) verify
+	AAG_TEST_DATABASE_URL='$(DB_URL)' $(MAKE) verify; rc=$$?; $(MAKE) db-down; exit $$rc
