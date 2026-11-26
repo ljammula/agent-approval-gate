@@ -16,8 +16,8 @@ package router
 //	                      each kind keeping the source's sequence
 //	4. (router.Claim)     each candidate goes to TaskStore.ClaimTask until one is recorded
 //
-// Switch: none; the ranking is always on. A source that gives every alert priority 0 gets plain
-// age ranking within the kinds' turns.
+// Switch: none: always on (the router ranks every claim). A source that gives every alert
+// priority 0 gets plain age ranking within the kinds' turns.
 //
 // Scenario: kind "stuck" has a backlog of fresh priority-9 alerts and kind "late" has one
 // priority-0 alert opened 90 minutes ago. After MaxPriority x AgeStep (90 minutes) the old alert
@@ -115,11 +115,10 @@ func clampPriority(p int) int { return max(0, min(MaxPriority, p)) }
 
 func age(a AlertRef, now time.Time) time.Duration { return max(0, now.Sub(a.OpenedAt)) }
 
-// storableSubject: an alert whose kind or subject a text column cannot hold would fail every
-// claim behind it, so it is not offered.
+// storableSubject: an alert whose kind or subject the tasks table cannot hold or index would fail
+// every claim behind it, so it is not offered. The bounds are the gate's own.
 func storableSubject(a AlertRef) bool {
-	return a.Subject.Kind != "" && a.Subject.ID != "" &&
-		gate.Storable(a.Kind) && gate.Storable(a.Subject.Kind) && gate.Storable(a.Subject.ID)
+	return gate.ValidKind(a.Kind) && gate.ValidSubjectKind(a.Subject.Kind) && gate.ValidSubjectID(a.Subject.ID)
 }
 
 // takeLevelsInTurn walks the levels from the highest down and, inside one level, takes the kinds
@@ -167,11 +166,19 @@ func byKindInTurn(in []ranked) []ranked {
 	return out
 }
 
-// safePayload is raw when a jsonb column can hold it, and JSON null otherwise, so one bad
-// payload cannot block the claims behind it.
+// safePayload is raw rewritten as valid JSON that a jsonb column holds, and JSON null when it
+// cannot be: it is not JSON, it holds \u0000, or it is over MaxPayloadBytes. Decoding and encoding
+// again turns lone surrogates and invalid UTF-8 into U+FFFD, so one bad payload cannot block the
+// claims behind it.
 func safePayload(raw json.RawMessage) json.RawMessage {
-	if !json.Valid(raw) || bytes.Contains(raw, []byte(`\u0000`)) {
-		return json.RawMessage("null")
+	null := json.RawMessage("null")
+	var v any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return null
 	}
-	return slices.Clone(raw)
+	out, err := json.Marshal(v)
+	if err != nil || len(out) > MaxPayloadBytes || bytes.Contains(out, []byte(`\u0000`)) {
+		return null
+	}
+	return out
 }

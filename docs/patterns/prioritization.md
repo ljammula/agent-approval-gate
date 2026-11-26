@@ -28,7 +28,7 @@ queues where everything is equal
 
 ## In this repo
 
-Spec switch: `task priority in the router`
+Spec switch: `none: always on (the router ranks every claim)`
 
 Scenario (delivery): an alert for a late order outranks a routine one
 

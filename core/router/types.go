@@ -28,6 +28,8 @@ const (
 	MaxPriority = 9
 	// AgeStep is how long an open alert waits to gain one level of priority.
 	AgeStep = 10 * time.Minute
+	// MaxPayloadBytes bounds the payload of a task; a larger alert payload becomes JSON null.
+	MaxPayloadBytes = 64 * 1024
 )
 
 // PeriodSubjectKind is the subject kind of a scheduled task; its ID is the period's start.
@@ -63,6 +65,9 @@ var (
 	ErrAlreadyFinished = errors.New("task already finished")
 	// ErrNotThisAgent: the caller is not an agent, or not the agent the call is for.
 	ErrNotThisAgent = errors.New("the caller is not this agent")
+	// ErrUnstorableTask: the store refused the task row itself (a value its columns or indexes
+	// cannot hold). Claim skips the candidate and tries the next one.
+	ErrUnstorableTask = errors.New("the store cannot hold this task")
 )
 
 // AlertRef is an open alert about one subject, as the alert source lists it.

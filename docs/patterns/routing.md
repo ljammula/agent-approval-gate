@@ -33,7 +33,7 @@ A classification call or rule up front, and a misrouted ticket gets the wrong ha
 
 ## Not for
 
-inputs that all need the same handling
+inputs that all need the same handling; the core router already sends each kind to its owner in code, and a model classifying the input comes in phase 6
 
 ## Often confused with
 
@@ -45,5 +45,5 @@ Spec switch: `route: {refund: refund_agent, escalate_to_human: escalation_agent}
 
 Scenario (support): a ticket is a refund request or needs a person
 
-- Code: [`core/router/router.go`](../../core/router/router.go)
+- Code: `examples/support/agents/route.py` (phase 6)
 - Eval: `support/route-by-kind` (phase 6)

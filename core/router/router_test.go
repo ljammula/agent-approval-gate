@@ -309,3 +309,32 @@ func TestABacklogOfOneKindDoesNotStarveAnother(t *testing.T) {
 		t.Errorf("claims = %+v, %+v; want s0 then l0", first, second)
 	}
 }
+
+func TestACandidateTheStoreRefusesIsSkipped(t *testing.T) {
+	g := newRig(t, defaultReg(), 0, alert("stuck", "bad", 9, start), alert("stuck", "good", 1, start))
+	g.store.Refuse("bad")
+	task := g.claim(t, agentA)
+	if task == nil || task.Subject.ID != "good" {
+		t.Errorf("claim = %+v, want the task for good", task)
+	}
+}
+
+type brokenStore struct{ router.TaskStore }
+
+var errDown = errors.New("connection refused")
+
+func (brokenStore) ClaimTask(context.Context, router.Task, router.ClaimLimits) (router.ClaimResult, error) {
+	return router.Claimed, errDown
+}
+
+func TestAnInfrastructureErrorIsReturnedAtOnce(t *testing.T) {
+	g := newRig(t, defaultReg(), 0, alert("stuck", "a", 9, start), alert("stuck", "b", 1, start))
+	r, err := router.New(brokenStore{g.store}, g.alerts, g.clock, defaultReg(), 0)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	task, err := r.Claim(context.Background(), agentA, "a1")
+	if task != nil || !errors.Is(err, errDown) {
+		t.Errorf("Claim = %+v, %v; want nil and %v", task, err, errDown)
+	}
+}

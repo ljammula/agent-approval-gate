@@ -15,6 +15,23 @@ var subjectKindPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 // Storable: valid UTF-8 without a NUL byte, which a text column can hold.
 func Storable(s string) bool { return utf8.ValidString(s) && !strings.ContainsRune(s, 0) }
 
+// ValidKind says whether s can be the kind of a proposal or task: 1 to MaxKindLen bytes of
+// storable text that matches the kind pattern.
+func ValidKind(s string) bool {
+	return s != "" && len(s) <= MaxKindLen && Storable(s) && subjectKindPattern.MatchString(s)
+}
+
+// ValidSubjectKind says whether s can be a subject's kind: 1 to MaxSubjectKindLen bytes that
+// match the kind pattern.
+func ValidSubjectKind(s string) bool {
+	return s != "" && len(s) <= MaxSubjectKindLen && subjectKindPattern.MatchString(s)
+}
+
+// ValidSubjectID says whether s can be a subject's ID: 1 to MaxSubjectIDLen bytes of storable text.
+func ValidSubjectID(s string) bool {
+	return s != "" && len(s) <= MaxSubjectIDLen && Storable(s)
+}
+
 // Scrub makes s storable: invalid bytes become U+FFFD and NUL bytes go.
 func Scrub(s string) string {
 	return strings.ReplaceAll(strings.ToValidUTF8(s, "�"), "\x00", "")
@@ -35,11 +52,11 @@ func invalid(format string, args ...any) error {
 // validShape rejects a proposal that cannot even be stored as a denied row.
 func validShape(p Proposal) error {
 	switch {
-	case p.Kind == "" || len(p.Kind) > MaxKindLen || !Storable(string(p.Kind)) || !subjectKindPattern.MatchString(string(p.Kind)):
+	case !ValidKind(string(p.Kind)):
 		return invalid("kind must match %s and be at most %d characters", subjectKindPattern, MaxKindLen)
-	case p.Subject.Kind == "" || len(p.Subject.Kind) > MaxSubjectKindLen || !subjectKindPattern.MatchString(p.Subject.Kind):
+	case !ValidSubjectKind(p.Subject.Kind):
 		return invalid("subject kind must match %s and be at most %d characters", subjectKindPattern, MaxSubjectKindLen)
-	case p.Subject.ID == "" || len(p.Subject.ID) > MaxSubjectIDLen || !Storable(p.Subject.ID):
+	case !ValidSubjectID(p.Subject.ID):
 		return invalid("subject id must be valid text of 1 to %d bytes", MaxSubjectIDLen)
 	case p.ClientKey == "" || len(p.ClientKey) > MaxClientKeyLen || !Storable(p.ClientKey):
 		return invalid("client key must be valid text of 1 to %d bytes", MaxClientKeyLen)

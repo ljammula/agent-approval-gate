@@ -27,12 +27,24 @@ type taskRow struct {
 type MemTaskStore struct {
 	mu   sync.Mutex
 	rows []taskRow
+	// refused holds the subject IDs whose claim fails with router.ErrUnstorableTask.
+	refused map[string]bool
 }
 
 // NewMemTaskStore returns an empty store.
 func NewMemTaskStore() *MemTaskStore { return &MemTaskStore{} }
 
 var _ router.TaskStore = (*MemTaskStore)(nil)
+
+// Refuse makes ClaimTask fail with router.ErrUnstorableTask for any task whose subject ID is id.
+func (s *MemTaskStore) Refuse(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.refused == nil {
+		s.refused = map[string]bool{}
+	}
+	s.refused[id] = true
+}
 
 func micro(t time.Time) time.Time { return t.UTC().Truncate(time.Microsecond) }
 
@@ -41,6 +53,9 @@ func (s *MemTaskStore) ClaimTask(_ context.Context, t router.Task, lim router.Cl
 	defer s.mu.Unlock()
 	if slices.ContainsFunc(s.rows, func(r taskRow) bool { return r.id == t.ID }) {
 		return router.Claimed, fmt.Errorf("%w: task id %s is already stored", gate.ErrInvalid, t.ID)
+	}
+	if s.refused[t.Subject.ID] {
+		return router.Claimed, fmt.Errorf("%w: subject id %q", router.ErrUnstorableTask, t.Subject.ID)
 	}
 	budgetSince, dedupeSince := micro(lim.BudgetSince), micro(lim.DedupeSince)
 	used := 0

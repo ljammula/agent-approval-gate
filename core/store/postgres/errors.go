@@ -3,6 +3,7 @@ package postgres
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -44,13 +45,23 @@ const (
 	reportsPrimaryKey = "reports_pkey"
 	reportsTaskExists = "reports_task_exists"
 	foreignKeyViol    = "23503"
+	programLimit      = "54000"
 )
 
-// mapTaskError turns a constraint violation into the router or gate error for the rule it broke.
+// mapTaskError turns a refused insert into the router or gate error for the rule it broke. A
+// task row the database itself refuses (data exception class 22, an integrity violation of class
+// 23 other than the mapped primary key, or 54000 program limit exceeded such as a btree row too
+// large) is router.ErrUnstorableTask, so one bad alert does not stall the claims behind it.
 func mapTaskError(err error) error {
 	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == uniqueViolation && pg.ConstraintName == tasksPrimaryKey {
+	if !errors.As(err, &pg) {
+		return err
+	}
+	switch {
+	case pg.Code == uniqueViolation && pg.ConstraintName == tasksPrimaryKey:
 		return fmt.Errorf("%w: task id is already stored", gate.ErrInvalid)
+	case strings.HasPrefix(pg.Code, "22"), strings.HasPrefix(pg.Code, "23"), pg.Code == programLimit:
+		return fmt.Errorf("%w: %s", router.ErrUnstorableTask, pg.Message)
 	}
 	return err
 }

@@ -2,6 +2,7 @@ package router
 
 import (
 	"context"
+	"errors"
 	"time"
 	"unicode/utf8"
 
@@ -66,8 +67,8 @@ func (r *Router) Claim(ctx context.Context, by gate.Principal, agent string) (*T
 	return task, err
 }
 
-// claimFirst claims the first candidate that is not a duplicate. done is false when every
-// candidate was a duplicate (or there were none).
+// claimFirst claims the first candidate that is neither a duplicate nor refused by the store as
+// unstorable. done is false when every candidate was skipped (or there were none).
 func (r *Router) claimFirst(ctx context.Context, cs []Candidate, now time.Time) (*Task, bool, error) {
 	for _, c := range cs {
 		if task, done, err := r.claim(ctx, c, now); done {
@@ -77,13 +78,16 @@ func (r *Router) claimFirst(ctx context.Context, cs []Candidate, now time.Time) 
 	return nil, false, nil
 }
 
-// claim records c. done is false when c duplicates a task and the next candidate may be tried;
+// claim records c. done is false when c duplicates a task or the store refuses it
+// (ErrUnstorableTask) and the next candidate may be tried;
 // otherwise the caller returns task (nil when the agent is over budget) and err.
 func (r *Router) claim(ctx context.Context, c Candidate, now time.Time) (task *Task, done bool, err error) {
 	t := c.Task
 	t.ID = uuid.New()
 	lim := ClaimLimits{DedupeSince: now.Add(-c.DedupeWindow), BudgetSince: now.Add(-BudgetWindow), Budget: r.perHr}
 	switch res, err := r.tasks.ClaimTask(ctx, t, lim); {
+	case errors.Is(err, ErrUnstorableTask):
+		return nil, false, nil
 	case err != nil:
 		return nil, true, err
 	case res == Claimed:

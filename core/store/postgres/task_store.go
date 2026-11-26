@@ -32,6 +32,7 @@ func (s *TaskStore) ClaimTask(ctx context.Context, t router.Task, lim router.Cla
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	res, err := claimInTx(ctx, tx, t, lim)
+	err = mapTaskError(err)
 	if err != nil || res != router.Claimed {
 		return res, err
 	}
@@ -66,7 +67,7 @@ WHERE kind = $1 AND subject_kind = $2 AND subject_id = $3 AND claimed_at > $4)`,
 	_, err := tx.Exec(ctx, `INSERT INTO tasks (id, agent, kind, subject_kind, subject_id, payload, priority, claimed_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
 		t.ID, t.Agent, t.Kind, t.Subject.Kind, t.Subject.ID, payload, t.Priority, micro(t.ClaimedAt))
-	return router.Claimed, mapTaskError(err)
+	return router.Claimed, err
 }
 
 func (s *TaskStore) Info(ctx context.Context, id uuid.UUID) (router.TaskInfo, error) {

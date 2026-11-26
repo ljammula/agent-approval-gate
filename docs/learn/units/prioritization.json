@@ -23,7 +23,7 @@
       "difference": "routing picks the handler; prioritization picks which task goes first"
     }
   ],
-  "switch": "task priority in the router",
+  "switch": "none: always on (the router ranks every claim)",
   "scenario": {
     "example": "delivery",
     "text": "an alert for a late order outranks a routine one"

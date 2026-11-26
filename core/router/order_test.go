@@ -3,6 +3,7 @@ package router
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -136,5 +137,38 @@ func TestAnUnstorablePayloadBecomesNull(t *testing.T) {
 	cs := Candidates("a1", reg(), []AlertRef{a, b, c}, now)
 	if string(cs[0].Task.Payload) != "null" || string(cs[1].Task.Payload) != "null" || string(cs[2].Task.Payload) != `{"ok":1}` {
 		t.Errorf("payloads = %s %s %s", cs[0].Task.Payload, cs[1].Task.Payload, cs[2].Task.Payload)
+	}
+}
+
+func TestAnAlertWithUnboundedIdentityIsNotACandidate(t *testing.T) {
+	long := alert("stuck", strings.Repeat("x", 5000), 9, now)
+	badSubjectKind := alert("stuck", "k", 9, now)
+	badSubjectKind.Subject.Kind = "Widget"
+	longKind := alert(strings.Repeat("a", gate.MaxKindLen+1), "lk", 9, now)
+	upperKind := alert("Stuck", "uk", 9, now)
+	invalidID := alert("stuck", "bad\xff", 9, now)
+	good := alert("stuck", "good", 0, now)
+	r := Registry{Owners: map[string][]string{"a1": {"stuck", "Stuck", longKind.Kind}}}
+	got := names(Candidates("a1", r, []AlertRef{long, badSubjectKind, longKind, upperKind, invalidID, good}, now))
+	if want := []string{"stuck/good"}; !slices.Equal(got, want) {
+		t.Errorf("candidates = %v, want %v", got, want)
+	}
+}
+
+func TestSafePayload(t *testing.T) {
+	cases := []struct {
+		name, in, want string
+	}{
+		{"lone surrogate", `{"note":"\ud800"}`, "{\"note\":\"\ufffd\"}"},
+		{"invalid utf-8", "{\"note\":\"a\xffb\"}", "{\"note\":\"a\ufffdb\"}"},
+		{"nul", `{"a":"\u0000"}`, `null`},
+		{"not json", `{not json`, `null`},
+		{"ok", `{"ok": 1}`, `{"ok":1}`},
+		{"over 64 KiB", `{"a":"` + strings.Repeat("x", 70*1024) + `"}`, `null`},
+	}
+	for _, c := range cases {
+		if got := string(safePayload([]byte(c.in))); got != c.want {
+			t.Errorf("%s: safePayload = %.60s, want %s", c.name, got, c.want)
+		}
 	}
 }
