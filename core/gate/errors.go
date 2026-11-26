@@ -5,6 +5,7 @@ import "errors"
 // The errors the gate and its stores return.
 var (
 	ErrInvalid         = errors.New("invalid proposal")
+	ErrNoPrincipal     = errors.New("principal has no id")
 	ErrNotAgent        = errors.New("only an agent principal with an allow-list may propose")
 	ErrNotFound        = errors.New("intervention not found")
 	ErrNotPending      = errors.New("intervention is not pending")

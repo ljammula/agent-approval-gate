@@ -36,7 +36,9 @@ type Store interface {
 	// ExpireDue marks every unclaimed pending row whose expiry passed as expired, and every
 	// claimed one still pending ApprovalGrace after its claim as failed with InterruptedOutcome.
 	ExpireDue(ctx context.Context, now time.Time) error
-	// Claim records who decides a pending, unclaimed row; ErrNotPending otherwise.
+	// Claim records who decides a pending, unclaimed row: ErrInvalid when by is empty,
+	// ErrNotFound, ErrNotPending when the row is claimed or finished, and ErrExpired when
+	// !at.Before(ExpiresAt).
 	Claim(ctx context.Context, id uuid.UUID, by, note string, at time.Time) error
 	// Complete ends a claimed, still pending row; ErrNotPending otherwise.
 	Complete(ctx context.Context, id uuid.UUID, c Completion) (Intervention, error)

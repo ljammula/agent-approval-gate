@@ -34,17 +34,30 @@ func (g *Gate) Approve(ctx context.Context, id uuid.UUID, by Principal, note str
 // ExpireDue fails as interrupted.
 func (g *Gate) carryOut(ctx context.Context, iv Intervention) (Intervention, error) {
 	ctx = context.WithoutCancel(ctx)
-	status, outcome, args := g.execute(ctx, iv)
+	execCtx, cancel := context.WithTimeout(ctx, ExecuteTimeout)
+	defer cancel()
+	status, outcome, args := g.execute(execCtx, iv)
 	// The outcome carries error text from the kind and the systems it calls: make it storable.
 	outcome = cut(scrub(outcome), MaxOutcomeLen)
 	c := Completion{Status: status, Outcome: outcome, At: g.clock.Now().UTC(), Args: args}
 	return g.store.Complete(ctx, iv.ID, c)
 }
 
+// needPrincipal rejects a principal without an id: a decision or proposal must name who made it.
+func needPrincipal(by Principal) error {
+	if strings.TrimSpace(by.ID) == "" {
+		return ErrNoPrincipal
+	}
+	return nil
+}
+
 // decidable returns the pending intervention a decider may act on, or why it cannot: who may
 // decide (a person who is neither the proposer nor an agent principal), then ErrNotFound,
 // ErrExpired (its time ran out; the row becomes expired) and ErrNotPending.
 func (g *Gate) decidable(ctx context.Context, id uuid.UUID, by Principal) (Intervention, error) {
+	if err := needPrincipal(by); err != nil {
+		return Intervention{}, err
+	}
 	if by.Role != RolePerson {
 		return Intervention{}, ErrAgentDecider
 	}

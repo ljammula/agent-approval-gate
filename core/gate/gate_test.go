@@ -72,6 +72,10 @@ func TestProposeInvalidShape(t *testing.T) {
 		"subject id too long":      func(p *gate.Proposal) { p.Subject.ID = long(101) },
 		"subject id bad utf8":      func(p *gate.Proposal) { p.Subject.ID = "w\xff" },
 		"subject id NUL":           func(p *gate.Proposal) { p.Subject.ID = "w\x00" },
+		"kind NUL":                 func(p *gate.Proposal) { p.Kind = "re\x00set" },
+		"kind bad utf8":            func(p *gate.Proposal) { p.Kind = "re\xffset" },
+		"kind too long":            func(p *gate.Proposal) { p.Kind = gate.Kind(long(65)) },
+		"kind upper case":          func(p *gate.Proposal) { p.Kind = "Reset" },
 		"empty client key":         func(p *gate.Proposal) { p.ClientKey = "" },
 		"client key too long":      func(p *gate.Proposal) { p.ClientKey = long(201) },
 		"client key bad utf8":      func(p *gate.Proposal) { p.ClientKey = "k\xff" },
@@ -415,3 +419,43 @@ func TestListUsesMaxListForBadLimits(t *testing.T) {
 }
 
 var _ gate.Clock = (*gatetest.FixedClock)(nil)
+
+func TestProposeKindAtLimitIsValid(t *testing.T) {
+	e := newEnv(t)
+	p := proposal("k")
+	p.Kind = gate.Kind(strings.Repeat("a", 64))
+	iv, err := e.gate.Propose(context.Background(), agent, p)
+	if err != nil || iv.Status != gate.StatusDenied {
+		t.Errorf("got %q, %v; want a denied row (unknown kind), no error", iv.Status, err)
+	}
+}
+
+func TestProposeNeedsPrincipalID(t *testing.T) {
+	for _, id := range []string{"", "  \t"} {
+		e := newEnv(t)
+		_, err := e.gate.Propose(context.Background(), gate.Principal{ID: id, Role: gate.RoleAgent}, proposal("k"))
+		if !errors.Is(err, gate.ErrNoPrincipal) {
+			t.Errorf("id %q: err = %v, want ErrNoPrincipal", id, err)
+		}
+		if n := len(e.rows()); n != 0 {
+			t.Errorf("%d rows stored, want none", n)
+		}
+	}
+}
+
+func TestNewRejectsEmptyPrincipalID(t *testing.T) {
+	e := newEnv(t)
+	cfg := gate.Config{Actions: []gate.ActionKind{e.reset}, Principals: map[string]gate.Allow{"": {Actions: []gate.Kind{"reset"}}}}
+	if _, err := gate.New(e.store, e.clock, cfg); err == nil {
+		t.Error("empty principal id: err = nil")
+	}
+}
+
+func TestDeniedOutcomeIsCut(t *testing.T) {
+	e := newEnv(t)
+	e.reset.checkWhy = strings.Repeat("é", 1500)
+	iv := e.propose(proposal("k"))
+	if iv.Status != gate.StatusDenied || iv.Outcome != strings.Repeat("é", 1000) {
+		t.Errorf("status %q, outcome %d runes; want denied and 1000 runes", iv.Status, len([]rune(iv.Outcome)))
+	}
+}

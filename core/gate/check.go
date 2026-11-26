@@ -35,8 +35,8 @@ func invalid(format string, args ...any) error {
 // validShape rejects a proposal that cannot even be stored as a denied row.
 func validShape(p Proposal) error {
 	switch {
-	case p.Kind == "":
-		return invalid("kind is required")
+	case p.Kind == "" || len(p.Kind) > MaxKindLen || !storable(string(p.Kind)) || !subjectKindPattern.MatchString(string(p.Kind)):
+		return invalid("kind must match %s and be at most %d characters", subjectKindPattern, MaxKindLen)
 	case p.Subject.Kind == "" || len(p.Subject.Kind) > MaxSubjectKindLen || !subjectKindPattern.MatchString(p.Subject.Kind):
 		return invalid("subject kind must match %s and be at most %d characters", subjectKindPattern, MaxSubjectKindLen)
 	case p.Subject.ID == "" || len(p.Subject.ID) > MaxSubjectIDLen || !storable(p.Subject.ID):

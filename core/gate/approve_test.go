@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ljammula/agent-approval-gate/core/gate"
+	"github.com/ljammula/agent-approval-gate/core/gate/gatetest"
 )
 
 func (e *env) approve(id uuid.UUID, by gate.Principal, note string) (gate.Intervention, error) {
@@ -365,5 +366,109 @@ func TestRejectNeedsNoteAndPending(t *testing.T) {
 	}
 	if _, err := e.gate.Reject(ctx, uuid.New(), person, "no"); !errors.Is(err, gate.ErrNotFound) {
 		t.Errorf("unknown id: err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestEmptyPrincipalIDCannotDecide(t *testing.T) {
+	for _, id := range []string{"", "   "} {
+		e := newEnv(t)
+		iv := e.pending("k")
+		by := gate.Principal{ID: id, Role: gate.RolePerson}
+		if _, err := e.approve(iv.ID, by, ""); !errors.Is(err, gate.ErrNoPrincipal) {
+			t.Errorf("approve id %q: err = %v, want ErrNoPrincipal", id, err)
+		}
+		if _, err := e.gate.Reject(context.Background(), iv.ID, by, "n"); !errors.Is(err, gate.ErrNoPrincipal) {
+			t.Errorf("reject id %q: err = %v, want ErrNoPrincipal", id, err)
+		}
+		if n := e.reset.executions(); n != 0 {
+			t.Errorf("Execute ran %d times, want 0", n)
+		}
+		stored, _ := e.store.Get(context.Background(), iv.ID)
+		if stored.Status != gate.StatusPending || stored.DecidedBy != "" {
+			t.Errorf("stored %q decided by %q, want untouched pending", stored.Status, stored.DecidedBy)
+		}
+	}
+}
+
+// laterClock shows start until the first read after arm, then shows after.
+type laterClock struct {
+	mu    sync.Mutex
+	reads int
+	armed bool
+	after time.Time
+}
+
+func (c *laterClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.armed {
+		return start
+	}
+	c.reads++
+	if c.reads == 1 {
+		return start.Add(14 * time.Minute)
+	}
+	return c.after
+}
+
+func TestClaimAtExpiryIsExpired(t *testing.T) {
+	for _, reject := range []bool{false, true} {
+		clk := &laterClock{after: start.Add(15 * time.Minute)}
+		store := gatetest.NewMemStore()
+		kind := &fakeKind{name: "reset", current: gate.Observed{"state": "on"}}
+		cfg := gate.Config{Actions: []gate.ActionKind{kind}, Principals: map[string]gate.Allow{"agent-1": {Actions: []gate.Kind{"reset"}}}}
+		g, err := gate.New(store, clk, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		iv, err := g.Propose(context.Background(), agent, proposal("k"))
+		if err != nil || iv.Status != gate.StatusPending {
+			t.Fatalf("propose: %q, %v", iv.Status, err)
+		}
+		clk.armed = true // decidable reads 14 min in; the claim reads exactly ExpiresAt
+		if reject {
+			_, err = g.Reject(context.Background(), iv.ID, person, "n")
+		} else {
+			_, err = g.Approve(context.Background(), iv.ID, person, "")
+		}
+		if !errors.Is(err, gate.ErrExpired) {
+			t.Errorf("reject=%v: err = %v, want ErrExpired", reject, err)
+		}
+		if kind.executions() != 0 {
+			t.Errorf("reject=%v: Execute ran", reject)
+		}
+	}
+}
+
+func TestExecuteContextHasDeadline(t *testing.T) {
+	e := newEnv(t)
+	iv := e.pending("k")
+	var deadline time.Time
+	var ok bool
+	e.reset.onExecute = func(c context.Context) { deadline, ok = c.Deadline() }
+	if _, err := e.approve(iv.ID, person, ""); err != nil {
+		t.Fatal(err)
+	}
+	if !ok || deadline.After(start.Add(gate.ExecuteTimeout)) {
+		t.Errorf("deadline %v (set %v), want at most %v", deadline, ok, start.Add(gate.ExecuteTimeout))
+	}
+}
+
+func TestExecuteDeadlineExceededFails(t *testing.T) {
+	e := newEnv(t)
+	iv := e.pending("k")
+	e.reset.executeErr = context.DeadlineExceeded
+	got, err := e.approve(iv.ID, person, "")
+	if err != nil || got.Status != gate.StatusFailed || got.Outcome != "context deadline exceeded" {
+		t.Errorf("got %q %q, %v; want failed %q", got.Status, got.Outcome, err, "context deadline exceeded")
+	}
+}
+
+func TestExecuteTimeoutIsShorterThanGrace(t *testing.T) {
+	if gate.ExecuteTimeout >= gate.ApprovalGrace {
+		t.Errorf("ExecuteTimeout %v is not below ApprovalGrace %v", gate.ExecuteTimeout, gate.ApprovalGrace)
+	}
+	if gate.ExecuteTimeout != 2*time.Minute {
+		t.Errorf("ExecuteTimeout = %v, want 2m", gate.ExecuteTimeout)
 	}
 }

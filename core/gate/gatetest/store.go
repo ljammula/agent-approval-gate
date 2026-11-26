@@ -2,6 +2,7 @@ package gatetest
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"sync"
@@ -129,6 +130,9 @@ func (s *MemStore) ExpireDue(_ context.Context, now time.Time) error {
 }
 
 func (s *MemStore) Claim(_ context.Context, id uuid.UUID, by, note string, at time.Time) error {
+	if by == "" {
+		return fmt.Errorf("%w: claim needs a decider", gate.ErrInvalid)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	i := s.find(id)
@@ -136,8 +140,11 @@ func (s *MemStore) Claim(_ context.Context, id uuid.UUID, by, note string, at ti
 		return gate.ErrNotFound
 	}
 	r := &s.rows[i]
-	if r.Status != gate.StatusPending || r.DecidedBy != "" {
+	switch {
+	case r.Status != gate.StatusPending || r.DecidedBy != "":
 		return gate.ErrNotPending
+	case !at.Before(r.ExpiresAt):
+		return gate.ErrExpired
 	}
 	r.DecidedBy, r.DecisionNote, r.DecidedAt = by, note, &at
 	return nil

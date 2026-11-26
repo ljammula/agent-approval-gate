@@ -42,6 +42,9 @@ func New(store Store, clk Clock, cfg Config) (*Gate, error) {
 		kinds[a.Name()] = a
 	}
 	for id, allow := range cfg.Principals {
+		if strings.TrimSpace(id) == "" {
+			return nil, ErrNoPrincipal
+		}
 		for _, k := range allow.Actions {
 			if _, ok := kinds[k]; !ok {
 				return nil, fmt.Errorf("principal %q may propose unknown action kind %q", id, k)
@@ -59,6 +62,9 @@ func New(store Store, clk Clock, cfg Config) (*Gate, error) {
 // pending a person's decision, or denied with the reason in Outcome. The same proposer and
 // client key return the existing intervention. ErrInvalid is for a proposal that cannot be stored.
 func (g *Gate) Propose(ctx context.Context, by Principal, p Proposal) (Intervention, error) {
+	if err := needPrincipal(by); err != nil {
+		return Intervention{}, err
+	}
 	if _, listed := g.allow[by.ID]; by.Role != RoleAgent || !listed {
 		return Intervention{}, ErrNotAgent
 	}
@@ -145,7 +151,7 @@ func (g *Gate) storeDenied(ctx context.Context, iv Intervention, reason string) 
 	iv.Reason = scrubbedReason(iv.Reason)
 	iv.Evidence = scrubbedEvidence(iv.Evidence)
 	iv.Expect = scrubbedExpect(iv.Expect)
-	iv.Status, iv.Outcome, iv.DecidedBy, iv.DecidedAt = StatusDenied, scrub(reason), "gate", &now
+	iv.Status, iv.Outcome, iv.DecidedBy, iv.DecidedAt = StatusDenied, cut(scrub(reason), MaxOutcomeLen), "gate", &now
 	return g.create(ctx, iv)
 }
 

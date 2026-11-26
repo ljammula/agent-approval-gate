@@ -27,6 +27,8 @@ func RunStoreContract(t *testing.T, newStore func(t *testing.T) gate.Store) {
 		{"pending for", contractPendingFor},
 		{"get unknown", contractGetUnknown},
 		{"claim once under concurrency", contractClaimOnce},
+		{"claim rejects empty decider", contractClaimNeedsDecider},
+		{"claim at or after expiry", contractClaimExpiry},
 		{"complete", contractComplete},
 		{"expire due", contractExpireDue},
 		{"list sequence and filters", contractListFilters},
@@ -310,5 +312,37 @@ func contractCopies(t *testing.T, s gate.Store) {
 	again, _ = s.Get(ctx, iv.ID)
 	if again.Evidence[0] != "e" || again.Expect["state"] != "on" {
 		t.Errorf("the store shares memory with the row passed to Create: %+v", again)
+	}
+}
+
+func contractClaimNeedsDecider(t *testing.T, s gate.Store) {
+	ctx := context.Background()
+	iv := row("a1", "k1", "w1", 0)
+	mustCreate(t, s, iv)
+	if err := s.Claim(ctx, iv.ID, "", "n", epoch); !errors.Is(err, gate.ErrInvalid) {
+		t.Errorf("Claim with empty by = %v, want ErrInvalid", err)
+	}
+	got, _ := s.Get(ctx, iv.ID)
+	if got.DecidedBy != "" || got.DecidedAt != nil {
+		t.Errorf("row after rejected claim = %+v, want unclaimed", got)
+	}
+}
+
+func contractClaimExpiry(t *testing.T, s gate.Store) {
+	ctx := context.Background()
+	iv := row("a1", "k1", "w1", 0)
+	mustCreate(t, s, iv)
+	if err := s.Claim(ctx, iv.ID, "p1", "", iv.ExpiresAt); !errors.Is(err, gate.ErrExpired) {
+		t.Errorf("Claim at ExpiresAt = %v, want ErrExpired", err)
+	}
+	if err := s.Claim(ctx, iv.ID, "p1", "", iv.ExpiresAt.Add(time.Second)); !errors.Is(err, gate.ErrExpired) {
+		t.Errorf("Claim after ExpiresAt = %v, want ErrExpired", err)
+	}
+	got, _ := s.Get(ctx, iv.ID)
+	if got.DecidedBy != "" {
+		t.Errorf("row decided by %q after expired claims, want unclaimed", got.DecidedBy)
+	}
+	if err := s.Claim(ctx, iv.ID, "p1", "", iv.ExpiresAt.Add(-time.Nanosecond)); err != nil {
+		t.Errorf("Claim just before ExpiresAt = %v, want nil", err)
 	}
 }
