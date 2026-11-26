@@ -35,7 +35,7 @@
   "eval": {
     "ref": "delivery/off-list-plan",
     "walk": "make walk P=planning",
-    "file": "examples/delivery/evals/off-list-plan.yaml"
+    "file": "examples/delivery/agents/order_exceptions/evals/unassigned-no-candidates.yaml"
   },
   "checks": [
     {

@@ -38,7 +38,7 @@
   "eval": {
     "ref": "delivery/step-cap",
     "walk": "make walk P=agent_loop",
-    "file": "examples/delivery/evals/step-cap.yaml"
+    "file": "examples/delivery/agents/order_exceptions/evals/stuck-order-read.yaml"
   },
   "checks": [
     {

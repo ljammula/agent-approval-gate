@@ -113,3 +113,13 @@ func (d *DevTokens) Agents() []string {
 	}
 	return ids
 }
+
+// HasAgent reports whether id names an agent principal in these tokens.
+func (d *DevTokens) HasAgent(id string) bool {
+	for _, t := range d.tokens {
+		if t.who.ID == id && t.who.Role == gate.RoleAgent {
+			return true
+		}
+	}
+	return false
+}

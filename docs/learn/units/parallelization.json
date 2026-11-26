@@ -37,7 +37,7 @@
   "eval": {
     "ref": "delivery/parallel-gather",
     "walk": "make walk P=parallelization",
-    "file": "examples/delivery/evals/parallel-gather.yaml"
+    "file": "examples/delivery/agents/order_exceptions/evals/candidates-timeout.yaml"
   },
   "traces": {
     "without": {

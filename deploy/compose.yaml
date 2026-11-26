@@ -1,0 +1,50 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: aag
+      POSTGRES_PASSWORD: aag
+      POSTGRES_DB: aag
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aag -d aag"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    profiles: [delivery]
+  delivery-server:
+    build:
+      context: ..
+      dockerfile: deploy/server.Dockerfile
+      args:
+        BINARY: ./examples/delivery/cmd/delivery-server
+    command: ["-addr", "0.0.0.0:8090", "-allow-non-loopback"]
+    environment:
+      AAG_DATABASE_URL: postgres://aag:aag@postgres:5432/aag?sslmode=disable
+      AAG_DEV_TOKENS: /run/secrets/tokens.dev.json
+    volumes:
+      - ../examples/delivery/tokens.dev.json:/run/secrets/tokens.dev.json:ro
+    ports: ["127.0.0.1:8090:8090"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/healthz"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    profiles: [delivery]
+  delivery-agent:
+    build:
+      context: ..
+      dockerfile: deploy/agent.Dockerfile
+    environment:
+      AAG_URL: http://delivery-server:8090/mcp
+      AAG_TOKEN: dev-only-order-agent-token-0000000000000001
+      AAG_MODEL: scripted:examples/delivery/agents/order_exceptions/scripted/demo.yaml
+    volumes:
+      - delivery-traces:/trace
+    command: ["uv", "run", "python", "-m", "agents", "work", "--spec", "examples/delivery/agents/order_exceptions/spec.yaml", "--trace-dir", "/trace"]
+    depends_on:
+      delivery-server: {condition: service_healthy}
+    profiles: [delivery]
+volumes:
+  delivery-traces:

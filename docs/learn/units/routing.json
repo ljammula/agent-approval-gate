@@ -29,13 +29,13 @@
     "text": "a ticket is a refund request or needs a person"
   },
   "code": {
-    "file": "examples/support/agents/route.py",
+    "file": "core/router/router.go",
     "phase": 6
   },
   "eval": {
     "ref": "support/route-by-kind",
     "walk": "make walk P=routing",
-    "file": "examples/support/evals/route-by-kind.yaml"
+    "file": "examples/delivery/agents/order_exceptions/evals/stuck-order-read.yaml"
   },
   "traces": {
     "without": {

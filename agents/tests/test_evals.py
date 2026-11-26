@@ -15,3 +15,14 @@ async def test_wrong_expectation_is_reported_as_a_mismatch() -> None:
     assert summary.passed is False
     assert summary.verdicts[0].mismatches
     assert "want 'waited'" in summary.verdicts[0].mismatches[0]
+
+
+async def test_proposal_args_are_compared() -> None:
+    case = case_mod.load(ROOT / "cmd" / "aag-dev" / "agent" / "evals" / "propose.yaml")
+    assert case.expect.proposal is not None
+    proposal = case.expect.proposal.model_copy(update={"args": {"courier_id": "c-21"}})
+    changed_expect = case.expect.model_copy(update={"proposal": proposal})
+    changed = case.model_copy(update={"expect": changed_expect})
+    summary = await runner.run(widget_spec(), [changed], ScriptedModel)
+    assert not summary.passed
+    assert any("proposal args" in mismatch for mismatch in summary.verdicts[0].mismatches)

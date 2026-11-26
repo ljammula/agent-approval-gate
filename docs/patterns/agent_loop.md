@@ -34,4 +34,4 @@ Spec switch: `loop: {tools, max_steps}`
 Scenario (delivery): a bounded investigate loop on a stuck order
 
 - Code: `agents/runtime/investigate.py` (phase 15)
-- Eval: `delivery/step-cap` (phase 15)
+- Eval: [`delivery/step-cap`](../../examples/delivery/agents/order_exceptions/evals/stuck-order-read.yaml), walk: `make walk P=agent_loop`

@@ -30,7 +30,7 @@
   "eval": {
     "ref": "delivery/ledger-memory",
     "walk": "make walk P=memory",
-    "file": "examples/delivery/evals/ledger-memory.yaml"
+    "file": "examples/delivery/agents/order_exceptions/evals/stuck-order-read.yaml"
   },
   "checks": [
     {

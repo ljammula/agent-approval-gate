@@ -22,7 +22,7 @@
   "switch": "MCP server per example",
   "scenario": {
     "example": "delivery",
-    "text": "one MCP server: an agent claims a task, proposes a reset of the stuck widget, lists that widget's ledger, reports and finishes; the guard gives it the core tools and any extra read tool its entry allows, and gives a person none"
+    "text": "A stuck order alert arrives and the agent proposes unassign_courier for a person to approve."
   },
   "code": {
     "file": "core/api/mcpapi/server.go",
@@ -30,8 +30,8 @@
   },
   "eval": {
     "ref": "core/api/mcpapi/mcpapi_test",
-    "walk": "make demo-api",
-    "file": "core/api/mcpapi/mcpapi_test.go"
+    "walk": "make demo-delivery",
+    "file": "examples/delivery/agents/order_exceptions/evals/stuck-order-read.yaml"
   },
   "checks": [
     {
