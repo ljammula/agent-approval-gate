@@ -9,10 +9,12 @@ from pathlib import Path
 import pytest
 from mcp.types import CallToolResult, TextContent
 
-from agents.adapters.mcp_http import ToolRefused, result_value
+from agents.adapters.mcp_http import McpClient, McpGate, ToolRefused, result_value
 from agents.adapters.scripted import ScriptedModel
 from agents.adapters.trace_jsonl import DirSink, StdoutSink
+from agents.ports.gate import GateDenied
 from agents.ports.model import ModelError, ModelRequest
+from agents.ports.types import Intervention, Subject
 
 REQ = ModelRequest("s", "p", None, "small", "decide")
 
@@ -31,6 +33,63 @@ def test_result_prefers_structured_content_then_text_json_then_text() -> None:
 def test_is_error_raises_with_the_text() -> None:
     with pytest.raises(ToolRefused, match="no such widget"):
         result_value(text("no such widget", error=True))
+
+
+class ProposeReplyClient(McpClient):
+    def __init__(self, reply: dict[str, str]) -> None:
+        self.reply = reply
+
+    async def call(self, name: str, args: dict[str, object], timeout_s: float) -> object:
+        assert name == "propose"
+        return self.reply
+
+
+async def test_mcp_gate_denied_proposal_raises_with_outcome() -> None:
+    gate = McpGate(ProposeReplyClient({"id": "i1", "status": "denied", "outcome": "invalid args"}))
+
+    with pytest.raises(GateDenied, match="invalid args"):
+        await gate.propose(
+            kind="reset",
+            subject=Subject(kind="widget", id="w1"),
+            reason="r",
+            evidence=[],
+            expect={},
+            args={},
+            client_key="t1:reset",
+        )
+
+
+async def test_mcp_gate_denied_proposal_without_outcome_uses_fallback() -> None:
+    gate = McpGate(ProposeReplyClient({"id": "i1", "status": "denied", "outcome": ""}))
+
+    with pytest.raises(GateDenied, match="^proposal denied$"):
+        await gate.propose(
+            kind="reset",
+            subject=Subject(kind="widget", id="w1"),
+            reason="r",
+            evidence=[],
+            expect={},
+            args={},
+            client_key="t1:reset",
+        )
+
+
+async def test_mcp_gate_pending_proposal_returns_intervention() -> None:
+    gate = McpGate(ProposeReplyClient({"id": "i1", "status": "pending_approval"}))
+
+    intervention = await gate.propose(
+        kind="reset",
+        subject=Subject(kind="widget", id="w1"),
+        reason="r",
+        evidence=[],
+        expect={},
+        args={},
+        client_key="t1:reset",
+    )
+
+    assert isinstance(intervention, Intervention)
+    assert intervention.id == "i1"
+    assert intervention.status == "pending_approval"
 
 
 async def test_scripted_file_and_exhaustion(tmp_path: Path) -> None:
