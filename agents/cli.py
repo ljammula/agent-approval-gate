@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from agents.adapters import claude_cli, trace_jsonl, trace_otel
+from agents.adapters import claude_cli, codex_cli, trace_jsonl, trace_otel
 from agents.adapters.clock import SystemClock
 from agents.adapters.mcp_http import McpClient, McpGate, McpTools
 from agents.adapters.scripted import ScriptedModel
@@ -87,13 +87,18 @@ async def eval_dir(agent_dir: Path) -> int:
 
 
 def choose_model(setting: str) -> tuple[Model, str]:
-    """The model and the trace source named by AAG_MODEL: scripted:<file>, claude-cli[:<model>]."""
+    """The model and trace source named by AAG_MODEL: scripted:<file>, claude-cli[:<model>],
+    codex-cli[:<model>]."""
     kind, _, rest = setting.partition(":")
     if kind == "scripted" and rest:
         return ScriptedModel.from_file(Path(rest)), "scripted"
     if kind == "claude-cli":
         return claude_cli.ClaudeCli(rest or claude_cli.DEFAULT_MODEL), "live"
-    raise ValueError(f"AAG_MODEL {setting!r}: use scripted:<file> or claude-cli[:<model>]")
+    if kind == "codex-cli":
+        return codex_cli.CodexCli(rest or codex_cli.DEFAULT_MODEL), "live"
+    raise ValueError(
+        f"AAG_MODEL {setting!r}: use scripted:<file>, claude-cli[:<model>] or codex-cli[:<model>]"
+    )
 
 
 def choose_sink(args: argparse.Namespace) -> TraceSink:
