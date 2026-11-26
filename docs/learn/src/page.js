@@ -300,7 +300,8 @@
     return h('article', { 'class': 'intro' }, h('h2', { 'class': 'unit-title' }, 'Learn the patterns by what goes wrong without them'),
       h('p', { 'class': 'problem' }, 'Each lesson starts from a failure in a refund or delivery task, then walks the same task with and without the pattern.'),
       h('p', {}, 'Grey badges are concepts: the code is planned, and every walk-through is hand-written. Blue means the code and its eval exist in this repo. Green means a committed run measured it.'),
-      h('p', {}, h('a', { href: '#' + go.id }, last ? 'Continue with ' + go.title : 'Start with ' + go.title)));
+      h('p', {}, h('a', { href: '#' + go.id }, last ? 'Continue with ' + go.title : 'Start with ' + go.title)),
+      h('p', {}, 'Building an agent in another repository? ', h('a', { href: '../build-an-agent.md' }, 'Read the build an agent guide.')));
   }
 
   // ---- routing ----

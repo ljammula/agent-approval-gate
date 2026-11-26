@@ -1,4 +1,4 @@
-"""The command line: `python -m aag work|eval|spec-check`. The only place adapters are composed."""
+"""The command line: `python -m aag work|eval|spec-check`."""
 
 from __future__ import annotations
 
@@ -12,7 +12,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from aag.adapters import claude_cli, codex_cli, trace_jsonl
+from aag import api
+from aag.adapters import trace_jsonl
 from aag.adapters.clock import SystemClock
 from aag.adapters.mcp_http import McpClient, McpGate, McpTools
 from aag.adapters.scripted import ScriptedModel
@@ -21,7 +22,6 @@ from aag.evals import runner
 from aag.ports.model import Model
 from aag.ports.trace import TraceSink
 from aag.runtime import spec as spec_mod
-from aag.runtime import worker
 
 DEFAULT_URL = "http://127.0.0.1:8090/mcp"
 log = logging.getLogger("aag.cli")
@@ -86,21 +86,6 @@ async def eval_dir(agent_dir: Path) -> int:
     return 0 if summary.passed else 1
 
 
-def choose_model(setting: str) -> tuple[Model, str]:
-    """The model and trace source named by AAG_MODEL: scripted:<file>, claude-cli[:<model>],
-    codex-cli[:<model>]."""
-    kind, _, rest = setting.partition(":")
-    if kind == "scripted" and rest:
-        return ScriptedModel.from_file(Path(rest)), "scripted"
-    if kind == "claude-cli":
-        return claude_cli.ClaudeCli(rest or claude_cli.DEFAULT_MODEL), "live"
-    if kind == "codex-cli":
-        return codex_cli.CodexCli(rest or codex_cli.DEFAULT_MODEL), "live"
-    raise ValueError(
-        f"AAG_MODEL {setting!r}: use scripted:<file>, claude-cli[:<model>] or codex-cli[:<model>]"
-    )
-
-
 def choose_sink(args: argparse.Namespace) -> TraceSink:
     sinks: list[TraceSink] = []
     if args.trace == "-":
@@ -125,9 +110,9 @@ async def work(args: argparse.Namespace) -> int:
     token = os.environ.get("AAG_TOKEN")
     if not token:
         raise ValueError("AAG_TOKEN is required (the agent's bearer token)")
-    model, source = choose_model(os.environ.get("AAG_MODEL", ""))
+    model, source = api.model_from_setting(os.environ.get("AAG_MODEL", ""))
     client = McpClient(os.environ.get("AAG_URL", DEFAULT_URL), token)
-    deps = worker.Deps(McpGate(client), McpTools(client), model, SystemClock(), choose_sink(args), source)
+    gate, tools, sink = McpGate(client), McpTools(client), choose_sink(args)
     stopping = False
 
     def request_stop() -> None:
@@ -136,4 +121,14 @@ async def work(args: argparse.Namespace) -> int:
 
     for sig in (signal.SIGINT, signal.SIGTERM):
         asyncio.get_running_loop().add_signal_handler(sig, request_stop)
-    return await worker.poll(deps, spec, once=args.once, stop=lambda: stopping)
+    return await api.poll(
+        spec,
+        gate=gate,
+        tools=tools,
+        model=model,
+        sink=sink,
+        clock=SystemClock(),
+        source=source,
+        once=args.once,
+        stop=lambda: stopping,
+    )

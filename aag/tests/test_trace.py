@@ -51,8 +51,8 @@ async def test_records_of_faulty_runs_are_schema_valid(
     assert_valid(run.sink.records)
 
 
-async def test_the_dev_agents_eval_cases_emit_valid_records() -> None:
-    cases = case_mod.load_dir(ROOT / "cmd" / "aag-dev" / "agent" / "evals")
+async def test_the_minimal_agent_eval_cases_emit_valid_records() -> None:
+    cases = case_mod.load_dir(ROOT / "examples" / "minimal" / "agents" / "widget_reset" / "evals")
     rigs = runner.build(cases, ScriptedModel)
     await runner.work(widget_spec(), rigs)
     assert len(rigs) == 6

@@ -8,6 +8,7 @@ import pytest
 import yaml
 
 from aag.runtime import spec as spec_mod
+from aag.runtime.prompt import system
 from aag.tests.conftest import GADGET_SPEC, WIDGET_SPEC
 
 
@@ -61,3 +62,25 @@ def test_duplicate_into_is_refused(tmp_path: Path) -> None:
 def test_unknown_field_is_refused(tmp_path: Path) -> None:
     with pytest.raises(spec_mod.SpecError, match="colour"):
         spec_mod.load(broken(tmp_path, colour="red"))
+
+
+def test_kind_args_key_must_be_in_kinds(tmp_path: Path) -> None:
+    with pytest.raises(spec_mod.SpecError, match=r"kind_args: keys must be in kinds"):
+        spec_mod.load(broken(tmp_path, kind_args={"delete": []}))
+
+
+def test_system_prompt_shows_exact_kind_args() -> None:
+    spec = spec_mod.load(WIDGET_SPEC).model_copy(
+        update={
+            "kinds": ["reset", "action_one", "action_two"],
+            "kind_args": {
+                "reset": [],
+                "action_one": ["first", "second"],
+                "action_two": ["third"],
+            },
+        }
+    )
+    assert (
+        "Kinds you may propose: reset (args exactly: no args), "
+        "action_one (args exactly: first, second), action_two (args exactly: third)."
+    ) in system(spec)

@@ -7,7 +7,7 @@ from aag.tests.conftest import ROOT, widget_spec
 
 
 async def test_wrong_expectation_is_reported_as_a_mismatch() -> None:
-    cases = case_mod.load_dir(ROOT / "cmd" / "aag-dev" / "agent" / "evals")
+    cases = case_mod.load_dir(ROOT / "examples" / "minimal" / "agents" / "widget_reset" / "evals")
     cases[0] = cases[0].model_copy(
         update={"expect": cases[0].expect.model_copy(update={"outcome": "waited"})}
     )
@@ -18,7 +18,7 @@ async def test_wrong_expectation_is_reported_as_a_mismatch() -> None:
 
 
 async def test_proposal_args_are_compared() -> None:
-    case = case_mod.load(ROOT / "cmd" / "aag-dev" / "agent" / "evals" / "propose.yaml")
+    case = case_mod.load(ROOT / "examples" / "minimal" / "agents" / "widget_reset" / "evals" / "propose.yaml")
     assert case.expect.proposal is not None
     proposal = case.expect.proposal.model_copy(update={"args": {"courier_id": "c-21"}})
     changed_expect = case.expect.model_copy(update={"proposal": proposal})

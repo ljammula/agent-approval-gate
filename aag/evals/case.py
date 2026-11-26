@@ -33,6 +33,7 @@ class Expect(BaseModel):
 
     outcome: str
     fault: str | None = None
+    note_contains: str | None = None
     proposals: int | None = None
     reports: int | None = None
     proposal: ProposalExpect | None = None

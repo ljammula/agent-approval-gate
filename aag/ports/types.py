@@ -71,6 +71,7 @@ class Spec(BaseModel):
     tools: list[str] = Field(default_factory=list)
     gather: list[GatherStep] = Field(default_factory=list)
     kinds: list[str] = Field(default_factory=list)
+    kind_args: dict[str, list[str]] = Field(default_factory=dict)
     expect: dict[str, str] = Field(default_factory=dict)
     playbooks: dict[str, str]
     recover: Literal["escalate_on_fault"] = "escalate_on_fault"

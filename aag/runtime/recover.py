@@ -20,7 +20,7 @@ Cost: every fault becomes a person's work item; a flaky tool makes a noisy queue
 Not for: a fault that a retry would fix inside a step (a tool's own retry); this one decides what
 the task becomes when the step has failed.
 
-Eval: cmd/aag-dev/agent/evals/tool-timeout.yaml, bad-json.yaml, model-error.yaml;
+Eval: examples/minimal/agents/widget_reset/evals/tool-timeout.yaml, bad-json.yaml, model-error.yaml;
 aag/tests/test_recover.py::test_escalation_note_truncates_to_literal_limit,
 test_unavailable_finish_retries_three_times, test_already_finished_after_lost_response_is_success.
 

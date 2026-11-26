@@ -14,7 +14,7 @@ from aag.runtime import spec as spec_mod
 from aag.runtime import worker
 
 ROOT = Path(__file__).resolve().parents[2]
-WIDGET_SPEC = ROOT / "cmd" / "aag-dev" / "agent" / "spec.yaml"
+WIDGET_SPEC = ROOT / "examples" / "minimal" / "agents" / "widget_reset" / "spec.yaml"
 GADGET_SPEC = Path(__file__).parent / "fixtures" / "gadget" / "spec.yaml"
 
 PROPOSE = {"action": "propose", "kind": "reset", "reason": "widget is stuck on", "evidence": ["state on"]}

@@ -23,4 +23,7 @@ Install the runtime with `pip install agent-approval-gate`, then run an eval wit
 
 Licence: [Apache-2.0](LICENSE).
 
+Build an agent in another repository: [guide](docs/build-an-agent.md), or copy
+[`examples/minimal/`](examples/minimal/) as a starting point.
+
 Learn the patterns: open [`docs/learn/index.html`](docs/learn/index.html) in a browser (catalog: [`docs/patterns.md`](docs/patterns.md)).

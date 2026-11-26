@@ -1,0 +1,10 @@
+[project]
+name = "minimal-agent"
+version = "0.1.0"
+requires-python = ">=3.13,<3.14"
+dependencies = ["agent-approval-gate"]
+
+[tool.uv.sources]
+agent-approval-gate = { path = "../..", editable = true }
+# In another repository, replace the path with:
+# agent-approval-gate = { git = "ssh://git@github.com/ljammula/agent-approval-gate.git", rev = "<commit sha>" }

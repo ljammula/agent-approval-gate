@@ -1,6 +1,6 @@
-.PHONY: agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-support verify-db demo-api db-up db-down verify fmt-check vet cyclo imports words test learn learn-build
+.PHONY: agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-support verify-db demo-api db-up db-down verify fmt-check vet cyclo imports words test learn learn-build check-install
 
-AGENT_DIRS := cmd/aag-dev/agent examples/delivery/agents/order_exceptions examples/support/agents/ticket_triage
+AGENT_DIRS := examples/minimal/agents/widget_reset examples/delivery/agents/order_exceptions examples/support/agents/ticket_triage
 
 verify: fmt-check vet cyclo imports words learn test agents-check
 
@@ -62,9 +62,13 @@ agents-sync:
 agents-lint:
 	uv run --locked ruff check aag
 	uv run --locked ruff format --check aag
+	uv run --locked ruff check examples/minimal
+	uv run --locked ruff format --check examples/minimal
 
 agents-types:
 	uv run --locked mypy
+	uv run --locked mypy examples/minimal/standalone.py
+	uv run --locked python examples/minimal/standalone.py
 
 agents-imports:
 	uv run --locked lint-imports
@@ -84,3 +88,6 @@ learn:
 
 learn-build:
 	go run ./tools/learnpage
+
+check-install:
+	scripts/check-install.sh

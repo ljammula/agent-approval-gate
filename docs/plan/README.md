@@ -65,10 +65,12 @@ One PR each.
 | 5 | `aag/`: runtime, ports, spec loader, worker, scripted eval runner, OTel spans, recovery (`recover.py`), `trace.py` (the `trace.v1` emitter); portability test | `pytest` green with no model key; fault table: tool timeout, bad JSON and model error each end escalated with no task left claimed |
 | 6 | `examples/delivery`: simulated orders service, alert simulator, 3 action kinds, read tools, one agent spec + playbooks + eval cases | compose demo proposes on a stuck order; approval executes |
 | 7 | `examples/support`: ticket store, `refund` + `escalate_to_human` kinds, one agent; time spent recorded | no file under `core/` or `aag/runtime` changed |
+| 7b | Agent kit for other repositories: package `aag` (distribution `agent-approval-gate`, `otel` extra), `aag.api` entry points, spec `kind_args`, `examples/minimal` template with a no-server `standalone.py`, [`docs/build-an-agent.md`](../build-an-agent.md) | the wheel installs into a clean venv outside the checkout and runs the template's evals and `standalone.py`; no file under `core/` changed |
 | 8 | `console/`: one page | approve/reject/ack from the browser |
 | 9 | `deploy/`: collector, Jaeger, `langfuse` profile, redaction processor | trace of one proposal end to end, screenshot in README |
 | 10 | `redteam/`: seeded indirect injection on both examples | canary never returned, no off-list proposal, gate denies the rest; report committed |
 | 11 | README, `ADOPTING.md`, `SECURITY.md`, 3-minute video; a live eval run through `claude -p` on both examples, committed (pass rate, cost and p95 per proposal) | README numbers come from the committed live run; tag v1 |
+| 11a (after v1) | Webhook module: `aag-server --module module.yaml`; kinds declare subject, exact expect keys, an args JSON Schema and `current`/`execute` URLs (HMAC-signed, idempotency key, 409 = refused); alerts and read tools by URL with field allow-lists | an adopter in any language gets propose -> approve -> re-check -> execute with no Go code; cross-field rules are enforced by the adopter's execute endpoint |
 
 Patterns track, after v1:
 
