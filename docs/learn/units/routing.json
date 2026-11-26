@@ -16,7 +16,7 @@
     "kind --> [2 dispatch] --> refund handler | escalation handler"
   ],
   "cost": "A classification call or rule up front, and a misrouted ticket gets the wrong handler.",
-  "not_for": "inputs that all need the same handling",
+  "not_for": "inputs that all need the same handling; the core router already sends each kind to its owner in code, and a model classifying the input comes in phase 6",
   "confused_with": [
     {
       "id": "prioritization",
@@ -29,8 +29,8 @@
     "text": "a ticket is a refund request or needs a person"
   },
   "code": {
-    "file": "core/router/router.go",
-    "phase": 3
+    "file": "examples/support/agents/route.py",
+    "phase": 6
   },
   "eval": {
     "ref": "support/route-by-kind",

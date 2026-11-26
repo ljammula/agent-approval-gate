@@ -38,7 +38,7 @@ func (g *Gate) carryOut(ctx context.Context, iv Intervention) (Intervention, err
 	defer cancel()
 	status, outcome, args := g.execute(execCtx, iv)
 	// The outcome carries error text from the kind and the systems it calls: make it storable.
-	outcome = cut(scrub(outcome), MaxOutcomeLen)
+	outcome = Cut(Scrub(outcome), MaxOutcomeLen)
 	c := Completion{Status: status, Outcome: outcome, At: g.clock.Now().UTC(), Args: args}
 	return g.store.Complete(ctx, iv.ID, c)
 }

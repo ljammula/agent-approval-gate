@@ -23,19 +23,19 @@
       "difference": "routing picks the handler; prioritization picks which task goes first"
     }
   ],
-  "switch": "task priority in the router",
+  "switch": "none: always on (the router ranks every claim)",
   "scenario": {
     "example": "delivery",
     "text": "an alert for a late order outranks a routine one"
   },
   "code": {
-    "file": "core/router/claim.go",
+    "file": "core/router/order.go",
     "phase": 3
   },
   "eval": {
-    "ref": "delivery/priority-claim",
-    "walk": "make walk P=prioritization",
-    "file": "examples/delivery/evals/priority-claim.yaml"
+    "ref": "core/router/order_test",
+    "walk": "go test ./core/router -run 'Priority|Aging|Turns' -v",
+    "file": "core/router/order_test.go"
   },
   "checks": [
     {
