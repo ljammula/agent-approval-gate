@@ -6,12 +6,6 @@ import (
 	"strings"
 )
 
-// fullUnits are the units that ship traces, two checks and a pitch in v1.
-var fullUnits = map[string]bool{
-	"tool_use": true, "prompt_chain": true, "routing": true,
-	"parallelization": true, "human_in_the_loop": true, "reflection": true,
-}
-
 var actors = map[string]bool{"code": true, "model": true, "tool": true, "person": true, "gate": true}
 
 var sourceKinds = map[string]bool{"illustrative": true, "scripted": true, "live": true}
@@ -85,14 +79,13 @@ func validateOptions(where string, opts []Option) []string {
 	return p
 }
 
+// validateFull checks a fully written unit: one with traces must also teach with a pitch and
+// two checks, so a step-through never ships without them.
 func validateFull(u Unit) []string {
-	if !fullUnits[u.ID] {
+	if u.Traces == nil {
 		return nil
 	}
 	var p []string
-	if u.Traces == nil {
-		p = append(p, unitErr(u, "fully written unit needs traces"))
-	}
 	if u.Pitch == nil || len(u.Pitch.Rubric) == 0 {
 		p = append(p, unitErr(u, "fully written unit needs a pitch with a rubric"))
 	}

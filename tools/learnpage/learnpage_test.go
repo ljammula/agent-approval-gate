@@ -48,6 +48,7 @@ func TestCheckFailures(t *testing.T) {
 		{"bad_cycle", "prerequisite cycle"},
 		{"bad_mark", "found 0 times in flow"},
 		{"bad_missing_file", "does not exist"},
+		{"bad_full", "fully written unit needs a pitch with a rubric"},
 		{"stale", "docs/patterns.md: generated file is stale"},
 	}
 	for _, c := range cases {
