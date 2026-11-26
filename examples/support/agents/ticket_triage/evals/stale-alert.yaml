@@ -1,0 +1,6 @@
+name: stale-alert
+task: {kind: refund_request, subject: {kind: ticket, id: t-2002}}
+tools:
+  get_ticket: {result: {id: t-2002, status: resolved, category: refund, claim_code: other, requested_cents: 900, order_id: o-5002, paid_cents: 5000, refunded_cents: 900}}
+model: [{action: wait, note: ticket already resolved}]
+expect: {outcome: waited}

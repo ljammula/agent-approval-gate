@@ -33,4 +33,4 @@ Spec switch: `evals: scripted + live`
 Scenario (support): a refund agent's eval cases, scripted and live
 
 - Code: [`agents/evals/runner.py`](../../agents/evals/runner.py)
-- Eval: [`support/eval-suite`](../../examples/delivery/agents/order_exceptions/evals/bad-json.yaml), walk: `make walk P=evaluation`
+- Eval: [`support/eval-suite`](../../examples/support/agents/ticket_triage/evals/refund-damaged.yaml), walk: `make walk P=evaluation`

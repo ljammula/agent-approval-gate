@@ -34,7 +34,7 @@
   },
   "eval": {
     "ref": "core/gate/gate_test",
-    "walk": "make demo-api",
+    "walk": "make demo-support",
     "file": "core/gate/gate_test.go"
   },
   "traces": {

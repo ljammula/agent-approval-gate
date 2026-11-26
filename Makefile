@@ -1,6 +1,6 @@
-.PHONY: agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery verify-db demo-api db-up db-down verify fmt-check vet cyclo imports words test learn learn-build
+.PHONY: agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-support verify-db demo-api db-up db-down verify fmt-check vet cyclo imports words test learn learn-build
 
-AGENT_DIRS := cmd/aag-dev/agent examples/delivery/agents/order_exceptions
+AGENT_DIRS := cmd/aag-dev/agent examples/delivery/agents/order_exceptions examples/support/agents/ticket_triage
 
 verify: fmt-check vet cyclo imports words learn test agents-check
 
@@ -50,6 +50,9 @@ demo-agent: db-up
 
 demo-delivery:
 	scripts/demo-delivery.sh
+
+demo-support:
+	scripts/demo-support.sh
 
 agents-check: agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals
 

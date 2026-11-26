@@ -35,7 +35,7 @@
   "eval": {
     "ref": "support/eval-suite",
     "walk": "make walk P=evaluation",
-    "file": "examples/delivery/agents/order_exceptions/evals/bad-json.yaml"
+    "file": "examples/support/agents/ticket_triage/evals/refund-damaged.yaml"
   },
   "checks": [
     {

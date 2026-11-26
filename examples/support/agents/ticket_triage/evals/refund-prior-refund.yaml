@@ -1,0 +1,8 @@
+name: refund-prior-refund
+task: {kind: refund_request, subject: {kind: ticket, id: t-2002}}
+tools:
+  get_ticket: {result: {id: t-2002, status: open, category: refund, claim_code: damaged_item, requested_cents: 900, order_id: o-5002, paid_cents: 5000, refunded_cents: 900}}
+  get_ticket_order: {result: {order_id: o-5002, order_status: delivered, days_since_delivery: 5}}
+  list_ticket_refunds: {result: [{amount_cents: 900, reason_code: other, at: "2026-11-26T11:00:00Z"}]}
+model: [{action: propose, kind: escalate_to_human, reason: prior refund exists, evidence: [refunds], args: {queue: billing}}]
+expect: {outcome: proposed, proposal: {kind: escalate_to_human, args: {queue: billing}}}

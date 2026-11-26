@@ -1,0 +1,5 @@
+name: tool-timeout
+task: {kind: refund_request, subject: {kind: ticket, id: t-2001}}
+tools: {get_ticket: {fault: timeout}}
+model: []
+expect: {outcome: escalated, fault: tool_timeout}
