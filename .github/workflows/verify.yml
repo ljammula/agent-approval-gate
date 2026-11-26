@@ -5,7 +5,7 @@ on:
   pull_request:
 permissions:
   contents: read
-# One self-hosted runner on the Mac Studio (label aag). Go and Node come from Homebrew
+# One self-hosted runner on the Mac Studio (label aag). Go, Node and uv come from Homebrew
 # (setup actions can hang there); Postgres runs in Colima's Docker through make verify-db, which
 # removes its container when it ends (service containers need a Linux runner).
 jobs:
@@ -18,8 +18,13 @@ jobs:
           echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
           echo "GOCACHE=$RUNNER_TOOL_CACHE/go-cache/build" >> "$GITHUB_ENV"
           echo "GOMODCACHE=$RUNNER_TOOL_CACHE/go-cache/mod" >> "$GITHUB_ENV"
+          echo "UV_CACHE_DIR=$RUNNER_TOOL_CACHE/uv-cache" >> "$GITHUB_ENV"
+          echo "UV_PYTHON_INSTALL_DIR=$RUNNER_TOOL_CACHE/uv-python" >> "$GITHUB_ENV"
           echo "DOCKER_HOST=unix://$HOME/.colima/default/docker.sock" >> "$GITHUB_ENV"
-      - run: go version && docker version --format '{{.Server.Version}}'
+      - run: go version && uv --version && docker version --format '{{.Server.Version}}'
       - run: make verify-db
+        env:
+          CI: "true"
+      - run: make demo-agent
         env:
           CI: "true"

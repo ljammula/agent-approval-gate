@@ -1,0 +1,21 @@
+"""The faults a run can end in. A step raises one; the worker hands it to recover."""
+
+from __future__ import annotations
+
+TOOL_TIMEOUT = "tool_timeout"
+TOOL_ERROR = "tool_error"
+BAD_JSON = "bad_json"
+MODEL_ERROR = "model_error"
+GUARDRAIL = "guardrail"
+GATE_DENIED = "gate_denied"
+GATE_UNAVAILABLE = "gate_unavailable"
+FINISH_FAILED = "finish_failed"
+
+
+class AgentFault(Exception):
+    """A step failed in a way the agent answers by escalating the task. `note` is what a person reads."""
+
+    def __init__(self, code: str, note: str) -> None:
+        super().__init__(f"{code}: {note}")
+        self.code = code
+        self.note = note

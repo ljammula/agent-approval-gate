@@ -1,0 +1,7 @@
+# The demo's answers: the agent claims the stuck widget task and proposes a reset.
+answers:
+  - action: propose
+    kind: reset
+    reason: widget is stuck on
+    evidence:
+      - "get_widget returned state on"

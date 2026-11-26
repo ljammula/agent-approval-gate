@@ -32,5 +32,5 @@ Spec switch: `kinds: allow-list per agent`
 
 Scenario (support): a refund kind missing from the agent's allow-list
 
-- Code: `agents/runtime/guardrails.py` (phase 5)
+- Code: [`agents/runtime/guardrails.py`](../../agents/runtime/guardrails.py)
 - Eval: `support/off-list-kind` (phase 5)

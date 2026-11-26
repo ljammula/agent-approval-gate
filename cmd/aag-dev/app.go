@@ -35,7 +35,7 @@ func migrate(ctx context.Context, pool *pgxpool.Pool) error {
 }
 
 // newApp wires the gate, router and reports over Postgres with the demo widgets, and mounts /v1
-// (people) and /mcp (agents) behind the authenticator. Every agent token may propose a reset; the
+// (people) and /mcp (agents) behind the authenticator. Every agent token may propose a reset and read a widget; the
 // first agent in the token file owns the "stuck" alerts.
 func newApp(pool *pgxpool.Pool, tokens *auth.DevTokens, clk systemClock) (http.Handler, error) {
 	agents := tokens.Agents()
@@ -45,9 +45,11 @@ func newApp(pool *pgxpool.Pool, tokens *auth.DevTokens, clk systemClock) (http.H
 	w := newWidgets(clk.Now(), demoWidgets...)
 	principals := map[string]gate.Allow{}
 	owners := map[string][]string{}
+	readTools := map[string][]string{}
 	for _, id := range agents {
 		principals[id] = gate.Allow{Actions: []gate.Kind{resetKind}}
 		owners[id] = nil
+		readTools[id] = []string{getWidgetTool}
 	}
 	owners[agents[0]] = []string{stuckKind}
 
@@ -62,7 +64,7 @@ func newApp(pool *pgxpool.Pool, tokens *auth.DevTokens, clk systemClock) (http.H
 	}
 	reports := report.New(taskStore, reportStore, clk)
 
-	mcpHandler, err := mcpapi.New(mcpapi.Deps{Gate: g, Router: rt, Reports: reports, Ledger: g}, mcpapi.Config{})
+	mcpHandler, err := mcpapi.New(mcpapi.Deps{Gate: g, Router: rt, Reports: reports, Ledger: g}, mcpapi.Config{Extra: []mcpapi.Tool{getWidget(w)}, Allow: readTools})
 	if err != nil {
 		return nil, err
 	}

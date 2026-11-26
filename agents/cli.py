@@ -1,0 +1,121 @@
+"""The command line: `python -m agents work|eval|spec-check`. The only place adapters are composed."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import os
+import signal
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+from agents.adapters import claude_cli, trace_jsonl, trace_otel
+from agents.adapters.clock import SystemClock
+from agents.adapters.mcp_http import McpClient, McpGate, McpTools
+from agents.adapters.scripted import ScriptedModel
+from agents.evals import case as cases
+from agents.evals import runner
+from agents.ports.model import Model
+from agents.ports.trace import TraceSink
+from agents.runtime import spec as spec_mod
+from agents.runtime import worker
+
+DEFAULT_URL = "http://127.0.0.1:8090/mcp"
+
+
+class FanOut:
+    """Sends each record to every sink."""
+
+    def __init__(self, sinks: list[TraceSink]) -> None:
+        self._sinks = sinks
+
+    def emit(self, record: dict[str, Any]) -> None:
+        for sink in self._sinks:
+            sink.emit(record)
+
+
+def parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="agents")
+    sub = p.add_subparsers(dest="command", required=True)
+    w = sub.add_parser("work", help="claim tasks and work them")
+    w.add_argument("--spec", required=True, type=Path, help="the agent spec YAML")
+    w.add_argument("--once", action="store_true", help="try one claim and exit")
+    w.add_argument("--trace", choices=["-"], help="write trace records to stdout (logs go to stderr)")
+    w.add_argument("--trace-dir", type=Path, help="write <run_id>.jsonl files here")
+    e = sub.add_parser("eval", help="run an agent directory's eval cases with the scripted model")
+    e.add_argument("agent_dir", type=Path, help="a directory with spec.yaml and evals/*.yaml")
+    c = sub.add_parser("spec-check", help="load a spec and report the first problem")
+    c.add_argument("spec", type=Path)
+    return p
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = parser().parse_args(argv)
+    try:
+        if args.command == "spec-check":
+            return spec_check(args.spec)
+        if args.command == "eval":
+            return asyncio.run(eval_dir(args.agent_dir))
+        return asyncio.run(work(args))
+    except (spec_mod.SpecError, cases.CaseError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+
+def spec_check(path: Path) -> int:
+    spec = spec_mod.load(path)
+    print(f"ok: {spec.ref}")
+    return 0
+
+
+def scripted_model(entries: list[Any]) -> Model:
+    return ScriptedModel(entries)
+
+
+async def eval_dir(agent_dir: Path) -> int:
+    spec = spec_mod.load(agent_dir / "spec.yaml")
+    summary = await runner.run(spec, cases.load_dir(agent_dir / "evals"), scripted_model)
+    print("\n".join(summary.lines))
+    return 0 if summary.passed else 1
+
+
+def choose_model(setting: str) -> tuple[Model, str]:
+    """The model and the trace source named by AAG_MODEL: scripted:<file>, claude-cli[:<model>]."""
+    kind, _, rest = setting.partition(":")
+    if kind == "scripted" and rest:
+        return ScriptedModel.from_file(Path(rest)), "scripted"
+    if kind == "claude-cli":
+        return claude_cli.ClaudeCli(rest or claude_cli.DEFAULT_MODEL), "live"
+    raise ValueError(f"AAG_MODEL {setting!r}: use scripted:<file> or claude-cli[:<model>]")
+
+
+def choose_sink(args: argparse.Namespace) -> TraceSink:
+    sinks: list[TraceSink] = []
+    if args.trace == "-":
+        sinks.append(trace_jsonl.StdoutSink())
+    if args.trace_dir:
+        sinks.append(trace_jsonl.DirSink(args.trace_dir))
+    if trace_otel.enabled():
+        sinks.append(trace_otel.OtelSink())
+    return FanOut(sinks)
+
+
+async def work(args: argparse.Namespace) -> int:
+    spec = spec_mod.load(args.spec)
+    token = os.environ.get("AAG_TOKEN")
+    if not token:
+        raise ValueError("AAG_TOKEN is required (the agent's bearer token)")
+    model, source = choose_model(os.environ.get("AAG_MODEL", ""))
+    client = McpClient(os.environ.get("AAG_URL", DEFAULT_URL), token)
+    deps = worker.Deps(McpGate(client), McpTools(client), model, SystemClock(), choose_sink(args), source)
+    stopping = False
+
+    def request_stop() -> None:
+        nonlocal stopping
+        stopping = True
+
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        asyncio.get_running_loop().add_signal_handler(sig, request_stop)
+    return await worker.poll(deps, spec, once=args.once, stop=lambda: stopping)

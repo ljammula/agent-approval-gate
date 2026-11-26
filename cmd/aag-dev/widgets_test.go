@@ -41,3 +41,15 @@ func TestResetSwitchesAWidgetOffAndRefusesWhenAlreadyOff(t *testing.T) {
 		t.Errorf("Check = %q", why)
 	}
 }
+
+func TestGetWidgetReadsStateAndRefusesAnUnknownWidget(t *testing.T) {
+	w := newWidgets(time.Unix(0, 0), "w1")
+	tool := getWidget(w)
+	out, err := tool.Handle(context.Background(), gate.Principal{}, []byte(`{"id":"w1"}`))
+	if got, ok := out.(map[string]string); err != nil || !ok || got["id"] != "w1" || got["state"] != "on" {
+		t.Fatalf("Handle w1 = %v, %v", out, err)
+	}
+	if _, err := tool.Handle(context.Background(), gate.Principal{}, []byte(`{"id":"nope"}`)); !errors.Is(err, gate.ErrSubjectNotFound) {
+		t.Errorf("Handle nope = %v, want ErrSubjectNotFound", err)
+	}
+}
