@@ -1,0 +1,235 @@
+package gate
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+)
+
+// Allow is what an agent principal may propose.
+type Allow struct{ Actions []Kind }
+
+// Config sets up a Gate.
+type Config struct {
+	Actions    []ActionKind
+	Principals map[string]Allow // agent principal ID -> what it may propose
+	TTL        time.Duration    // zero: DefaultTTL
+}
+
+// Gate decides what happens to a proposal and carries out an approved one.
+type Gate struct {
+	store Store
+	clock Clock
+	kinds map[Kind]ActionKind
+	allow map[string]Allow
+	ttl   time.Duration
+}
+
+// New builds a gate. It fails on two action kinds of one name, or an Allow naming an unknown kind.
+func New(store Store, clk Clock, cfg Config) (*Gate, error) {
+	kinds := map[Kind]ActionKind{}
+	for _, a := range cfg.Actions {
+		if _, dup := kinds[a.Name()]; dup {
+			return nil, fmt.Errorf("duplicate action kind %q", a.Name())
+		}
+		kinds[a.Name()] = a
+	}
+	for id, allow := range cfg.Principals {
+		if strings.TrimSpace(id) == "" {
+			return nil, ErrNoPrincipal
+		}
+		for _, k := range allow.Actions {
+			if _, ok := kinds[k]; !ok {
+				return nil, fmt.Errorf("principal %q may propose unknown action kind %q", id, k)
+			}
+		}
+	}
+	ttl := cfg.TTL
+	if ttl == 0 {
+		ttl = DefaultTTL
+	}
+	return &Gate{store: store, clock: clk, kinds: kinds, allow: maps.Clone(cfg.Principals), ttl: ttl}, nil
+}
+
+// Propose records a proposal from an agent. It returns the intervention the store now holds:
+// pending a person's decision, or denied with the reason in Outcome. The same proposer and
+// client key return the existing intervention. ErrInvalid is for a proposal that cannot be stored.
+func (g *Gate) Propose(ctx context.Context, by Principal, p Proposal) (Intervention, error) {
+	if err := needPrincipal(by); err != nil {
+		return Intervention{}, err
+	}
+	if _, listed := g.allow[by.ID]; by.Role != RoleAgent || !listed {
+		return Intervention{}, ErrNotAgent
+	}
+	if err := validShape(p); err != nil {
+		return Intervention{}, err
+	}
+	if err := g.store.ExpireDue(ctx, g.clock.Now()); err != nil {
+		return Intervention{}, err
+	}
+	if existing, found, err := g.existing(ctx, by.ID, p); found || err != nil {
+		return existing, err
+	}
+	iv := g.newIntervention(by.ID, p)
+	if reason := g.denial(by.ID, p); reason != "" {
+		return g.storeDenied(ctx, iv, reason)
+	}
+	anchored, err := g.kinds[p.Kind].Anchor(ctx, p)
+	switch {
+	case errors.Is(err, ErrSubjectNotFound):
+		return g.storeDenied(ctx, iv, err.Error())
+	case err != nil:
+		return Intervention{}, err
+	}
+	iv.Args = maps.Clone(anchored.Args)
+	return g.admit(ctx, iv)
+}
+
+// admit stores an anchored proposal: denied when its subject already has a pending intervention,
+// pending otherwise.
+func (g *Gate) admit(ctx context.Context, iv Intervention) (Intervention, error) {
+	if _, found, err := g.store.PendingFor(ctx, iv.Subject); err != nil {
+		return Intervention{}, err
+	} else if found {
+		return g.storeDenied(ctx, iv, ErrPendingExists.Error())
+	}
+	return g.create(ctx, iv)
+}
+
+// existing is the intervention the proposer already made under the proposal's client key. A key
+// that names another kind or subject is invalid: a retry repeats a proposal, it does not change it.
+func (g *Gate) existing(ctx context.Context, proposer string, p Proposal) (Intervention, bool, error) {
+	iv, found, err := g.store.ByKey(ctx, proposer, p.ClientKey)
+	if err != nil || !found {
+		return Intervention{}, false, err
+	}
+	if iv.Kind != p.Kind || iv.Subject != p.Subject {
+		return Intervention{}, false, errKeyReused
+	}
+	return iv, true, nil
+}
+
+var errKeyReused = invalid("client key already used for another proposal")
+
+func (g *Gate) newIntervention(proposer string, p Proposal) Intervention {
+	now := g.clock.Now().UTC()
+	return Intervention{
+		ID: uuid.New(), Kind: p.Kind, Subject: p.Subject, Reason: p.Reason,
+		Evidence: slices.Clone(p.Evidence), Expect: maps.Clone(p.Expect),
+		Status: StatusPending, ProposedBy: proposer, ClientKey: p.ClientKey,
+		CreatedAt: now, ExpiresAt: now.Add(g.ttl),
+	}
+}
+
+// denial says why the gate refuses the proposal at once, or "": an unknown kind, a kind the
+// proposer may not propose, bounds, and the kind's own check.
+func (g *Gate) denial(proposer string, p Proposal) string {
+	kind, known := g.kinds[p.Kind]
+	switch {
+	case !known:
+		return fmt.Sprintf("unknown action kind %q", p.Kind)
+	case !slices.Contains(g.allow[proposer].Actions, p.Kind):
+		return fmt.Sprintf("action kind %q not allowed for this agent", p.Kind)
+	}
+	if why := bounds(p); why != "" {
+		return why
+	}
+	return kind.Check(p)
+}
+
+// storeDenied keeps a refused proposal so the history shows it. Its text is scrubbed and cut to
+// the limits, and it keeps arguments only when the kind's check and anchoring passed.
+func (g *Gate) storeDenied(ctx context.Context, iv Intervention, reason string) (Intervention, error) {
+	now := g.clock.Now().UTC()
+	iv.Reason = scrubbedReason(iv.Reason)
+	iv.Evidence = scrubbedEvidence(iv.Evidence)
+	iv.Expect = scrubbedExpect(iv.Expect)
+	iv.Status, iv.Outcome, iv.DecidedBy, iv.DecidedAt = StatusDenied, cut(scrub(reason), MaxOutcomeLen), "gate", &now
+	return g.create(ctx, iv)
+}
+
+// create stores iv. A race on the client key returns the winner; a race for the subject's
+// pending slot turns a pending proposal into a denied one.
+func (g *Gate) create(ctx context.Context, iv Intervention) (Intervention, error) {
+	err := g.store.Create(ctx, iv)
+	switch {
+	case err == nil:
+		return iv, nil
+	case errors.Is(err, ErrDuplicateKey):
+		return g.winner(ctx, iv, err)
+	case errors.Is(err, ErrPendingExists) && iv.Status == StatusPending:
+		return g.storeDenied(ctx, iv, ErrPendingExists.Error())
+	}
+	return Intervention{}, err
+}
+
+// winner is the intervention that took iv's client key first.
+func (g *Gate) winner(ctx context.Context, iv Intervention, cause error) (Intervention, error) {
+	existing, found, err := g.store.ByKey(ctx, iv.ProposedBy, iv.ClientKey)
+	switch {
+	case err != nil:
+		return Intervention{}, err
+	case !found:
+		return Intervention{}, cause
+	case existing.Kind != iv.Kind || existing.Subject != iv.Subject:
+		return Intervention{}, errKeyReused
+	}
+	return existing, nil
+}
+
+// Get returns one intervention, with expiry applied.
+func (g *Gate) Get(ctx context.Context, id uuid.UUID) (Intervention, error) {
+	if err := g.store.ExpireDue(ctx, g.clock.Now()); err != nil {
+		return Intervention{}, err
+	}
+	return g.store.Get(ctx, id)
+}
+
+// List returns interventions, newest first, with expiry applied. A Limit outside 1..MaxList is MaxList.
+func (g *Gate) List(ctx context.Context, f Filter) ([]Intervention, error) {
+	if f.Limit < 1 || f.Limit > MaxList {
+		f.Limit = MaxList
+	}
+	if err := g.store.ExpireDue(ctx, g.clock.Now()); err != nil {
+		return nil, err
+	}
+	return g.store.List(ctx, f)
+}
+
+// Reject records a person's no. The note says why and is required.
+func (g *Gate) Reject(ctx context.Context, id uuid.UUID, by Principal, note string) (Intervention, error) {
+	iv, err := g.decidable(ctx, id, by)
+	if err != nil {
+		return Intervention{}, err
+	}
+	note = strings.TrimSpace(note)
+	if note == "" {
+		return Intervention{}, ErrNoteRequired
+	}
+	if err := checkNote(note); err != nil {
+		return Intervention{}, err
+	}
+	now := g.clock.Now().UTC()
+	if err := g.store.Claim(ctx, iv.ID, by.ID, note, now); err != nil {
+		return Intervention{}, err
+	}
+	return g.store.Complete(ctx, iv.ID, Completion{Status: StatusRejected, At: now})
+}
+
+// checkNote rejects a note that is too long or not valid text.
+func checkNote(note string) error {
+	switch {
+	case utf8.RuneCountInString(note) > MaxNoteLen:
+		return invalid("note is longer than %d characters", MaxNoteLen)
+	case !storable(note):
+		return invalid("note is not valid text")
+	}
+	return nil
+}

@@ -1,0 +1,217 @@
+package gatetest
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/ljammula/agent-approval-gate/core/gate"
+)
+
+// MemStore is an in-memory gate.Store, safe for concurrent use. It returns deep copies of the
+// maps and slices it holds.
+type MemStore struct {
+	mu   sync.Mutex
+	rows []gate.Intervention // oldest first
+}
+
+// NewMemStore returns an empty store.
+func NewMemStore() *MemStore { return &MemStore{} }
+
+// find is the index of the row with id, or -1. The caller holds the lock.
+func (s *MemStore) find(id uuid.UUID) int {
+	return slices.IndexFunc(s.rows, func(r gate.Intervention) bool { return r.ID == id })
+}
+
+func (s *MemStore) Create(_ context.Context, iv gate.Intervention) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range s.rows {
+		if r.ProposedBy == iv.ProposedBy && r.ClientKey == iv.ClientKey {
+			return gate.ErrDuplicateKey
+		}
+	}
+	if iv.Status == gate.StatusPending && s.pendingIndex(iv.Subject) >= 0 {
+		return gate.ErrPendingExists
+	}
+	s.rows = append(s.rows, clone(iv))
+	return nil
+}
+
+// pendingIndex is the index of the pending row about s, or -1. The caller holds the lock.
+func (s *MemStore) pendingIndex(sub gate.Subject) int {
+	return slices.IndexFunc(s.rows, func(r gate.Intervention) bool {
+		return r.Status == gate.StatusPending && r.Subject == sub
+	})
+}
+
+func (s *MemStore) ByKey(_ context.Context, proposedBy, clientKey string) (gate.Intervention, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := slices.IndexFunc(s.rows, func(r gate.Intervention) bool {
+		return r.ProposedBy == proposedBy && r.ClientKey == clientKey
+	})
+	if i < 0 {
+		return gate.Intervention{}, false, nil
+	}
+	return clone(s.rows[i]), true, nil
+}
+
+func (s *MemStore) PendingFor(_ context.Context, sub gate.Subject) (gate.Intervention, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := s.pendingIndex(sub)
+	if i < 0 {
+		return gate.Intervention{}, false, nil
+	}
+	return clone(s.rows[i]), true, nil
+}
+
+func (s *MemStore) Get(_ context.Context, id uuid.UUID) (gate.Intervention, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := s.find(id)
+	if i < 0 {
+		return gate.Intervention{}, gate.ErrNotFound
+	}
+	return clone(s.rows[i]), nil
+}
+
+func (s *MemStore) List(_ context.Context, f gate.Filter) ([]gate.Intervention, error) {
+	if f.Limit < 1 || f.Limit > gate.MaxList {
+		f.Limit = gate.MaxList
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []gate.Intervention{}
+	for i := len(s.rows) - 1; i >= 0; i-- {
+		if matches(s.rows[i], f) {
+			out = append(out, clone(s.rows[i]))
+		}
+	}
+	// Newest first by creation time; rows created at the same time keep newest-stored first.
+	slices.SortStableFunc(out, func(a, b gate.Intervention) int { return b.CreatedAt.Compare(a.CreatedAt) })
+	return out[:min(len(out), f.Limit)], nil
+}
+
+func matches(r gate.Intervention, f gate.Filter) bool {
+	switch {
+	case f.Status != "" && r.Status != f.Status,
+		f.Kind != "" && r.Kind != f.Kind,
+		f.Subject != nil && r.Subject != *f.Subject,
+		f.ProposedBy != "" && r.ProposedBy != f.ProposedBy,
+		!f.Since.IsZero() && r.CreatedAt.Before(f.Since):
+		return false
+	}
+	return true
+}
+
+func (s *MemStore) ExpireDue(_ context.Context, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.rows {
+		r := &s.rows[i]
+		if r.Status != gate.StatusPending {
+			continue
+		}
+		switch {
+		case r.DecidedBy == "" && !now.Before(r.ExpiresAt):
+			r.Status = gate.StatusExpired
+		case r.DecidedBy != "" && r.DecidedAt != nil && !now.Before(r.DecidedAt.Add(gate.ApprovalGrace)):
+			r.Status, r.Outcome = gate.StatusFailed, gate.InterruptedOutcome
+		}
+	}
+	return nil
+}
+
+func (s *MemStore) Claim(_ context.Context, id uuid.UUID, by, note string, at time.Time) error {
+	if by == "" {
+		return fmt.Errorf("%w: claim needs a decider", gate.ErrInvalid)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := s.find(id)
+	if i < 0 {
+		return gate.ErrNotFound
+	}
+	r := &s.rows[i]
+	switch {
+	case r.Status != gate.StatusPending || r.DecidedBy != "":
+		return gate.ErrNotPending
+	case !at.Before(r.ExpiresAt):
+		return gate.ErrExpired
+	}
+	r.DecidedBy, r.DecisionNote, r.DecidedAt = by, note, &at
+	return nil
+}
+
+func (s *MemStore) Complete(_ context.Context, id uuid.UUID, c gate.Completion) (gate.Intervention, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := s.find(id)
+	if i < 0 {
+		return gate.Intervention{}, gate.ErrNotFound
+	}
+	r := &s.rows[i]
+	if r.Status != gate.StatusPending || r.DecidedBy == "" {
+		return gate.Intervention{}, gate.ErrNotPending
+	}
+	r.Status, r.Outcome = c.Status, c.Outcome
+	if c.Status == gate.StatusExecuted {
+		at := c.At
+		r.ExecutedAt, r.Args = &at, cloneArgs(c.Args)
+	}
+	return clone(*r), nil
+}
+
+// clone deep-copies the maps, slices and times of iv.
+func clone(iv gate.Intervention) gate.Intervention {
+	iv.Evidence = slices.Clone(iv.Evidence)
+	iv.Expect = maps.Clone(iv.Expect)
+	iv.Args = cloneArgs(iv.Args)
+	iv.DecidedAt = cloneTime(iv.DecidedAt)
+	iv.ExecutedAt = cloneTime(iv.ExecutedAt)
+	return iv
+}
+
+func cloneTime(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	c := *t
+	return &c
+}
+
+func cloneArgs(m map[string]any) map[string]any {
+	if m == nil {
+		return nil
+	}
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		out[k] = cloneValue(v)
+	}
+	return out
+}
+
+func cloneValue(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		return cloneArgs(x)
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = cloneValue(e)
+		}
+		return out
+	case []string:
+		return slices.Clone(x)
+	case map[string]string:
+		return maps.Clone(x)
+	}
+	return v
+}

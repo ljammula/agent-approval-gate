@@ -1,0 +1,348 @@
+package gatetest
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/ljammula/agent-approval-gate/core/gate"
+)
+
+var epoch = time.Date(2030, 1, 1, 12, 0, 0, 0, time.UTC)
+
+// RunStoreContract checks the behaviours every gate.Store must have. newStore returns an empty
+// store for each call.
+func RunStoreContract(t *testing.T, newStore func(t *testing.T) gate.Store) {
+	t.Helper()
+	cases := []struct {
+		name string
+		run  func(t *testing.T, s gate.Store)
+	}{
+		{"create conflicts", contractCreateConflicts},
+		{"by key", contractByKey},
+		{"pending for", contractPendingFor},
+		{"get unknown", contractGetUnknown},
+		{"claim once under concurrency", contractClaimOnce},
+		{"claim rejects empty decider", contractClaimNeedsDecider},
+		{"claim at or after expiry", contractClaimExpiry},
+		{"complete", contractComplete},
+		{"expire due", contractExpireDue},
+		{"list sequence and filters", contractListFilters},
+		{"list limit", contractListLimit},
+		{"returned values are copies", contractCopies},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { c.run(t, newStore(t)) })
+	}
+}
+
+// row is a pending intervention about widget id, proposed by by under key, created at offset
+// minutes after the epoch.
+func row(by, key, id string, offset int) gate.Intervention {
+	created := epoch.Add(time.Duration(offset) * time.Minute)
+	return gate.Intervention{
+		ID: uuid.New(), Kind: "reset", Subject: gate.Subject{Kind: "widget", ID: id},
+		Reason: "r", Evidence: []string{"e"}, Expect: map[string]string{"state": "on"},
+		Args: map[string]any{"n": 1}, Status: gate.StatusPending,
+		ProposedBy: by, ClientKey: key, CreatedAt: created, ExpiresAt: created.Add(15 * time.Minute),
+	}
+}
+
+func mustCreate(t *testing.T, s gate.Store, iv gate.Intervention) {
+	t.Helper()
+	if err := s.Create(context.Background(), iv); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+}
+
+func contractCreateConflicts(t *testing.T, s gate.Store) {
+	ctx := context.Background()
+	mustCreate(t, s, row("a1", "k1", "w1", 0))
+	if err := s.Create(ctx, row("a1", "k1", "w2", 1)); !errors.Is(err, gate.ErrDuplicateKey) {
+		t.Errorf("same proposer and key: got %v, want ErrDuplicateKey", err)
+	}
+	if err := s.Create(ctx, row("a2", "k1", "w2", 1)); err != nil {
+		t.Errorf("same key, other proposer: got %v, want nil", err)
+	}
+	if err := s.Create(ctx, row("a3", "k3", "w1", 2)); !errors.Is(err, gate.ErrPendingExists) {
+		t.Errorf("second pending on a subject: got %v, want ErrPendingExists", err)
+	}
+	denied := row("a3", "k4", "w1", 3)
+	denied.Status = gate.StatusDenied
+	if err := s.Create(ctx, denied); err != nil {
+		t.Errorf("denied row on a subject with a pending one: got %v, want nil", err)
+	}
+}
+
+func contractByKey(t *testing.T, s gate.Store) {
+	ctx := context.Background()
+	iv := row("a1", "k1", "w1", 0)
+	mustCreate(t, s, iv)
+	got, found, err := s.ByKey(ctx, "a1", "k1")
+	if err != nil || !found || got.ID != iv.ID {
+		t.Errorf("ByKey = %v, %v, %v; want the row", got.ID, found, err)
+	}
+	for _, miss := range [][2]string{{"a1", "other"}, {"a2", "k1"}} {
+		if _, found, _ := s.ByKey(ctx, miss[0], miss[1]); found {
+			t.Errorf("ByKey(%q, %q) found a row", miss[0], miss[1])
+		}
+	}
+}
+
+func contractPendingFor(t *testing.T, s gate.Store) {
+	ctx := context.Background()
+	iv := row("a1", "k1", "w1", 0)
+	mustCreate(t, s, iv)
+	got, found, err := s.PendingFor(ctx, iv.Subject)
+	if err != nil || !found || got.ID != iv.ID {
+		t.Errorf("PendingFor = %v, %v, %v; want the row", got.ID, found, err)
+	}
+	if _, found, _ := s.PendingFor(ctx, gate.Subject{Kind: "widget", ID: "w9"}); found {
+		t.Error("PendingFor found a row for another subject")
+	}
+	if err := s.Claim(ctx, iv.ID, "p1", "", epoch); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Complete(ctx, iv.ID, gate.Completion{Status: gate.StatusRefused, At: epoch}); err != nil {
+		t.Fatal(err)
+	}
+	if _, found, _ := s.PendingFor(ctx, iv.Subject); found {
+		t.Error("PendingFor found a row that is no longer pending")
+	}
+}
+
+func contractGetUnknown(t *testing.T, s gate.Store) {
+	if _, err := s.Get(context.Background(), uuid.New()); !errors.Is(err, gate.ErrNotFound) {
+		t.Errorf("Get unknown = %v, want ErrNotFound", err)
+	}
+}
+
+func contractClaimOnce(t *testing.T, s gate.Store) {
+	ctx := context.Background()
+	iv := row("a1", "k1", "w1", 0)
+	mustCreate(t, s, iv)
+	const callers = 20
+	results := make(chan error, callers)
+	var wg sync.WaitGroup
+	for i := 0; i < callers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			results <- s.Claim(ctx, iv.ID, "p1", "note", epoch)
+		}()
+	}
+	wg.Wait()
+	close(results)
+	wins, losses := 0, 0
+	for err := range results {
+		switch {
+		case err == nil:
+			wins++
+		case errors.Is(err, gate.ErrNotPending):
+			losses++
+		default:
+			t.Errorf("Claim: unexpected error %v", err)
+		}
+	}
+	if wins != 1 || losses != callers-1 {
+		t.Errorf("claims: %d won, %d lost; want 1 and %d", wins, losses, callers-1)
+	}
+	got, _ := s.Get(ctx, iv.ID)
+	if got.Status != gate.StatusPending || got.DecidedBy != "p1" || got.DecisionNote != "note" || got.DecidedAt == nil || !got.DecidedAt.Equal(epoch) {
+		t.Errorf("claimed row = %+v; want pending, decided by p1 with its note and time", got)
+	}
+	if err := s.Claim(ctx, uuid.New(), "p1", "", epoch); !errors.Is(err, gate.ErrNotFound) {
+		t.Errorf("Claim unknown = %v, want ErrNotFound", err)
+	}
+}
+
+func contractComplete(t *testing.T, s gate.Store) {
+	ctx := context.Background()
+	iv := row("a1", "k1", "w1", 0)
+	mustCreate(t, s, iv)
+	if _, err := s.Complete(ctx, iv.ID, gate.Completion{Status: gate.StatusExecuted}); !errors.Is(err, gate.ErrNotPending) {
+		t.Errorf("Complete before Claim = %v, want ErrNotPending", err)
+	}
+	if err := s.Claim(ctx, iv.ID, "p1", "", epoch); err != nil {
+		t.Fatal(err)
+	}
+	end := epoch.Add(time.Minute)
+	done, err := s.Complete(ctx, iv.ID, gate.Completion{Status: gate.StatusExecuted, Outcome: "ok", At: end, Args: map[string]any{"n": 2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done.Status != gate.StatusExecuted || done.Outcome != "ok" || done.ExecutedAt == nil || !done.ExecutedAt.Equal(end) || done.Args["n"] != 2 {
+		t.Errorf("executed row = %+v", done)
+	}
+	if _, err := s.Complete(ctx, iv.ID, gate.Completion{Status: gate.StatusFailed}); !errors.Is(err, gate.ErrNotPending) {
+		t.Errorf("second Complete = %v, want ErrNotPending", err)
+	}
+	other := row("a1", "k2", "w2", 0)
+	mustCreate(t, s, other)
+	_ = s.Claim(ctx, other.ID, "p1", "", epoch)
+	refused, err := s.Complete(ctx, other.ID, gate.Completion{Status: gate.StatusRefused, Outcome: "no", At: end, Args: map[string]any{"n": 3}})
+	if err != nil || refused.ExecutedAt != nil || refused.Status != gate.StatusRefused || refused.Outcome != "no" || refused.Args["n"] != 1 {
+		t.Errorf("refused row = %+v, %v; want no ExecutedAt and the proposal's Args", refused, err)
+	}
+}
+
+func contractExpireDue(t *testing.T, s gate.Store) {
+	ctx := context.Background()
+	unclaimed := row("a1", "k1", "w1", 0)
+	claimed := row("a1", "k2", "w2", 0)
+	fresh := row("a1", "k3", "w3", 0)
+	freshClaim := row("a1", "k4", "w4", 0)
+	fresh.ExpiresAt = epoch.Add(time.Hour)
+	for _, iv := range []gate.Intervention{unclaimed, claimed, fresh, freshClaim} {
+		mustCreate(t, s, iv)
+	}
+	_ = s.Claim(ctx, claimed.ID, "p1", "", epoch)
+	_ = s.Claim(ctx, freshClaim.ID, "p1", "", epoch.Add(11*time.Minute))
+
+	if err := s.ExpireDue(ctx, epoch.Add(14*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	want := func(iv gate.Intervention, status gate.Status, outcome string) {
+		t.Helper()
+		got, err := s.Get(ctx, iv.ID)
+		if err != nil || got.Status != status || got.Outcome != outcome {
+			t.Errorf("row %s = %q %q (%v); want %q %q", iv.Subject.ID, got.Status, got.Outcome, err, status, outcome)
+		}
+	}
+	want(unclaimed, gate.StatusPending, "")
+	want(claimed, gate.StatusFailed, gate.InterruptedOutcome)
+	want(freshClaim, gate.StatusPending, "")
+
+	if err := s.ExpireDue(ctx, epoch.Add(15*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	want(unclaimed, gate.StatusExpired, "")
+	want(fresh, gate.StatusPending, "")
+	want(freshClaim, gate.StatusPending, "")
+	if _, found, _ := s.PendingFor(ctx, unclaimed.Subject); found {
+		t.Error("an expired row still holds its subject")
+	}
+}
+
+func contractListFilters(t *testing.T, s gate.Store) {
+	ctx := context.Background()
+	a := row("a1", "k1", "w1", 0)
+	b := row("a2", "k2", "w2", 10)
+	b.Kind = "pause"
+	c := row("a1", "k3", "w3", 20)
+	c.Status = gate.StatusDenied
+	for _, iv := range []gate.Intervention{a, b, c} {
+		mustCreate(t, s, iv)
+	}
+	w1 := a.Subject
+	cases := []struct {
+		name string
+		f    gate.Filter
+		want []uuid.UUID
+	}{
+		{"all, newest first", gate.Filter{}, []uuid.UUID{c.ID, b.ID, a.ID}},
+		{"status", gate.Filter{Status: gate.StatusDenied}, []uuid.UUID{c.ID}},
+		{"kind", gate.Filter{Kind: "pause"}, []uuid.UUID{b.ID}},
+		{"subject", gate.Filter{Subject: &w1}, []uuid.UUID{a.ID}},
+		{"proposer", gate.Filter{ProposedBy: "a1"}, []uuid.UUID{c.ID, a.ID}},
+		{"since keeps the boundary", gate.Filter{Since: b.CreatedAt}, []uuid.UUID{c.ID, b.ID}},
+		{"combined", gate.Filter{ProposedBy: "a1", Kind: "reset", Since: c.CreatedAt}, []uuid.UUID{c.ID}},
+		{"none", gate.Filter{Kind: "unknown"}, []uuid.UUID{}},
+	}
+	for _, tc := range cases {
+		got, err := s.List(ctx, tc.f)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		ids := make([]uuid.UUID, len(got))
+		for i, iv := range got {
+			ids[i] = iv.ID
+		}
+		if len(ids) != len(tc.want) {
+			t.Errorf("%s: got %d rows, want %d", tc.name, len(ids), len(tc.want))
+			continue
+		}
+		for i := range ids {
+			if ids[i] != tc.want[i] {
+				t.Errorf("%s: row %d is %v, want %v", tc.name, i, ids[i], tc.want[i])
+			}
+		}
+	}
+}
+
+func contractListLimit(t *testing.T, s gate.Store) {
+	ctx := context.Background()
+	for i := 0; i < gate.MaxList+5; i++ {
+		iv := row("a1", uuid.NewString(), uuid.NewString(), i)
+		iv.Status = gate.StatusDenied
+		mustCreate(t, s, iv)
+	}
+	for _, tc := range []struct{ limit, want int }{{3, 3}, {1, 1}, {0, gate.MaxList}, {-1, gate.MaxList}, {gate.MaxList + 1, gate.MaxList}} {
+		got, err := s.List(ctx, gate.Filter{Limit: tc.limit})
+		if err != nil || len(got) != tc.want {
+			t.Errorf("List(limit %d) = %d rows, %v; want %d", tc.limit, len(got), err, tc.want)
+		}
+	}
+	got, _ := s.List(ctx, gate.Filter{Limit: 2})
+	if !got[0].CreatedAt.After(got[1].CreatedAt) || !got[0].CreatedAt.Equal(epoch.Add(time.Duration(gate.MaxList+4)*time.Minute)) {
+		t.Errorf("limited list does not start with the newest row: %v, %v", got[0].CreatedAt, got[1].CreatedAt)
+	}
+}
+
+func contractCopies(t *testing.T, s gate.Store) {
+	ctx := context.Background()
+	iv := row("a1", "k1", "w1", 0)
+	iv.Args = map[string]any{"list": []any{"x"}, "n": 1}
+	mustCreate(t, s, iv)
+	got, _ := s.Get(ctx, iv.ID)
+	got.Evidence[0] = "changed"
+	got.Expect["state"] = "changed"
+	got.Args["n"] = 99
+	got.Args["list"].([]any)[0] = "changed"
+	delete(got.Args, "list")
+	again, _ := s.Get(ctx, iv.ID)
+	if again.Evidence[0] != "e" || again.Expect["state"] != "on" || again.Args["n"] != 1 || again.Args["list"].([]any)[0] != "x" {
+		t.Errorf("a returned row shares memory with the store: %+v", again)
+	}
+	iv.Evidence[0], iv.Expect["state"] = "changed", "changed"
+	again, _ = s.Get(ctx, iv.ID)
+	if again.Evidence[0] != "e" || again.Expect["state"] != "on" {
+		t.Errorf("the store shares memory with the row passed to Create: %+v", again)
+	}
+}
+
+func contractClaimNeedsDecider(t *testing.T, s gate.Store) {
+	ctx := context.Background()
+	iv := row("a1", "k1", "w1", 0)
+	mustCreate(t, s, iv)
+	if err := s.Claim(ctx, iv.ID, "", "n", epoch); !errors.Is(err, gate.ErrInvalid) {
+		t.Errorf("Claim with empty by = %v, want ErrInvalid", err)
+	}
+	got, _ := s.Get(ctx, iv.ID)
+	if got.DecidedBy != "" || got.DecidedAt != nil {
+		t.Errorf("row after rejected claim = %+v, want unclaimed", got)
+	}
+}
+
+func contractClaimExpiry(t *testing.T, s gate.Store) {
+	ctx := context.Background()
+	iv := row("a1", "k1", "w1", 0)
+	mustCreate(t, s, iv)
+	if err := s.Claim(ctx, iv.ID, "p1", "", iv.ExpiresAt); !errors.Is(err, gate.ErrExpired) {
+		t.Errorf("Claim at ExpiresAt = %v, want ErrExpired", err)
+	}
+	if err := s.Claim(ctx, iv.ID, "p1", "", iv.ExpiresAt.Add(time.Second)); !errors.Is(err, gate.ErrExpired) {
+		t.Errorf("Claim after ExpiresAt = %v, want ErrExpired", err)
+	}
+	got, _ := s.Get(ctx, iv.ID)
+	if got.DecidedBy != "" {
+		t.Errorf("row decided by %q after expired claims, want unclaimed", got.DecidedBy)
+	}
+	if err := s.Claim(ctx, iv.ID, "p1", "", iv.ExpiresAt.Add(-time.Nanosecond)); err != nil {
+		t.Errorf("Claim just before ExpiresAt = %v, want nil", err)
+	}
+}
