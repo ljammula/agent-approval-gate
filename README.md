@@ -14,6 +14,7 @@ anything runs.
 ```
 
 Two example businesses (delivery exceptions, support refunds) show a company adopting it without
-changing the core.
+changing the core. After v1, the agents add the agentic design patterns (Gulli's 21 and
+Anthropic's 6), each tied to a real scenario and measured against a run without it.
 
 Licence: [Apache-2.0](LICENSE).
