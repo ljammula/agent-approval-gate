@@ -5,28 +5,21 @@ on:
   pull_request:
 permissions:
   contents: read
+# One self-hosted runner on the Mac Studio (label aag). Go and Node come from Homebrew
+# (setup actions can hang there); Postgres runs in Colima's Docker through make verify-db, which
+# removes its container when it ends (service containers need a Linux runner).
 jobs:
   verify:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_USER: aag
-          POSTGRES_PASSWORD: aag
-          POSTGRES_DB: aag
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U aag -d aag"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+    runs-on: [self-hosted, aag]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - run: make verify
+      - name: Tools and caches on the runner's disk
+        run: |
+          echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
+          echo "GOCACHE=$RUNNER_TOOL_CACHE/go-cache/build" >> "$GITHUB_ENV"
+          echo "GOMODCACHE=$RUNNER_TOOL_CACHE/go-cache/mod" >> "$GITHUB_ENV"
+          echo "DOCKER_HOST=unix://$HOME/.colima/default/docker.sock" >> "$GITHUB_ENV"
+      - run: go version && docker version --format '{{.Server.Version}}'
+      - run: make verify-db
         env:
-          AAG_TEST_DATABASE_URL: postgres://aag:aag@127.0.0.1:5432/aag?sslmode=disable
+          CI: "true"
