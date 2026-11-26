@@ -1,0 +1,52 @@
+{
+  "id": "beta",
+  "title": "Beta",
+  "aliases": [],
+  "sources": {
+    "gulli": null,
+    "anthropic": null
+  },
+  "path": "p",
+  "requires": [
+    "alpha"
+  ],
+  "problem": "A problem.",
+  "flow": [
+    "a --> [1 x] --> b"
+  ],
+  "cost": "c",
+  "not_for": "n",
+  "confused_with": [],
+  "switch": "s",
+  "scenario": {
+    "example": "support",
+    "text": "t"
+  },
+  "code": {
+    "file": "code/beta.py",
+    "phase": 1
+  },
+  "eval": {
+    "ref": "support/e",
+    "walk": "w",
+    "file": "evals/beta.yaml"
+  },
+  "checks": [
+    {
+      "question": "q",
+      "options": [
+        {
+          "text": "a",
+          "correct": true,
+          "why": "w"
+        },
+        {
+          "text": "b",
+          "correct": false,
+          "why": "w"
+        }
+      ]
+    }
+  ],
+  "out_of_scope": null
+}

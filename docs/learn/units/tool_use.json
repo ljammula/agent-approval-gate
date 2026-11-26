@@ -1,0 +1,139 @@
+{
+  "id": "tool_use",
+  "title": "Tool use",
+  "aliases": [],
+  "sources": {
+    "gulli": 5,
+    "anthropic": "augmented LLM (tools)"
+  },
+  "path": "foundations",
+  "requires": [],
+  "problem": "Asked where a customer's order is, a model with no read access answers from habit and states a delivery date nobody looked up.",
+  "flow": [
+    "ticket --> [1 ask] --> model",
+    "model --> [2 call read tool] --> tool result",
+    "tool result --> [3 answer] --> proposal"
+  ],
+  "cost": "One extra round trip per tool call, and every tool is a new thing that can return wrong or hostile text.",
+  "not_for": "questions the model can answer from the prompt alone",
+  "confused_with": [
+    {
+      "id": "retrieval",
+      "difference": "retrieval looks up passages of text to quote; a tool reads current state from a system"
+    }
+  ],
+  "switch": "tools: [get_order]",
+  "scenario": {
+    "example": "delivery",
+    "text": "a late order alert: what state is the order in right now"
+  },
+  "code": {
+    "file": "agents/runtime/tools.py",
+    "phase": 5
+  },
+  "eval": {
+    "ref": "delivery/stuck-order-read",
+    "walk": "make walk P=tool_use",
+    "file": "examples/delivery/evals/stuck-order-read.yaml"
+  },
+  "traces": {
+    "without": {
+      "source": "illustrative",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "model",
+          "name": "answer",
+          "input": "alert: order 4412 is late",
+          "output": "it was dispatched this morning and should arrive soon",
+          "note": "no read happened, so the claim has no source"
+        }
+      ],
+      "outcome": "an answer that sounds right and was never checked"
+    },
+    "with": {
+      "source": "illustrative",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "model",
+          "name": "ask",
+          "mark": "[1 ask]",
+          "input": "alert: order 4412 is late",
+          "output": "call get_order(4412)",
+          "note": "the model asks instead of guessing"
+        },
+        {
+          "n": 2,
+          "actor": "tool",
+          "name": "read order",
+          "mark": "[2 call read tool]",
+          "input": "get_order(4412)",
+          "output": "status: at depot, no courier assigned",
+          "note": "a read tool returns only the fields the agent needs"
+        },
+        {
+          "n": 3,
+          "actor": "model",
+          "name": "answer",
+          "mark": "[3 answer]",
+          "input": "tool result: at depot, no courier assigned",
+          "output": "propose: reassign the order",
+          "note": "the proposal cites what the tool returned"
+        }
+      ],
+      "outcome": "the proposal rests on a value read just now"
+    }
+  },
+  "checks": [
+    {
+      "question": "A model is asked about an order's status and has no tool. What is the failure?",
+      "options": [
+        {
+          "text": "It answers anyway, from habit, with nothing behind the answer",
+          "correct": true,
+          "why": "Nothing in the prompt holds the status, so any answer is invented."
+        },
+        {
+          "text": "It refuses every time",
+          "correct": false,
+          "why": "Models usually answer; the risk is a confident wrong answer, not silence."
+        },
+        {
+          "text": "It reads the database on its own",
+          "correct": false,
+          "why": "It cannot; reads happen only through tools you give it."
+        }
+      ]
+    },
+    {
+      "question": "Which is the safest design for a read tool?",
+      "options": [
+        {
+          "text": "Return only the fields the agent needs",
+          "correct": true,
+          "why": "Fewer fields means less personal data and less hostile text reaching the model."
+        },
+        {
+          "text": "Return the whole record in case it helps",
+          "correct": false,
+          "why": "Extra fields widen what injected or personal text can reach the model."
+        },
+        {
+          "text": "Let the tool also write, to save a step",
+          "correct": false,
+          "why": "A write tool bypasses the approval gate; agents propose, people approve."
+        }
+      ]
+    }
+  ],
+  "pitch": {
+    "prompt": "A manager asks why the agent needs read tools at all when the alert already says the order is late. Answer in 60 seconds.",
+    "rubric": [
+      "names the failure: an answer with no source",
+      "says what the tool returns that the alert does not",
+      "says read tools return only needed fields and cannot write"
+    ]
+  },
+  "out_of_scope": null
+}

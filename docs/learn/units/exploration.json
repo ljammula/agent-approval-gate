@@ -1,0 +1,24 @@
+{
+  "id": "exploration",
+  "title": "Exploration and discovery",
+  "aliases": [],
+  "sources": {
+    "gulli": 21,
+    "anthropic": null
+  },
+  "path": "autonomy",
+  "requires": [
+    "tool_use"
+  ],
+  "problem": "",
+  "flow": [],
+  "cost": "",
+  "not_for": "",
+  "confused_with": [],
+  "switch": "",
+  "scenario": null,
+  "code": null,
+  "eval": null,
+  "checks": [],
+  "out_of_scope": "Approval-gated ops work has no open-ended search; nearest relative here is the orchestrator's findings, not this pattern."
+}

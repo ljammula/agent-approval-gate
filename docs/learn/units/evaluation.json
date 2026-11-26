@@ -1,0 +1,63 @@
+{
+  "id": "evaluation",
+  "title": "Evaluation and monitoring",
+  "aliases": [],
+  "sources": {
+    "gulli": 19,
+    "anthropic": null
+  },
+  "path": "quality",
+  "requires": [
+    "tool_use"
+  ],
+  "problem": "An agent that looks good on the three cases the author tried can fail on the fourth.",
+  "flow": [
+    "eval cases --> [1 run agent] --> answers",
+    "answers --> [2 score] --> pass rate"
+  ],
+  "cost": "Cases to write and keep, and a live run costs real model calls.",
+  "not_for": "agents so small a few unit tests cover them",
+  "confused_with": [
+    {
+      "id": "reflection",
+      "difference": "reflection checks one draft in the run; evaluation scores the agent over many cases"
+    }
+  ],
+  "switch": "evals: scripted + live",
+  "scenario": {
+    "example": "support",
+    "text": "a refund agent's eval cases, scripted and live"
+  },
+  "code": {
+    "file": "agents/evals/runner.py",
+    "phase": 5
+  },
+  "eval": {
+    "ref": "support/eval-suite",
+    "walk": "make walk P=evaluation",
+    "file": "examples/support/evals/eval-suite.yaml"
+  },
+  "checks": [
+    {
+      "question": "What does a scripted eval prove, and what does it not?",
+      "options": [
+        {
+          "text": "It proves the harness works; benefit numbers need a live run",
+          "correct": true,
+          "why": "Scripted evals replay canned answers, so they cannot measure the model."
+        },
+        {
+          "text": "It measures how good the model is",
+          "correct": false,
+          "why": "Replayed answers measure nothing about the model."
+        },
+        {
+          "text": "Nothing at all",
+          "correct": false,
+          "why": "They prove the harness and keep it from breaking."
+        }
+      ]
+    }
+  ],
+  "out_of_scope": null
+}

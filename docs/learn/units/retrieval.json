@@ -1,0 +1,65 @@
+{
+  "id": "retrieval",
+  "title": "Knowledge retrieval (RAG)",
+  "aliases": [
+    "RAG"
+  ],
+  "sources": {
+    "gulli": 14,
+    "anthropic": "augmented LLM (retrieval)"
+  },
+  "path": "quality",
+  "requires": [
+    "tool_use"
+  ],
+  "problem": "A refund answer written from the model's memory of policies cites sections that do not exist.",
+  "flow": [
+    "question --> [1 retrieve] --> policy sections",
+    "sections --> [2 cite] --> evidence"
+  ],
+  "cost": "An index to build and keep fresh, and a miss returns the wrong sections.",
+  "not_for": "facts that live in a system and change; use a read tool",
+  "confused_with": [
+    {
+      "id": "tool_use",
+      "difference": "retrieval fetches text to quote; a tool reads current state"
+    }
+  ],
+  "switch": "retrieve: refund_policy",
+  "scenario": {
+    "example": "support",
+    "text": "which refund policy section applies to a ticket"
+  },
+  "code": {
+    "file": "agents/runtime/retrieve.py",
+    "phase": 14
+  },
+  "eval": {
+    "ref": "support/policy-recall",
+    "walk": "make walk P=retrieval",
+    "file": "examples/support/evals/policy-recall.yaml"
+  },
+  "checks": [
+    {
+      "question": "What makes an answer from retrieval checkable?",
+      "options": [
+        {
+          "text": "It cites a section that was actually retrieved",
+          "correct": true,
+          "why": "An uncited or unretrieved section fails validation."
+        },
+        {
+          "text": "It sounds confident",
+          "correct": false,
+          "why": "Tone is not evidence."
+        },
+        {
+          "text": "It was written by a larger model",
+          "correct": false,
+          "why": "Model size does not make a citation true."
+        }
+      ]
+    }
+  ],
+  "out_of_scope": null
+}

@@ -1,0 +1,58 @@
+{
+  "id": "a2a",
+  "title": "Inter-agent communication (A2A)",
+  "aliases": [],
+  "sources": {
+    "gulli": 15,
+    "anthropic": null
+  },
+  "path": "autonomy",
+  "requires": [
+    "tool_use"
+  ],
+  "problem": "An outside agent that wants a refund on a ticket needs a way in that does not give it propose rights.",
+  "flow": [
+    "outside agent --> [1 file request] --> inbox",
+    "inbox --> [2 input-required until approval] --> completed"
+  ],
+  "cost": "A new entry point to secure, and the outside party is untrusted.",
+  "not_for": "agents that already share the ledger",
+  "confused_with": [],
+  "switch": "inbox: a2a",
+  "scenario": {
+    "example": "support",
+    "text": "an outside agent files a refund request"
+  },
+  "code": {
+    "file": "core/api/a2aapi/server.go",
+    "phase": 18
+  },
+  "eval": {
+    "ref": "support/a2a-refund",
+    "walk": "make walk P=a2a",
+    "file": "examples/support/evals/a2a-refund.yaml"
+  },
+  "checks": [
+    {
+      "question": "Can the outside agent propose?",
+      "options": [
+        {
+          "text": "No; it files a request and a person decides",
+          "correct": true,
+          "why": "The outside principal has no propose right."
+        },
+        {
+          "text": "Yes, if it asks nicely",
+          "correct": false,
+          "why": "Rights come from the principal's role, not manners."
+        },
+        {
+          "text": "Only after one successful request",
+          "correct": false,
+          "why": "Trust is not earned by volume."
+        }
+      ]
+    }
+  ],
+  "out_of_scope": null
+}

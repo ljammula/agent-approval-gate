@@ -1,0 +1,131 @@
+{
+  "id": "routing",
+  "title": "Routing",
+  "aliases": [],
+  "sources": {
+    "gulli": 2,
+    "anthropic": "routing"
+  },
+  "path": "foundations",
+  "requires": [
+    "prompt_chain"
+  ],
+  "problem": "One prompt that handles every kind of ticket carries every rule at once, so the refund rules and the escalation rules interfere with each other.",
+  "flow": [
+    "ticket --> [1 classify] --> kind",
+    "kind --> [2 dispatch] --> refund handler | escalation handler"
+  ],
+  "cost": "A classification call or rule up front, and a misrouted ticket gets the wrong handler.",
+  "not_for": "inputs that all need the same handling",
+  "confused_with": [
+    {
+      "id": "prioritization",
+      "difference": "routing picks which handler runs; prioritization picks which task runs first"
+    }
+  ],
+  "switch": "route: {refund: refund_agent, escalate_to_human: escalation_agent}",
+  "scenario": {
+    "example": "support",
+    "text": "a ticket is a refund request or needs a person"
+  },
+  "code": {
+    "file": "core/router/router.go",
+    "phase": 3
+  },
+  "eval": {
+    "ref": "support/route-by-kind",
+    "walk": "make walk P=routing",
+    "file": "examples/support/evals/route-by-kind.yaml"
+  },
+  "traces": {
+    "without": {
+      "source": "illustrative",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "model",
+          "name": "handle",
+          "input": "any ticket, plus all refund and escalation rules",
+          "output": "refund proposal for a ticket that asked to speak to a manager",
+          "note": "one prompt tried to serve both rules"
+        }
+      ],
+      "outcome": "the wrong action is proposed for a ticket of the other kind"
+    },
+    "with": {
+      "source": "illustrative",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "model",
+          "name": "classify",
+          "mark": "[1 classify]",
+          "input": "ticket text",
+          "output": "kind: escalate_to_human",
+          "note": "a short prompt only labels the ticket"
+        },
+        {
+          "n": 2,
+          "actor": "code",
+          "name": "dispatch",
+          "mark": "[2 dispatch]",
+          "input": "kind: escalate_to_human",
+          "output": "escalation handler runs",
+          "note": "code picks the handler from the label; the handler carries only its own rules"
+        }
+      ],
+      "outcome": "each ticket reaches a handler that has only its own rules"
+    }
+  },
+  "checks": [
+    {
+      "question": "Where should the dispatch decision live once the label is known?",
+      "options": [
+        {
+          "text": "In code, as a lookup from label to handler",
+          "correct": true,
+          "why": "A fixed table cannot be argued with by ticket text."
+        },
+        {
+          "text": "In a second prompt that picks a handler",
+          "correct": false,
+          "why": "That adds a model call and a new place to be steered."
+        },
+        {
+          "text": "In the handler, which decides whether it applies",
+          "correct": false,
+          "why": "Then every handler reads every ticket and the rules mix again."
+        }
+      ]
+    },
+    {
+      "question": "Which input is a poor fit for routing?",
+      "options": [
+        {
+          "text": "Inputs that all need the same handling",
+          "correct": true,
+          "why": "There is nothing to separate, so routing adds a step for no gain."
+        },
+        {
+          "text": "Tickets of clearly different kinds",
+          "correct": false,
+          "why": "That is what routing is for."
+        },
+        {
+          "text": "Alerts for different parts of the business",
+          "correct": false,
+          "why": "Different handling per kind is the good case."
+        }
+      ]
+    }
+  ],
+  "pitch": {
+    "prompt": "Explain to a customer why a ticket is sorted first instead of one agent reading everything. 60 seconds.",
+    "rubric": [
+      "names what goes wrong with one prompt for every kind",
+      "says code, not the ticket, chooses the handler",
+      "names the cost of a misroute"
+    ]
+  },
+  "out_of_scope": null
+}

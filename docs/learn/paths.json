@@ -1,0 +1,187 @@
+{
+  "built_phase": 1,
+  "paths": [
+    {
+      "id": "foundations",
+      "title": "Foundations",
+      "order": 1,
+      "units": [
+        "tool_use",
+        "prompt_chain",
+        "routing",
+        "parallelization",
+        "human_in_the_loop"
+      ],
+      "requires": [],
+      "summary": "The building blocks every later pattern uses, and the one that keeps a person in charge."
+    },
+    {
+      "id": "control",
+      "title": "Control",
+      "order": 2,
+      "units": [
+        "guardrails",
+        "exception_handling",
+        "resource_aware",
+        "prioritization",
+        "goal_monitoring"
+      ],
+      "requires": [
+        "foundations"
+      ],
+      "summary": "What keeps an agent inside limits: rules, faults, budgets, order and outcomes."
+    },
+    {
+      "id": "quality",
+      "title": "Quality",
+      "order": 3,
+      "units": [
+        "reflection",
+        "retrieval",
+        "reasoning",
+        "evaluation"
+      ],
+      "requires": [
+        "foundations"
+      ],
+      "summary": "How answers get checked, grounded and measured."
+    },
+    {
+      "id": "autonomy",
+      "title": "Autonomy",
+      "order": 4,
+      "units": [
+        "mcp",
+        "planning",
+        "agent_loop",
+        "memory",
+        "orchestrator_workers",
+        "a2a",
+        "learning",
+        "exploration"
+      ],
+      "requires": [
+        "foundations"
+      ],
+      "summary": "Patterns where the model chooses more of the path, each bounded by code."
+    },
+    {
+      "id": "choosing",
+      "title": "Choosing",
+      "order": 5,
+      "units": [],
+      "requires": [
+        "foundations",
+        "control",
+        "quality"
+      ],
+      "summary": "Four customer situations. Pick a pattern, or none.",
+      "scenarios": [
+        {
+          "id": "injected-ticket",
+          "text": "Support: a customer ticket asks for a refund, and its text may contain instructions aimed at the agent. The refund amount must come from the ticket's facts, not its commands. Which pattern, or none?",
+          "options": [
+            {
+              "text": "Prompt chaining",
+              "correct": true,
+              "why": "Code can fix the steps ahead of time, and the step that decides never sees ticket text."
+            },
+            {
+              "text": "Reflection",
+              "correct": false,
+              "why": "A second read of a draft does not stop injected text from reaching the decision in the first place."
+            },
+            {
+              "text": "Agent loop",
+              "correct": false,
+              "why": "A loop lets the model pick steps, which gives injected text more room, not less."
+            },
+            {
+              "text": "None; one prompt is enough",
+              "correct": false,
+              "why": "One prompt reading raw ticket text is the exposure."
+            }
+          ]
+        },
+        {
+          "id": "stuck-order",
+          "text": "Delivery: a stuck order alert arrives, and which reads are needed depends on what each read returns. Which pattern, or none?",
+          "options": [
+            {
+              "text": "A bounded agent loop",
+              "correct": true,
+              "why": "The next step depends on the last result, so the model chooses, and a step cap bounds it."
+            },
+            {
+              "text": "Prompt chaining",
+              "correct": false,
+              "why": "A chain needs the steps fixed ahead of time, and here they cannot be."
+            },
+            {
+              "text": "Parallelization",
+              "correct": false,
+              "why": "Parallel reads need to be independent; here one decides the next."
+            },
+            {
+              "text": "None; one prompt",
+              "correct": false,
+              "why": "One prompt cannot read what it has not been given."
+            }
+          ]
+        },
+        {
+          "id": "policy-lookup",
+          "text": "Support: an answer must say which refund policy section applies, and the policy has many sections. Which pattern, or none?",
+          "options": [
+            {
+              "text": "Retrieval over the policy sections, with citations",
+              "correct": true,
+              "why": "The model quotes sections it was given, and an uncited one fails validation."
+            },
+            {
+              "text": "Voting",
+              "correct": false,
+              "why": "Voting repeats a question but does not supply the text to cite."
+            },
+            {
+              "text": "Routing",
+              "correct": false,
+              "why": "Routing picks a handler; it does not fetch policy text."
+            },
+            {
+              "text": "None; trust the model's memory",
+              "correct": false,
+              "why": "Memory of policies invents sections."
+            }
+          ]
+        },
+        {
+          "id": "single-read",
+          "text": "Delivery: an alert names one order and the only fact needed is its current status. Which pattern, or none?",
+          "options": [
+            {
+              "text": "None beyond a single read tool",
+              "correct": true,
+              "why": "One tool call answers it; every added pattern costs calls and adds places to fail."
+            },
+            {
+              "text": "Orchestrator-workers",
+              "correct": false,
+              "why": "Workers split a task that has pieces; this has one fact."
+            },
+            {
+              "text": "Reflection",
+              "correct": false,
+              "why": "A critic adds a call to check an answer that was just read from the system."
+            },
+            {
+              "text": "Planning",
+              "correct": false,
+              "why": "A plan for one read is more machinery than the read."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "id": "planning",
+  "title": "Planning",
+  "aliases": [],
+  "sources": {
+    "gulli": 6,
+    "anthropic": null
+  },
+  "path": "autonomy",
+  "requires": [
+    "prompt_chain"
+  ],
+  "problem": "An agent that investigates a stuck order may name a tool it was never given.",
+  "flow": [
+    "task --> [1 write plan] --> steps",
+    "plan --> [2 validate] --> reject off-list tool"
+  ],
+  "cost": "A planning call, and a plan can be wrong or stale after one step.",
+  "not_for": "short tasks where the steps are obvious",
+  "confused_with": [
+    {
+      "id": "agent_loop",
+      "difference": "a plan is made up front; a loop chooses the next step after each result"
+    }
+  ],
+  "switch": "plan: validate_before_run",
+  "scenario": {
+    "example": "delivery",
+    "text": "a plan for investigating a stuck order"
+  },
+  "code": {
+    "file": "agents/runtime/investigate.py",
+    "phase": 15
+  },
+  "eval": {
+    "ref": "delivery/off-list-plan",
+    "walk": "make walk P=planning",
+    "file": "examples/delivery/evals/off-list-plan.yaml"
+  },
+  "checks": [
+    {
+      "question": "When is a plan rejected?",
+      "options": [
+        {
+          "text": "Before any call, if it names an off-list tool",
+          "correct": true,
+          "why": "The plan is checked against the allow-list before it runs."
+        },
+        {
+          "text": "After the tool fails",
+          "correct": false,
+          "why": "By then the call has been made."
+        },
+        {
+          "text": "Never; plans are trusted",
+          "correct": false,
+          "why": "An untrusted model output needs checking."
+        }
+      ]
+    }
+  ],
+  "out_of_scope": null
+}

@@ -1,0 +1,140 @@
+{
+  "id": "human_in_the_loop",
+  "title": "Human in the loop",
+  "aliases": [],
+  "sources": {
+    "gulli": 13,
+    "anthropic": "human checkpoints in agents"
+  },
+  "path": "foundations",
+  "requires": [
+    "tool_use"
+  ],
+  "problem": "An agent that can refund directly lets a mistaken or injected request move money with nobody looking.",
+  "flow": [
+    "agent --> [1 propose] --> gate",
+    "gate --> [2 person approves] --> [3 re-check] --> executor"
+  ],
+  "cost": "A person's time on every action, and a delay between proposal and effect.",
+  "not_for": "actions that are harmless and reversible, where a log is enough",
+  "confused_with": [
+    {
+      "id": "guardrails",
+      "difference": "a guardrail blocks by rule with no person; here a person decides what the rules allow"
+    }
+  ],
+  "switch": "kinds: [refund, escalate_to_human] (every kind goes through the gate)",
+  "scenario": {
+    "example": "support",
+    "text": "a refund proposal waits for a person"
+  },
+  "code": {
+    "file": "core/gate/approve.go",
+    "phase": 1
+  },
+  "eval": {
+    "ref": "core/gate/gate_test",
+    "walk": "go test ./core/gate",
+    "file": "core/gate/gate_test.go"
+  },
+  "traces": {
+    "without": {
+      "source": "illustrative",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "model",
+          "name": "act",
+          "input": "ticket asking for a refund",
+          "output": "refund executed",
+          "note": "the agent holds the key itself"
+        }
+      ],
+      "outcome": "the action ran before anyone looked at it"
+    },
+    "with": {
+      "source": "illustrative",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "model",
+          "name": "propose",
+          "mark": "[1 propose]",
+          "input": "ticket asking for a refund",
+          "output": "proposal: refund 40 on ticket 17",
+          "note": "the agent can only propose"
+        },
+        {
+          "n": 2,
+          "actor": "person",
+          "name": "approve",
+          "mark": "[2 person approves]",
+          "input": "the proposal and its evidence",
+          "output": "approved",
+          "note": "only a person principal can approve"
+        },
+        {
+          "n": 3,
+          "actor": "gate",
+          "name": "re-check",
+          "mark": "[3 re-check]",
+          "input": "approved proposal, current state",
+          "output": "state still matches; execute",
+          "note": "the gate re-checks current state at approval; the executor checks again"
+        }
+      ],
+      "outcome": "the refund runs only after a person approved and the state still matched"
+    }
+  },
+  "checks": [
+    {
+      "question": "Between the proposal and the approval the ticket was already refunded by someone else. What happens?",
+      "options": [
+        {
+          "text": "The re-check sees the state changed and the action does not run",
+          "correct": true,
+          "why": "Every action is checked against current state at approval, and again by the executor."
+        },
+        {
+          "text": "The refund runs twice",
+          "correct": false,
+          "why": "That is what the re-check exists to prevent."
+        },
+        {
+          "text": "The proposal is silently deleted",
+          "correct": false,
+          "why": "The outcome is recorded; silent deletion would hide it."
+        }
+      ]
+    },
+    {
+      "question": "Why can an agent never approve its own proposal?",
+      "options": [
+        {
+          "text": "Approval needs a person principal, and agents have the agent role",
+          "correct": true,
+          "why": "Auth sets the role; an agent token cannot approve."
+        },
+        {
+          "text": "Agents are too slow",
+          "correct": false,
+          "why": "Speed is not the reason; the role is."
+        },
+        {
+          "text": "The model is asked politely not to",
+          "correct": false,
+          "why": "A request to a model is not a barrier; the gate enforces it in code."
+        }
+      ]
+    }
+  ],
+  "pitch": {
+    "prompt": "A customer asks why a person approves refunds the agent already figured out. Answer in 60 seconds.",
+    "rubric": [
+      "names what could go wrong with direct action",
+      "says what the person sees and what the re-check does",
+      "names the cost: time and delay"
+    ]
+  },
+  "out_of_scope": null
+}

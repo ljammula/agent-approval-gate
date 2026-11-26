@@ -18,3 +18,5 @@ changing the core. After v1, the agents add the agentic design patterns (Gulli's
 Anthropic's 6), each tied to a real scenario and measured against a run without it.
 
 Licence: [Apache-2.0](LICENSE).
+
+Learn the patterns: open [`docs/learn/index.html`](docs/learn/index.html) in a browser (catalog: [`docs/patterns.md`](docs/patterns.md)).

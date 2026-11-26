@@ -1,0 +1,59 @@
+{
+  "id": "learning",
+  "title": "Learning and adaptation",
+  "aliases": [],
+  "sources": {
+    "gulli": 9,
+    "anthropic": null
+  },
+  "path": "autonomy",
+  "requires": [
+    "memory",
+    "human_in_the_loop"
+  ],
+  "problem": "Rejected proposals teach something, but a prompt that rewrites itself would bypass the gate.",
+  "flow": [
+    "rejected proposal --> [1 lesson] --> eval case + playbook draft",
+    "draft --> [2 person commits]"
+  ],
+  "cost": "A person has to review the drafts.",
+  "not_for": "systems that need no review of changes",
+  "confused_with": [],
+  "switch": "lessons: offline",
+  "scenario": {
+    "example": "delivery",
+    "text": "rejected proposals become eval cases"
+  },
+  "code": {
+    "file": "agents/lessons/lessons.py",
+    "phase": 17
+  },
+  "eval": {
+    "ref": "delivery/lessons-fixture",
+    "walk": "make walk P=learning",
+    "file": "examples/delivery/evals/lessons-fixture.yaml"
+  },
+  "checks": [
+    {
+      "question": "Who changes a playbook after a rejection?",
+      "options": [
+        {
+          "text": "A person commits the draft",
+          "correct": true,
+          "why": "Learning is offline and person-reviewed."
+        },
+        {
+          "text": "The agent edits its own prompt",
+          "correct": false,
+          "why": "A self-modifying prompt would bypass the gate."
+        },
+        {
+          "text": "Nobody; it never changes",
+          "correct": false,
+          "why": "Then nothing is learned."
+        }
+      ]
+    }
+  ],
+  "out_of_scope": null
+}

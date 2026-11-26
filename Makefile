@@ -1,6 +1,6 @@
-.PHONY: verify-db db-up db-down verify fmt-check vet cyclo imports words test
+.PHONY: verify-db db-up db-down verify fmt-check vet cyclo imports words test learn learn-build
 
-verify: fmt-check vet cyclo imports words test
+verify: fmt-check vet cyclo imports words learn test
 
 fmt-check:
 	test -z "$$(gofmt -l .)"
@@ -37,3 +37,10 @@ db-down:
 # verify-db is the full check: the Postgres tests run, and the container goes either way.
 verify-db: db-up
 	AAG_TEST_DATABASE_URL='$(DB_URL)' $(MAKE) verify; rc=$$?; $(MAKE) db-down; exit $$rc
+
+learn:
+	go run ./tools/learnpage -check
+	node --test docs/learn/src/
+
+learn-build:
+	go run ./tools/learnpage

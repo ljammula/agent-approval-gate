@@ -1,0 +1,58 @@
+{
+  "id": "resource_aware",
+  "title": "Resource-aware optimization",
+  "aliases": [],
+  "sources": {
+    "gulli": 16,
+    "anthropic": null
+  },
+  "path": "control",
+  "requires": [
+    "tool_use"
+  ],
+  "problem": "Every ticket goes to the largest model, and one runaway task can spend without limit.",
+  "flow": [
+    "task --> [1 pick tier] --> small | large model",
+    "tokens used --> [2 check cap] --> continue | escalate"
+  ],
+  "cost": "Picking the tier is itself a decision that can be wrong.",
+  "not_for": "work where the smallest model is already failing",
+  "confused_with": [],
+  "switch": "model_tier and token_cap per spec",
+  "scenario": {
+    "example": "support",
+    "text": "a per-task token cap on a refund ticket"
+  },
+  "code": {
+    "file": "agents/runtime/budget.py",
+    "phase": 13
+  },
+  "eval": {
+    "ref": "support/token-cap",
+    "walk": "make walk P=resource_aware",
+    "file": "examples/support/evals/token-cap.yaml"
+  },
+  "checks": [
+    {
+      "question": "What happens when a task spends its token cap?",
+      "options": [
+        {
+          "text": "It escalates to a person",
+          "correct": true,
+          "why": "The cap is a stop that a person can resolve."
+        },
+        {
+          "text": "It keeps going to finish",
+          "correct": false,
+          "why": "A cap that does not stop is not a cap."
+        },
+        {
+          "text": "It switches silently to a cheaper answer",
+          "correct": false,
+          "why": "A silent downgrade hides that the task was cut short."
+        }
+      ]
+    }
+  ],
+  "out_of_scope": null
+}

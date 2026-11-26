@@ -1,0 +1,58 @@
+{
+  "id": "exception_handling",
+  "title": "Exception handling and recovery",
+  "aliases": [],
+  "sources": {
+    "gulli": 12,
+    "anthropic": null
+  },
+  "path": "control",
+  "requires": [
+    "tool_use"
+  ],
+  "problem": "A tool that times out, bad JSON from the model, or a model error can leave a task claimed forever.",
+  "flow": [
+    "step fails --> [1 classify fault] --> timeout | bad JSON | model error",
+    "any fault --> [2 escalate] --> task released"
+  ],
+  "cost": "Extra code for every fault, and an escalation is work for a person.",
+  "not_for": "faults that are safe to ignore",
+  "confused_with": [],
+  "switch": "recover: escalate_on_fault",
+  "scenario": {
+    "example": "delivery",
+    "text": "a read tool times out during a stuck-order task"
+  },
+  "code": {
+    "file": "agents/runtime/recover.py",
+    "phase": 5
+  },
+  "eval": {
+    "ref": "delivery/tool-timeout",
+    "walk": "make walk P=exception_handling",
+    "file": "examples/delivery/evals/tool-timeout.yaml"
+  },
+  "checks": [
+    {
+      "question": "What should a task do when its read tool times out?",
+      "options": [
+        {
+          "text": "End escalated with no task left claimed",
+          "correct": true,
+          "why": "A person sees the fault and the task is free to be claimed again."
+        },
+        {
+          "text": "Retry until it works",
+          "correct": false,
+          "why": "Unbounded retries hide the fault and keep the task claimed."
+        },
+        {
+          "text": "Propose an action anyway",
+          "correct": false,
+          "why": "A proposal built on a failed read has no evidence."
+        }
+      ]
+    }
+  ],
+  "out_of_scope": null
+}
