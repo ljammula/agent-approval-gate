@@ -12,16 +12,16 @@ import (
 
 var subjectKindPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 
-// storable: valid UTF-8 without a NUL byte, which a text column can hold.
-func storable(s string) bool { return utf8.ValidString(s) && !strings.ContainsRune(s, 0) }
+// Storable: valid UTF-8 without a NUL byte, which a text column can hold.
+func Storable(s string) bool { return utf8.ValidString(s) && !strings.ContainsRune(s, 0) }
 
-// scrub makes s storable: invalid bytes become U+FFFD and NUL bytes go.
-func scrub(s string) string {
+// Scrub makes s storable: invalid bytes become U+FFFD and NUL bytes go.
+func Scrub(s string) string {
 	return strings.ReplaceAll(strings.ToValidUTF8(s, "�"), "\x00", "")
 }
 
-// cut keeps the first n runes of s.
-func cut(s string, n int) string {
+// Cut keeps the first n runes of s.
+func Cut(s string, n int) string {
 	if utf8.RuneCountInString(s) <= n {
 		return s
 	}
@@ -35,13 +35,13 @@ func invalid(format string, args ...any) error {
 // validShape rejects a proposal that cannot even be stored as a denied row.
 func validShape(p Proposal) error {
 	switch {
-	case p.Kind == "" || len(p.Kind) > MaxKindLen || !storable(string(p.Kind)) || !subjectKindPattern.MatchString(string(p.Kind)):
+	case p.Kind == "" || len(p.Kind) > MaxKindLen || !Storable(string(p.Kind)) || !subjectKindPattern.MatchString(string(p.Kind)):
 		return invalid("kind must match %s and be at most %d characters", subjectKindPattern, MaxKindLen)
 	case p.Subject.Kind == "" || len(p.Subject.Kind) > MaxSubjectKindLen || !subjectKindPattern.MatchString(p.Subject.Kind):
 		return invalid("subject kind must match %s and be at most %d characters", subjectKindPattern, MaxSubjectKindLen)
-	case p.Subject.ID == "" || len(p.Subject.ID) > MaxSubjectIDLen || !storable(p.Subject.ID):
+	case p.Subject.ID == "" || len(p.Subject.ID) > MaxSubjectIDLen || !Storable(p.Subject.ID):
 		return invalid("subject id must be valid text of 1 to %d bytes", MaxSubjectIDLen)
-	case p.ClientKey == "" || len(p.ClientKey) > MaxClientKeyLen || !storable(p.ClientKey):
+	case p.ClientKey == "" || len(p.ClientKey) > MaxClientKeyLen || !Storable(p.ClientKey):
 		return invalid("client key must be valid text of 1 to %d bytes", MaxClientKeyLen)
 	}
 	return nil
@@ -63,7 +63,7 @@ func bounds(p Proposal) string {
 
 func reasonBounds(reason string) string {
 	switch {
-	case !storable(reason):
+	case !Storable(reason):
 		return "reason must be valid text without NUL bytes"
 	case strings.TrimSpace(reason) == "" || utf8.RuneCountInString(reason) > MaxReasonLen:
 		return fmt.Sprintf("reason must be 1 to %d characters", MaxReasonLen)
@@ -77,7 +77,7 @@ func evidenceBounds(evidence []string) string {
 	}
 	for _, e := range evidence {
 		switch {
-		case !storable(e):
+		case !Storable(e):
 			return "evidence must be valid text without NUL bytes"
 		case strings.TrimSpace(e) == "" || utf8.RuneCountInString(e) > MaxEvidenceLen:
 			return fmt.Sprintf("each evidence item must be 1 to %d characters", MaxEvidenceLen)
@@ -92,7 +92,7 @@ func expectBounds(expect map[string]string) string {
 	}
 	for k, v := range expect {
 		switch {
-		case !storable(k) || !storable(v):
+		case !Storable(k) || !Storable(v):
 			return "expect must be valid text without NUL bytes"
 		case k == "" || utf8.RuneCountInString(k) > MaxExpectKeyLen:
 			return fmt.Sprintf("each expect key must be 1 to %d characters", MaxExpectKeyLen)
@@ -124,20 +124,20 @@ func argsBounds(args map[string]any) string {
 func textValue(v any) bool {
 	switch x := v.(type) {
 	case string:
-		return storable(x)
+		return Storable(x)
 	case []string:
-		return !slices.ContainsFunc(x, func(s string) bool { return !storable(s) })
+		return !slices.ContainsFunc(x, func(s string) bool { return !Storable(s) })
 	case []any:
 		return !slices.ContainsFunc(x, func(e any) bool { return !textValue(e) })
 	case map[string]string:
 		for k, s := range x {
-			if !storable(k) || !storable(s) {
+			if !Storable(k) || !Storable(s) {
 				return false
 			}
 		}
 	case map[string]any:
 		for k, e := range x {
-			if !storable(k) || !textValue(e) {
+			if !Storable(k) || !textValue(e) {
 				return false
 			}
 		}
@@ -147,12 +147,12 @@ func textValue(v any) bool {
 
 // scrubbedReason, scrubbedEvidence and scrubbedExpect make what a denied row keeps storable and
 // within the limits.
-func scrubbedReason(reason string) string { return cut(scrub(reason), MaxReasonLen) }
+func scrubbedReason(reason string) string { return Cut(Scrub(reason), MaxReasonLen) }
 
 func scrubbedEvidence(evidence []string) []string {
 	out := make([]string, 0, min(len(evidence), MaxEvidence))
 	for _, e := range evidence[:min(len(evidence), MaxEvidence)] {
-		out = append(out, cut(scrub(e), MaxEvidenceLen))
+		out = append(out, Cut(Scrub(e), MaxEvidenceLen))
 	}
 	return out
 }
@@ -161,7 +161,7 @@ func scrubbedExpect(expect map[string]string) map[string]string {
 	out := map[string]string{}
 	keys := slices.Sorted(maps.Keys(expect))
 	for _, k := range keys[:min(len(keys), MaxExpectKeys)] {
-		out[cut(scrub(k), MaxExpectKeyLen)] = cut(scrub(expect[k]), MaxExpectValueLen)
+		out[Cut(Scrub(k), MaxExpectKeyLen)] = Cut(Scrub(expect[k]), MaxExpectValueLen)
 	}
 	return out
 }

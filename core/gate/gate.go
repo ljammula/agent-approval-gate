@@ -151,7 +151,7 @@ func (g *Gate) storeDenied(ctx context.Context, iv Intervention, reason string) 
 	iv.Reason = scrubbedReason(iv.Reason)
 	iv.Evidence = scrubbedEvidence(iv.Evidence)
 	iv.Expect = scrubbedExpect(iv.Expect)
-	iv.Status, iv.Outcome, iv.DecidedBy, iv.DecidedAt = StatusDenied, cut(scrub(reason), MaxOutcomeLen), "gate", &now
+	iv.Status, iv.Outcome, iv.DecidedBy, iv.DecidedAt = StatusDenied, Cut(Scrub(reason), MaxOutcomeLen), "gate", &now
 	return g.create(ctx, iv)
 }
 
@@ -228,7 +228,7 @@ func checkNote(note string) error {
 	switch {
 	case utf8.RuneCountInString(note) > MaxNoteLen:
 		return invalid("note is longer than %d characters", MaxNoteLen)
-	case !storable(note):
+	case !Storable(note):
 		return invalid("note is not valid text")
 	}
 	return nil
