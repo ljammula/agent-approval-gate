@@ -36,7 +36,9 @@ def _deps(
     clock: Clock | None,
     source: str,
 ) -> worker.Deps:
-    return worker.Deps(gate, tools, model, clock or SystemClock(), sink or _NoopSink(), source)
+    clock = SystemClock() if clock is None else clock
+    sink = _NoopSink() if sink is None else sink
+    return worker.Deps(gate, tools, model, clock, sink, source)
 
 
 async def run_once(
