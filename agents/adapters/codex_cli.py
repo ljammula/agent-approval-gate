@@ -111,7 +111,10 @@ def _json_object(line: str) -> dict[str, Any] | None:
 
 
 def _event_message(event: dict[str, Any]) -> str:
+    error = event.get("error")
+    if isinstance(error, dict) and error.get("message") is not None:
+        return str(error["message"])  # turn.failed: {"error": {"message": ...}}
     message = event.get("message")
     if message is not None:
-        return str(message)
+        return str(message)  # error: {"message": ...}
     return json.dumps(event)

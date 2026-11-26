@@ -85,8 +85,9 @@ async def test_nonzero_exit_names_code_and_detail() -> None:
 
 
 async def test_turn_failed_event_becomes_model_error() -> None:
-    runner = Recorder(RunOutput(0, events({"type": "turn.failed", "message": "model failed"}), ""))
-    with pytest.raises(ModelError, match="model failed"):
+    failed: dict[str, object] = {"type": "turn.failed", "error": {"message": "model failed"}}
+    runner = Recorder(RunOutput(0, events(failed), ""))
+    with pytest.raises(ModelError, match="reported an error: model failed$"):
         await CodexCli(runner=runner, environ={}).complete(REQUEST)
 
 
@@ -115,3 +116,9 @@ def test_choose_model_codex_cli(setting: str, model: str) -> None:
     assert isinstance(adapter, CodexCli)
     assert adapter.model == model
     assert source == "live"
+
+
+async def test_error_event_message_becomes_model_error() -> None:
+    runner = Recorder(RunOutput(0, events({"type": "error", "message": "stream lost"}), ""))
+    with pytest.raises(ModelError, match="reported an error: stream lost$"):
+        await CodexCli(runner=runner, environ={}).complete(REQUEST)
