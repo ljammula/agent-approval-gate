@@ -1,4 +1,4 @@
-.PHONY: verify-db db-up db-down verify fmt-check vet cyclo imports words test learn learn-build
+.PHONY: verify-db demo-api db-up db-down verify fmt-check vet cyclo imports words test learn learn-build
 
 verify: fmt-check vet cyclo imports words learn test
 
@@ -37,6 +37,10 @@ db-down:
 # verify-db is the full check: the Postgres tests run, and the container goes either way.
 verify-db: db-up
 	AAG_TEST_DATABASE_URL='$(DB_URL)' $(MAKE) verify; rc=$$?; $(MAKE) db-down; exit $$rc
+
+# demo-api walks the API against a live dev server and a throwaway database; the container goes either way.
+demo-api: db-up
+	AAG_DATABASE_URL='$(DB_URL)' scripts/walk-api.sh; rc=$$?; $(MAKE) db-down; exit $$rc
 
 learn:
 	go run ./tools/learnpage -check

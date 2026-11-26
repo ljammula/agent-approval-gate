@@ -1,0 +1,6 @@
+{
+  "tokens": [
+    {"token": "dev-only-agent-a1-token-0000000000000001", "id": "a1", "role": "agent"},
+    {"token": "dev-only-person-p1-token-000000000000002", "id": "p1", "role": "person"}
+  ]
+}
