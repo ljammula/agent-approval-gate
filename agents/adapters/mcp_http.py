@@ -9,20 +9,23 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from typing import Any
 
-from mcp import ClientSession
+from mcp import ClientSession, MCPError
 from mcp.client.streamable_http import (  # type: ignore[attr-defined]
     create_mcp_http_client,
     streamable_http_client,
 )
-from mcp.types import CallToolResult, TextContent
+from mcp.types import REQUEST_TIMEOUT, CallToolResult, TextContent
+from pydantic import ValidationError
 
 from agents.ports.gate import GateDenied, GateUnavailable
 from agents.ports.tools import ToolError, ToolTimeout
 from agents.ports.types import Intervention, Report, Subject, Task
 
 CONNECT_TIMEOUT_S = 30.0
+log = logging.getLogger("agents.mcp")
 
 
 class ToolRefused(Exception):
@@ -75,6 +78,10 @@ class McpTools:
             raise ToolError(str(exc)) from exc
         except TimeoutError as exc:
             raise ToolTimeout(name) from exc
+        except MCPError as exc:
+            if exc.code == REQUEST_TIMEOUT:
+                raise ToolTimeout(name) from exc
+            raise ToolError(f"{type(exc).__name__}: {exc}") from exc
         except Exception as exc:  # a transport failure reads the same to the caller: the tool failed
             raise ToolError(f"{type(exc).__name__}: {exc}") from exc
 
@@ -90,13 +97,22 @@ class McpGate:
             return await self._client.call(name, args, self._timeout)
         except ToolRefused as exc:
             raise GateDenied(str(exc)) from exc
+        except TimeoutError as exc:
+            raise GateUnavailable(f"{name}: {exc}") from exc
+        except MCPError as exc:
+            raise GateUnavailable(f"{name}: {exc}") from exc
         except Exception as exc:
             raise GateUnavailable(f"{name}: {type(exc).__name__}: {exc}") from exc
 
     async def claim(self) -> Task | None:
         out = await self._tool("claim_task", {})
-        raw = out.get("task") if isinstance(out, dict) else None
-        return Task.model_validate(raw) if raw else None
+        try:
+            if not isinstance(out, dict) or "task" not in out:
+                raise ValueError("expected an object with a task field")
+            raw = out["task"]
+            return Task.model_validate(raw) if raw is not None else None
+        except (ValidationError, TypeError, ValueError, AttributeError) as exc:
+            raise _bad_response("claim_task", exc) from exc
 
     async def finish(self, task_id: str, outcome: str, note: str) -> None:
         await self._tool("finish_task", {"task_id": task_id, "outcome": outcome, "note": note})
@@ -114,8 +130,22 @@ class McpGate:
     ) -> Intervention:
         body = {"kind": kind, "subject": subject.model_dump(), "reason": reason, "evidence": evidence,
                 "expect": expect, "args": args, "client_key": client_key}  # fmt: skip
-        return Intervention.model_validate(await self._tool("propose", body))
+        raw = await self._tool("propose", body)
+        try:
+            return Intervention.model_validate(raw)
+        except (ValidationError, TypeError, ValueError, AttributeError) as exc:
+            raise _bad_response("propose", exc) from exc
 
     async def submit_report(self, *, task_id: str, title: str, body: str, evidence: list[str]) -> Report:
         args = {"task_id": task_id, "title": title, "body": body, "evidence": evidence}
-        return Report.model_validate(await self._tool("submit_report", args))
+        raw = await self._tool("submit_report", args)
+        try:
+            return Report.model_validate(raw)
+        except (ValidationError, TypeError, ValueError, AttributeError) as exc:
+            raise _bad_response("submit_report", exc) from exc
+
+
+def _bad_response(tool: str, exc: Exception) -> GateUnavailable:
+    message = f"bad response from {tool}: {exc}"
+    log.warning(message)
+    return GateUnavailable(message)

@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Agent runtime for the approval gate: claim, gather, decide, check, act, finish"
 requires-python = ">=3.13,<3.14"
 dependencies = [
-  "mcp>=1.9",
+  "mcp>=2.3,<3",
   "pydantic>=2.7",
   "pyyaml>=6",
   "jsonschema>=4",

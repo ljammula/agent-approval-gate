@@ -20,7 +20,9 @@ Cost: a second line of defence to keep in step with the gate's own limits.
 Not for: authorisation. The gate decides what an agent may propose; this only stops a bad answer
 before it is sent.
 
-Eval: cmd/aag-dev/agent/evals/off-list-kind.yaml; agents/tests/test_guardrails.py.
+Eval: cmd/aag-dev/agent/evals/off-list-kind.yaml;
+agents/tests/test_guardrails.py::test_text_bounds, test_evidence_item_count_and_length_bounds,
+test_expect_value_bound, test_off_list_kind_is_refused, test_missing_expect_path_is_refused.
 
 Walk: make demo-agent
 """

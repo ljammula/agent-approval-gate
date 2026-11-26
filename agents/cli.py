@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import logging
 import os
 import signal
 import sys
@@ -23,6 +24,7 @@ from agents.runtime import spec as spec_mod
 from agents.runtime import worker
 
 DEFAULT_URL = "http://127.0.0.1:8090/mcp"
+log = logging.getLogger("agents.cli")
 
 
 class FanOut:
@@ -33,7 +35,10 @@ class FanOut:
 
     def emit(self, record: dict[str, Any]) -> None:
         for sink in self._sinks:
-            sink.emit(record)
+            try:
+                sink.emit(record)
+            except Exception:
+                log.exception("trace sink failed")
 
 
 def parser() -> argparse.ArgumentParser:

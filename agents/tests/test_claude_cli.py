@@ -10,7 +10,12 @@ from agents.adapters.claude_cli import ClaudeCli, RunOutput, subprocess_runner
 from agents.ports.model import ModelError, ModelRequest
 
 REQUEST = ModelRequest(
-    system="be brief", prompt="the prompt", schema={"type": "object"}, tier="small", step="decide"
+    system="be brief",
+    prompt="the prompt",
+    schema={"type": "object"},
+    tier="small",
+    step="decide",
+    timeout_s=7,
 )
 
 
@@ -33,7 +38,7 @@ def envelope(**fields: object) -> str:
 async def test_argv_stdin_env_and_reply() -> None:
     runner = Recorder(RunOutput(0, envelope(), ""))
     env = {"PATH": "/bin", "ANTHROPIC_API_KEY": "k", "ANTHROPIC_AUTH_TOKEN": "t"}
-    reply = await ClaudeCli("sonnet", runner=runner, environ=env, timeout_s=7).complete(REQUEST)
+    reply = await ClaudeCli("sonnet", runner=runner, environ=env).complete(REQUEST)
     argv, stdin, got_env, timeout = runner.calls[0]
     assert argv[:8] == ["claude", "-p", "--output-format", "json", "--model", "sonnet", "--tools", ""]
     assert "--strict-mcp-config" in argv and "--no-session-persistence" in argv

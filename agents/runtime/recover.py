@@ -21,7 +21,8 @@ Not for: a fault that a retry would fix inside a step (a tool's own retry); this
 the task becomes when the step has failed.
 
 Eval: cmd/aag-dev/agent/evals/tool-timeout.yaml, bad-json.yaml, model-error.yaml;
-agents/tests/test_recover.py.
+agents/tests/test_recover.py::test_escalation_note_truncates_to_literal_limit,
+test_unavailable_finish_retries_three_times, test_already_finished_after_lost_response_is_success.
 
 Walk: make demo-agent
 """
@@ -31,7 +32,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from agents.ports.clock import Clock
-from agents.ports.gate import GatePort
+from agents.ports.gate import GateDenied, GatePort, GateUnavailable
 from agents.runtime.faults import GATE_DENIED, GUARDRAIL, AgentFault
 
 ATTEMPTS = 3
@@ -72,10 +73,16 @@ async def finish(gate: GatePort, clock: Clock, task_id: str, outcome: str, note:
     for attempt in range(1, ATTEMPTS + 1):
         try:
             await gate.finish(task_id, outcome, note[:MAX_NOTE])
-        except Exception as exc:  # any failure of the gate call is retried; the last one is reported
+        except GateUnavailable as exc:
             error = str(exc) or type(exc).__name__
             if attempt < ATTEMPTS:
                 await clock.sleep(BACKOFF_S * attempt)
             continue
+        except GateDenied as exc:
+            if "already finished" in str(exc).lower():
+                return Finished(outcome, note, True, attempt)
+            return Finished(outcome, note, False, attempt, str(exc) or type(exc).__name__)
+        except Exception as exc:
+            return Finished(outcome, note, False, attempt, str(exc) or type(exc).__name__)
         return Finished(outcome, note, True, attempt)
     return Finished(outcome, note, False, ATTEMPTS, error)

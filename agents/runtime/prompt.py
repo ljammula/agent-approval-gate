@@ -25,7 +25,7 @@ def build(spec: Spec, task: Task, gathered: list[tuple[str, str]]) -> str:
     subject = f"{task.subject.kind} {task.subject.id}"
     parts = [
         f"Now: {task.claimed_at}",
-        f"Task: {task.kind} about {subject}",
+        f"Task: {wrap_untrusted(f'{task.kind} about {subject}')}",
         f"Payload: {wrap_untrusted(json.dumps(task.payload, sort_keys=True))}",
         f"Playbook:\n{spec.playbook_text.get(task.kind, '').strip()}",
     ]

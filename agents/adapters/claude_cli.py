@@ -45,12 +45,11 @@ class ClaudeCli:
         self,
         model: str = DEFAULT_MODEL,
         *,
-        timeout_s: float = 180.0,
         binary: str = "claude",
         runner: Runner = subprocess_runner,
         environ: Mapping[str, str] | None = None,
     ) -> None:
-        self.model, self.timeout_s, self.binary, self._runner = model, timeout_s, binary, runner
+        self.model, self.binary, self._runner = model, binary, runner
         self._environ = environ
 
     def argv(self, system: str) -> list[str]:
@@ -66,7 +65,9 @@ class ClaudeCli:
             system += "\n\nThe answer must match this JSON schema:\n" + json.dumps(request.schema)
         source = os.environ if self._environ is None else self._environ
         env = {k: v for k, v in source.items() if k not in STRIPPED_ENV}
-        result = await asyncio.to_thread(self._runner, self.argv(system), request.prompt, env, self.timeout_s)
+        result = await asyncio.to_thread(
+            self._runner, self.argv(system), request.prompt, env, request.timeout_s
+        )
         return self._reply(result)
 
     def _reply(self, result: RunOutput) -> ModelReply:

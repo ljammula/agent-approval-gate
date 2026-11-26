@@ -20,7 +20,9 @@ Cost: one round trip per read, and every tool is a new thing that can be slow, w
 
 Not for: an action that moves something; that is a proposal, which a person approves.
 
-Eval: cmd/aag-dev/agent/evals/propose.yaml, tool-timeout.yaml; agents/tests/test_tools.py.
+Eval: cmd/aag-dev/agent/evals/propose.yaml, tool-timeout.yaml;
+agents/tests/test_tools.py::test_allow_list_refuses_a_tool_outside_the_spec,
+test_mcp_request_timeout_maps_to_tool_timeout, test_tool_output_uses_untrusted_markers.
 
 Walk: make demo-agent
 """

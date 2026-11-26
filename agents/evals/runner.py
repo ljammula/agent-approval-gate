@@ -23,7 +23,7 @@ that a live model chooses well.
 
 Not for: judging the quality of a live model's answer; that needs a live run over the same cases.
 
-Eval: agents/tests/test_evals.py runs the six cases and checks that a wrong expectation fails.
+Eval: agents/tests/test_evals.py::test_wrong_expectation_is_reported_as_a_mismatch.
 
 Walk: make agents-evals
 """

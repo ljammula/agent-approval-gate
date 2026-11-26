@@ -99,7 +99,7 @@ class StepOut:
 
 @contextmanager
 def traced(ctx: Ctx, *, pattern: str, actor: str, name: str, mark: str, input: str) -> Iterator[StepOut]:
-    """Emit one record for the block: ok, or fault when the block raises an AgentFault."""
+    """Emit one record for the block, including expected and unexpected faults."""
     out, started = StepOut(), ctx.deps.clock.now()
 
     def record() -> None:
@@ -111,7 +111,15 @@ def traced(ctx: Ctx, *, pattern: str, actor: str, name: str, mark: str, input: s
     try:
         yield out
     except AgentFault as fault:
-        out.fault, out.output = fault.code, fault.note
+        out.fault, out.note = fault.code, fault.note
+        if not out.output:
+            out.output = fault.note
+        record()
+        raise
+    except Exception as exc:
+        out.fault, out.note = INTERNAL, f"{type(exc).__name__}: {exc}"
+        if not out.output:
+            out.output = out.note
         record()
         raise
     record()
@@ -135,9 +143,9 @@ async def run(deps: Deps, spec: Spec) -> RunResult | None:
 
 
 async def work(ctx: Ctx) -> RunResult:
-    record_claim(ctx)
     fault: AgentFault | None = None
     try:
+        record_claim(ctx)
         require_owned(ctx)
         gathered = await gather(ctx)
         decision = await decide(ctx, gathered)
@@ -170,12 +178,23 @@ async def gather(ctx: Ctx) -> Gathered:
     """Step 2: each read in the spec, one record each."""
     got = Gathered()
     for step in ctx.spec.gather:
-        args = spec_mod.resolve_args(step.args, ctx.task.model_dump())
+        args: dict[str, Any] = {}
         with traced(
             ctx, pattern="tool_use", actor="tool", name=f"read {step.into}", mark="[2 gather]",
-            input=f"{step.tool}({json.dumps(args, sort_keys=True)})",
+            input=f"{step.tool}({json.dumps(step.args, sort_keys=True)})",
         ) as out:  # fmt: skip
             out.tool = {"name": step.tool}
+            try:
+                args = spec_mod.resolve_args(step.args, ctx.task.model_dump())
+            except KeyError as exc:
+                ref = next(
+                    value
+                    for value in step.args.values()
+                    if isinstance(value, str) and value.startswith(spec_mod.TASK_PREFIX)
+                )
+                raise AgentFault(
+                    GUARDRAIL, f"gather {step.tool} needs {ref}, which the task does not have"
+                ) from exc
             try:
                 res = await tools.run(ctx.deps.tools, ctx.spec, step.tool, args, untrusted=step.untrusted)
             except AgentFault as fault:
@@ -194,6 +213,7 @@ async def decide(ctx: Ctx, gathered: Gathered) -> Decision:
     request = ModelRequest(
         system=prompt.system(ctx.spec), prompt=prompt.build(ctx.spec, ctx.task, gathered.texts),
         schema=decisions.answer_schema(), tier=ctx.spec.model_tier, step="decide",
+        timeout_s=ctx.spec.limits.model_timeout_s,
     )  # fmt: skip
     with traced(
         ctx, pattern="worker", actor="model", name="decide", mark="[3 decide]", input=request.prompt
@@ -211,7 +231,7 @@ async def decide(ctx: Ctx, gathered: Gathered) -> Decision:
 async def ask(ctx: Ctx, request: ModelRequest) -> ModelReply:
     limit = ctx.spec.limits.model_timeout_s
     try:
-        return await asyncio.wait_for(ctx.deps.model.complete(request), limit)
+        return await asyncio.wait_for(ctx.deps.model.complete(request), limit + 5.0)
     except TimeoutError as exc:
         raise AgentFault(MODEL_ERROR, f"the model did not answer in {limit:g} s") from exc
     except ModelError as exc:

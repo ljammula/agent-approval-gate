@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import uuid
 from collections.abc import Callable
@@ -13,6 +14,7 @@ from agents.ports.trace import TraceSink
 
 VERSION = "trace.v1"
 CAP = 2000
+log = logging.getLogger("agents.trace")
 
 
 def uuid7(now: datetime, rand: bytes) -> str:
@@ -93,4 +95,7 @@ class Tracer:
         }  # fmt: skip
         record["input"], record["output"] = cap(record["input"]), cap(record["output"])
         record.update(extra or {})
-        self._sink.emit(record)
+        try:
+            self._sink.emit(record)
+        except Exception:
+            log.exception("trace sink failed")

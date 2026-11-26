@@ -17,6 +17,7 @@ class ModelRequest:
     schema: dict[str, Any] | None
     tier: str
     step: str
+    timeout_s: float = 180.0
 
 
 @dataclass(frozen=True)
