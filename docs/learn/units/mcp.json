@@ -28,9 +28,9 @@
     "phase": 4
   },
   "eval": {
-    "ref": "delivery/mcp-claim",
-    "walk": "make walk P=mcp",
-    "file": "examples/delivery/evals/mcp-claim.yaml"
+    "ref": "core/api/mcpapi/mcpapi_test",
+    "walk": "make demo-api",
+    "file": "core/api/mcpapi/mcpapi_test.go"
   },
   "checks": [
     {
