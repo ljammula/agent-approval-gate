@@ -132,9 +132,13 @@ class McpGate:
                 "expect": expect, "args": args, "client_key": client_key}  # fmt: skip
         raw = await self._tool("propose", body)
         try:
-            return Intervention.model_validate(raw)
+            intervention = Intervention.model_validate(raw)
         except (ValidationError, TypeError, ValueError, AttributeError) as exc:
             raise _bad_response("propose", exc) from exc
+        if intervention.status == "denied":
+            outcome = raw.get("outcome") if isinstance(raw, dict) else None
+            raise GateDenied(str(outcome) if outcome else "proposal denied")
+        return intervention
 
     async def submit_report(self, *, task_id: str, title: str, body: str, evidence: list[str]) -> Report:
         args = {"task_id": task_id, "title": title, "body": body, "evidence": evidence}
