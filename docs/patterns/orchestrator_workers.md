@@ -33,5 +33,5 @@ Spec switch: `orchestrate: {max_workers: 3}`
 
 Scenario (delivery): a brief over the ledger and outcomes
 
-- Code: `agents/runtime/orchestrate.py` (phase 17)
+- Code: `aag/runtime/orchestrate.py` (phase 17)
 - Eval: `delivery/brief-workers` (phase 17)

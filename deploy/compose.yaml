@@ -40,7 +40,7 @@ services:
       AAG_MODEL: scripted:examples/delivery/agents/order_exceptions/scripted/demo.yaml
     volumes:
       - delivery-traces:/trace
-    command: ["uv", "run", "python", "-m", "agents", "work", "--spec", "examples/delivery/agents/order_exceptions/spec.yaml", "--trace-dir", "/trace"]
+    command: ["uv", "run", "python", "-m", "aag", "work", "--spec", "examples/delivery/agents/order_exceptions/spec.yaml", "--trace-dir", "/trace"]
     depends_on:
       delivery-server: {condition: service_healthy}
     profiles: [delivery]
@@ -74,7 +74,7 @@ services:
       AAG_MODEL: scripted:examples/support/agents/ticket_triage/scripted/demo.yaml
     volumes:
       - support-traces:/trace
-    command: ["uv", "run", "python", "-m", "agents", "work", "--spec", "examples/support/agents/ticket_triage/spec.yaml", "--trace-dir", "/trace"]
+    command: ["uv", "run", "python", "-m", "aag", "work", "--spec", "examples/support/agents/ticket_triage/spec.yaml", "--trace-dir", "/trace"]
     depends_on:
       support-server: {condition: service_healthy}
     profiles: [support]

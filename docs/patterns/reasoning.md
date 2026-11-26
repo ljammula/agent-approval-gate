@@ -32,5 +32,5 @@ Spec switch: `vote: {n, threshold}`
 
 Scenario (support): a refund near the policy threshold
 
-- Code: `agents/runtime/vote.py` (phase 13)
+- Code: `aag/runtime/vote.py` (phase 13)
 - Eval: `support/split-vote` (phase 13)

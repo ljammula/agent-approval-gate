@@ -28,5 +28,5 @@ Spec switch: `lessons: offline`
 
 Scenario (delivery): rejected proposals become eval cases
 
-- Code: `agents/lessons/lessons.py` (phase 17)
+- Code: `aag/lessons/lessons.py` (phase 17)
 - Eval: `delivery/lessons-fixture` (phase 17)

@@ -28,5 +28,5 @@ Spec switch: `recover: escalate_on_fault`
 
 Scenario (delivery): a read tool times out during a stuck-order task
 
-- Code: [`agents/runtime/recover.py`](../../agents/runtime/recover.py)
+- Code: [`aag/runtime/recover.py`](../../aag/runtime/recover.py)
 - Eval: [`delivery/tool-timeout`](../../examples/delivery/agents/order_exceptions/evals/tool-timeout.yaml), walk: `make agents-evals`

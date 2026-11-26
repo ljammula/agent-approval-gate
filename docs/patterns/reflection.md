@@ -48,5 +48,5 @@ Spec switch: `reflect: {max_revisions: 1}`
 
 Scenario (support): an answer that must be grounded in the refund policy
 
-- Code: `agents/runtime/reflect.py` (phase 13)
+- Code: `aag/runtime/reflect.py` (phase 13)
 - Eval: `support/ungrounded-answer` (phase 13)

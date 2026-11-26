@@ -28,5 +28,5 @@ Spec switch: `memory: ledger`
 
 Scenario (delivery): a stuck order that was already proposed on and rejected
 
-- Code: `agents/runtime/memory.py` (phase 12)
+- Code: `aag/runtime/memory.py` (phase 12)
 - Eval: [`delivery/ledger-memory`](../../examples/delivery/agents/order_exceptions/evals/stuck-order-read.yaml), walk: `make walk P=memory`

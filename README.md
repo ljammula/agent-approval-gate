@@ -17,6 +17,10 @@ Two example businesses (delivery exceptions, support refunds) show a company ado
 changing the core. After v1, the agents add the agentic design patterns (Gulli's 21 and
 Anthropic's 6), each tied to a real scenario and measured against a run without it.
 
+Install the runtime with `pip install agent-approval-gate`, then run an eval with
+`aag eval examples/support/agents/ticket_triage`. For OpenTelemetry tracing, install
+`pip install 'agent-approval-gate[otel]'`.
+
 Licence: [Apache-2.0](LICENSE).
 
 Learn the patterns: open [`docs/learn/index.html`](docs/learn/index.html) in a browser (catalog: [`docs/patterns.md`](docs/patterns.md)).

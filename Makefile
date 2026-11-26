@@ -60,8 +60,8 @@ agents-sync:
 	uv sync --locked
 
 agents-lint:
-	uv run --locked ruff check agents
-	uv run --locked ruff format --check agents
+	uv run --locked ruff check aag
+	uv run --locked ruff format --check aag
 
 agents-types:
 	uv run --locked mypy
@@ -70,13 +70,13 @@ agents-imports:
 	uv run --locked lint-imports
 
 agents-words:
-	scripts/check-core-words.sh core agents
+	scripts/check-core-words.sh core aag
 
 agents-test:
-	uv run --locked pytest agents -q
+	uv run --locked pytest aag -q
 
 agents-evals:
-	@for dir in $(AGENT_DIRS); do uv run --locked python -m agents eval $$dir || exit $$?; done
+	@for dir in $(AGENT_DIRS); do uv run --locked python -m aag eval $$dir || exit $$?; done
 
 learn:
 	go run ./tools/learnpage -check

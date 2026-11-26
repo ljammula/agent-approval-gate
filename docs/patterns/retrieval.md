@@ -33,5 +33,5 @@ Spec switch: `retrieve: refund_policy`
 
 Scenario (support): which refund policy section applies to a ticket
 
-- Code: `agents/runtime/retrieve.py` (phase 14)
+- Code: `aag/runtime/retrieve.py` (phase 14)
 - Eval: `support/policy-recall` (phase 14)

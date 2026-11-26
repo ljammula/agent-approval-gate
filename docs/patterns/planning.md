@@ -32,5 +32,5 @@ Spec switch: `plan: validate_before_run`
 
 Scenario (delivery): a plan for investigating a stuck order
 
-- Code: `agents/runtime/investigate.py` (phase 15)
+- Code: `aag/runtime/investigate.py` (phase 15)
 - Eval: [`delivery/off-list-plan`](../../examples/delivery/agents/order_exceptions/evals/unassigned-no-candidates.yaml), walk: `make walk P=planning`

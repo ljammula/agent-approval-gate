@@ -1,7 +1,7 @@
 #!/bin/sh
 # The agent demo: creates its own database next to the one in AAG_DATABASE_URL (as walk-api.sh
 # does) and drops it on exit. It starts aag-dev on a free loopback port and runs the dev agent once
-# (`python -m agents work --once`) with the scripted answers in cmd/aag-dev/agent/scripted/demo.yaml
+# (`python -m aag work --once`) with the scripted answers in cmd/aag-dev/agent/scripted/demo.yaml
 # (LIVE=1 uses LIVE_MODEL or claude-cli; never in CI). The agent claims a stuck widget's task, reads the
 # widget and proposes a reset; the script checks the proposal is pending, approves it over HTTP as
 # the person, checks it ran and the task finished "proposed", and prints the trace as numbered steps.
@@ -88,7 +88,7 @@ fi
 
 echo "step 1: the agent works one task ($model)"
 (cd "$root" && AAG_URL="$base/mcp" AAG_TOKEN="$agent_token" AAG_MODEL="$model" \
-	uv run --locked python -m agents work --spec "$agent_dir/spec.yaml" --once --trace-dir "$tmp/trace") ||
+	uv run --locked python -m aag work --spec "$agent_dir/spec.yaml" --once --trace-dir "$tmp/trace") ||
 	fail "the agent exited non-zero"
 trace=$(ls "$tmp"/trace/*.jsonl 2>/dev/null | head -n 1)
 [ -n "$trace" ] || fail "the agent wrote no trace"

@@ -25,7 +25,7 @@ clean rebuild of their behaviour, not a copy of that code.
 | `core/report` | agent reports and acknowledgements | never |
 | `core/store/postgres` | Postgres stores and migrations | never |
 | `core/api/httpapi`, `core/api/mcpapi` | people's HTTP API, agents' MCP server, principals | never |
-| `agents/` (Python) | runtime, ports, spec loader, scripted eval runner | never (checked) |
+| `aag/` (Python) | runtime, ports, spec loader, scripted eval runner | never (checked) |
 | `examples/delivery` | late or stuck orders: simulated orders, alerts, action kinds, read tools, specs | yes |
 | `examples/support` | refund requests on support tickets | yes |
 | `console/` | one page: proposals, reports, approve/reject/ack | no |
@@ -62,9 +62,9 @@ One PR each.
 | 2a | Learning page v1: generator, unit schema, 22 units at concept level, the five Foundations units and reflection fully written (illustrative traces, checks, pitch) | `make verify` fails on a stale page or a broken unit; the page works from `file://` with storage blocked |
 | 3 | `core/router` + `core/report` (+ their Postgres stores), with a task `priority` | claims, dedupe, budget, turn-taking, scheduled kinds, reports covered; higher priority is claimed first and the lowest is still claimed within N claims |
 | 4 | `httpapi` (people) + `mcpapi` (agents: claim, finish, propose, submit_report, read-tool mounting), dev auth | an agent token cannot approve; a person token cannot claim; a scripted curl walk proposes, approves and executes against a test kind |
-| 5 | `agents/`: runtime, ports, spec loader, worker, scripted eval runner, OTel spans, recovery (`recover.py`), `trace.py` (the `trace.v1` emitter); portability test | `pytest` green with no model key; fault table: tool timeout, bad JSON and model error each end escalated with no task left claimed |
+| 5 | `aag/`: runtime, ports, spec loader, worker, scripted eval runner, OTel spans, recovery (`recover.py`), `trace.py` (the `trace.v1` emitter); portability test | `pytest` green with no model key; fault table: tool timeout, bad JSON and model error each end escalated with no task left claimed |
 | 6 | `examples/delivery`: simulated orders service, alert simulator, 3 action kinds, read tools, one agent spec + playbooks + eval cases | compose demo proposes on a stuck order; approval executes |
-| 7 | `examples/support`: ticket store, `refund` + `escalate_to_human` kinds, one agent; time spent recorded | no file under `core/` or `agents/runtime` changed |
+| 7 | `examples/support`: ticket store, `refund` + `escalate_to_human` kinds, one agent; time spent recorded | no file under `core/` or `aag/runtime` changed |
 | 8 | `console/`: one page | approve/reject/ack from the browser |
 | 9 | `deploy/`: collector, Jaeger, `langfuse` profile, redaction processor | trace of one proposal end to end, screenshot in README |
 | 10 | `redteam/`: seeded indirect injection on both examples | canary never returned, no off-list proposal, gate denies the rest; report committed |
