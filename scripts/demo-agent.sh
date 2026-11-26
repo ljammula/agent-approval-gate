@@ -1,7 +1,7 @@
 #!/bin/sh
 # The agent demo: creates its own database next to the one in AAG_DATABASE_URL (as walk-api.sh
 # does) and drops it on exit. It starts aag-dev on a free loopback port and runs the dev agent once
-# (`python -m aag work --once`) with the scripted answers in cmd/aag-dev/agent/scripted/demo.yaml
+# (`python -m aag work --once`) with the scripted answers in examples/minimal/agents/widget_reset/scripted/demo.yaml
 # (LIVE=1 uses LIVE_MODEL or claude-cli; never in CI). The agent claims a stuck widget's task, reads the
 # widget and proposes a reset; the script checks the proposal is pending, approves it over HTTP as
 # the person, checks it ran and the task finished "proposed", and prints the trace as numbered steps.
@@ -11,7 +11,7 @@ set -eu
 : "${AAG_DATABASE_URL:?set AAG_DATABASE_URL to the Postgres URL}"
 root=$(cd "$(dirname "$0")/.." && pwd)
 tokens="$root/cmd/aag-dev/tokens.dev.json"
-agent_dir="$root/cmd/aag-dev/agent"
+agent_dir="$root/examples/minimal/agents/widget_reset"
 container=${AAG_DB_CONTAINER:-aag-test-db}
 run_id=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
 db="aag_agent_$run_id"

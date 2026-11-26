@@ -20,7 +20,7 @@ Cost: a second line of defence to keep in step with the gate's own limits.
 Not for: authorisation. The gate decides what an agent may propose; this only stops a bad answer
 before it is sent.
 
-Eval: cmd/aag-dev/agent/evals/off-list-kind.yaml;
+Eval: examples/minimal/agents/widget_reset/evals/off-list-kind.yaml;
 aag/tests/test_guardrails.py::test_text_bounds, test_evidence_item_count_and_length_bounds,
 test_expect_value_bound, test_off_list_kind_is_refused, test_missing_expect_path_is_refused.
 
@@ -64,6 +64,13 @@ def refuse(why: str) -> AgentFault:
 def check_kind(spec: Spec, d: Decision) -> None:
     if d.action == "propose" and d.kind not in spec.kinds:
         raise refuse(f"kind {d.kind!r} is not in this agent's kinds {spec.kinds}")
+    if d.action == "propose" and d.kind in spec.kind_args:
+        expected = spec.kind_args[d.kind]
+        actual = sorted(d.args)
+        if actual != sorted(expected):
+            expected_text = ", ".join(expected)
+            actual_text = ", ".join(actual)
+            raise refuse(f"kind {d.kind!r} args must be exactly [{expected_text}], got [{actual_text}]")
 
 
 def check_bounds(d: Decision) -> None:

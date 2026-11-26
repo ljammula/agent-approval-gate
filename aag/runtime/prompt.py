@@ -16,8 +16,16 @@ FORMAT = (
 
 
 def system(spec: Spec) -> str:
-    kinds = ", ".join(spec.kinds) or "none"
+    kinds = ", ".join(_kind_description(spec, kind) for kind in spec.kinds) or "none"
     return f"{spec.system.strip()}\n\nKinds you may propose: {kinds}.\n\n{FORMAT}"
+
+
+def _kind_description(spec: Spec, kind: str) -> str:
+    if kind not in spec.kind_args:
+        return kind
+    args = spec.kind_args[kind]
+    detail = ", ".join(args) if args else "no args"
+    return f"{kind} (args exactly: {detail})"
 
 
 def build(spec: Spec, task: Task, gathered: list[tuple[str, str]]) -> str:

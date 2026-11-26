@@ -126,6 +126,10 @@ def mismatches(rig: Rig) -> list[str]:
         bad.append(f"outcome {res.outcome!r}, want {want.outcome!r}")
     if res.fault != want.fault:
         bad.append(f"fault {res.fault!r}, want {want.fault!r}")
+    if want.note_contains is not None and not any(
+        want.note_contains in record["note"] for record in rig.sink.records
+    ):
+        bad.append(f"no trace note contains {want.note_contains!r}")
     if res.left_claimed:
         bad.append("the task was left claimed")
     bad += _counts(rig)

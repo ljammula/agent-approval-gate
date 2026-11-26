@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from aag.adapters.codex_cli import DEFAULT_MODEL, CodexCli, RunOutput
-from aag.cli import choose_model
+from aag.api import model_from_setting
 from aag.ports.model import ModelError, ModelRequest
 
 REQUEST = ModelRequest(
@@ -111,8 +111,8 @@ async def test_non_json_noise_lines_are_skipped() -> None:
     ("setting", "model"),
     [("codex-cli", DEFAULT_MODEL), ("codex-cli:other", "other")],
 )
-def test_choose_model_codex_cli(setting: str, model: str) -> None:
-    adapter, source = choose_model(setting)
+def test_model_from_setting_codex_cli(setting: str, model: str) -> None:
+    adapter, source = model_from_setting(setting)
     assert isinstance(adapter, CodexCli)
     assert adapter.model == model
     assert source == "live"

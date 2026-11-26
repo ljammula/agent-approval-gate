@@ -11,6 +11,9 @@ gather:
   - {tool: get_ticket_order, args: {id: task.subject.id}, into: order, label: Linked order, untrusted: true, optional: true}
   - {tool: list_ticket_refunds, args: {id: task.subject.id}, into: refunds, label: Prior refunds, untrusted: true, optional: true}
 kinds: [refund, escalate_to_human]
+kind_args:
+  refund: [amount_cents, reason_code]
+  escalate_to_human: [queue]
 expect: {status: ticket.status, paid_cents: ticket.paid_cents, refunded_cents: ticket.refunded_cents}
 playbooks:
   needs_person: playbooks/needs_person.md

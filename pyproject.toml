@@ -73,7 +73,7 @@ source_modules = ["aag.ports"]
 forbidden_modules = ["aag.adapters", "aag.runtime", "aag.evals", "aag.fakes", "aag.cli"]
 
 [[tool.importlinter.contracts]]
-name = "only cli imports adapters"
+name = "cli and api import adapters"
 type = "forbidden"
 source_modules = ["aag.ports", "aag.runtime", "aag.evals", "aag.fakes"]
 forbidden_modules = ["aag.adapters"]

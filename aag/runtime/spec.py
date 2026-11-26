@@ -59,6 +59,9 @@ def _read_playbooks(spec: Spec, base: Path) -> dict[str, str]:
 def _check(spec: Spec) -> None:
     _check_gather(spec)
     _check_expect(spec)
+    unknown_kind_args = sorted(set(spec.kind_args) - set(spec.kinds))
+    if unknown_kind_args:
+        raise SpecError("kind_args", f"keys must be in kinds: {unknown_kind_args}")
     if spec.output == "proposal" and not spec.kinds:
         raise SpecError("kinds", "a proposal spec needs at least one kind")
 

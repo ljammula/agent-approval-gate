@@ -11,6 +11,10 @@ gather:
   - {tool: get_order_timeline, args: {id: task.subject.id}, into: timeline, label: Coded timeline, untrusted: true, optional: true}
   - {tool: list_courier_candidates, args: {id: task.subject.id}, into: candidates, label: Nearby couriers, untrusted: true, optional: true}
 kinds: [unassign_courier, assign_courier, cancel_order]
+kind_args:
+  assign_courier: [courier_id]
+  unassign_courier: []
+  cancel_order: []
 expect: {status: order.status, courier_id: order.courier_id}
 playbooks:
   stuck: playbooks/stuck.md

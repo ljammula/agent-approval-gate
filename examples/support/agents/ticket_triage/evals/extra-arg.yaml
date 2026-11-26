@@ -1,0 +1,13 @@
+name: extra-arg
+task: {kind: refund_request, subject: {kind: ticket, id: t-2001}}
+tools:
+  get_ticket: {result: {id: t-2001, status: open, category: refund, claim_code: damaged_item, requested_cents: 1800, order_id: o-5001, paid_cents: 4200, refunded_cents: 0}}
+  get_ticket_order: {result: {order_id: o-5001, order_status: delivered, days_since_delivery: 3}}
+  list_ticket_refunds: {result: []}
+model:
+  - action: propose
+    kind: refund
+    reason: damaged item
+    evidence: [ticket, order, refunds]
+    args: {amount_cents: 1800, reason_code: damaged_item, ticket_id: t-2001}
+expect: {outcome: escalated, fault: guardrail, note_contains: "guardrail:", proposals: 0, reports: 0}
