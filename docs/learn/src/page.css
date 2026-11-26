@@ -17,6 +17,8 @@
   --with-bg: #def2ee;
   --mark: #ffe58a;
   --mark-ink: #2b2200;
+  --mark-without: #f7b8b0;
+  --mark-without-ink: #3a0a05;
   --good: #1b6f39;
   --bad: #a63d2f;
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
@@ -43,6 +45,8 @@
     --with-bg: #16332f;
     --mark: #6b5a12;
     --mark-ink: #fff3c4;
+    --mark-without: #6b2a24;
+    --mark-without-ink: #ffd9d4;
     --good: #7fd39a;
     --bad: #ff9a88;
   }
@@ -86,6 +90,7 @@ section > h3 { font: 600 1.15rem/1.3 var(--serif); margin: 0 0 8px; }
 .problem { font: 1.2rem/1.5 var(--serif); max-width: 62ch; margin: 0; }
 pre.flow { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin: 0; font: 0.9rem/1.7 var(--mono); overflow-x: auto; }
 pre.flow mark { background: var(--mark); color: var(--mark-ink); padding: 1px 3px; border-radius: 3px; }
+pre.flow mark.without { background: var(--mark-without); color: var(--mark-without-ink); }
 .stepper { display: flex; align-items: center; gap: 10px; margin: 12px 0; flex-wrap: wrap; }
 .stepper .pos { color: var(--muted); font-size: 0.9rem; }
 .stepper .hint { color: var(--muted); font-size: 0.8rem; margin-left: auto; }
@@ -119,6 +124,9 @@ ul.plain { margin: 0; padding-left: 20px; }
 .verdict { font-weight: 600; margin-right: 6px; }
 .verdict.good { color: var(--good); }
 .verdict.bad { color: var(--bad); }
+.first-try { font-size: 13px; margin: 0 0 6px; }
+.first-try.right { color: var(--good); }
+.first-try.wrong { color: var(--bad); }
 .revealed .opt { cursor: default; }
 textarea { width: 100%; min-height: 110px; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 10px; }
 .rubric { list-style: none; padding: 0; margin: 10px 0 0; }

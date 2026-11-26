@@ -1,0 +1,38 @@
+{
+  "id": "alpha",
+  "title": "Alpha",
+  "aliases": [],
+  "sources": {
+    "gulli": null,
+    "anthropic": null
+  },
+  "path": "p",
+  "requires": [],
+  "problem": "A problem.",
+  "flow": [],
+  "cost": "c",
+  "not_for": "n",
+  "confused_with": [],
+  "switch": "s",
+  "scenario": null,
+  "code": null,
+  "eval": null,
+  "checks": [
+    {
+      "question": "q",
+      "options": [
+        {
+          "text": "a",
+          "correct": true,
+          "why": ""
+        },
+        {
+          "text": "b",
+          "correct": false,
+          "why": "w"
+        }
+      ]
+    }
+  ],
+  "out_of_scope": "reason"
+}

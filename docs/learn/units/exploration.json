@@ -11,7 +11,7 @@
     "tool_use"
   ],
   "problem": "",
-  "flow": [],
+  "flow": ["goal --> open-ended search --> findings"],
   "cost": "",
   "not_for": "",
   "confused_with": [],

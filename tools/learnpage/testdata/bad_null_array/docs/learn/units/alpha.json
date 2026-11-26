@@ -1,0 +1,39 @@
+{
+  "id": "alpha",
+  "title": "Alpha",
+  "aliases": null,
+  "sources": {
+    "gulli": null,
+    "anthropic": null
+  },
+  "path": "p",
+  "requires": [],
+  "problem": "A problem.",
+  "flow": [
+    "a --> [1 x] --> b"
+  ],
+  "cost": "c",
+  "not_for": "n",
+  "confused_with": [],
+  "switch": "s",
+  "scenario": {
+    "example": "support",
+    "text": "t"
+  },
+  "code": {
+    "file": "code/alpha.py",
+    "phase": 2
+  },
+  "eval": {
+    "ref": "support/e",
+    "walk": "w",
+    "file": "evals/alpha.yaml"
+  },
+  "checks": [
+    {
+      "question": "q",
+      "options": null
+    }
+  ],
+  "out_of_scope": null
+}

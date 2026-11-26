@@ -105,3 +105,103 @@ test('path unlock is advisory and names what to start with', () => {
   assert.strictEqual(L.pathUnlock(paths[1], paths, meta, p).unlocked, true);
   assert.deepStrictEqual(L.pathUnlock(paths[2], paths, meta, p).start, ['Control']);
 });
+
+test('parseHash returns a known id, or null for anything else', () => {
+  const known = ['routing', 'choosing'];
+  assert.strictEqual(L.parseHash('#routing', known), 'routing');
+  assert.strictEqual(L.parseHash('#choosing', known), 'choosing');
+  assert.strictEqual(L.parseHash('', known), null);
+  assert.strictEqual(L.parseHash('#nope', known), null);
+  assert.strictEqual(L.parseHash('#%E0%A4%A', known), null);
+  assert.strictEqual(L.parseHash('#%', known), null);
+});
+
+test('parseHash never matches prototype property names', () => {
+  const known = ['routing'];
+  assert.strictEqual(L.parseHash('#constructor', known), null);
+  assert.strictEqual(L.parseHash('#toString', known), null);
+  assert.strictEqual(L.parseHash('#__proto__', known), null);
+  assert.strictEqual(L.parseHash('#hasOwnProperty', known), null);
+  const map = Object.create(null);
+  map.routing = true;
+  assert.strictEqual(L.parseHash('#routing', map), 'routing');
+  assert.strictEqual(L.parseHash('#constructor', {}), null);
+});
+
+test('progress maps have no prototype', () => {
+  assert.strictEqual(Object.getPrototypeOf(L.emptyProgress().units), null);
+  const p = L.emptyProgress();
+  assert.strictEqual(L.unitDone(p, { id: 'constructor', steps: 0, checks: 0 }), false);
+  assert.strictEqual(L.unitDone(p, { id: 'toString', steps: 0, checks: 0 }), false);
+});
+
+test('a stored unit entry is normalised, unknown ids dropped', () => {
+  const s = memoryStorage();
+  s.setItem('aag.learn.v1', JSON.stringify({ units: {
+    routing: {},
+    tool_use: { stepped: 'x', checks: [1], firstChecks: { 0: 2 }, pitchRating: 'no', pitchText: 7 },
+    ghost: { stepped: 3 },
+    constructor: { stepped: 1 },
+    memory: null
+  }, lastUnit: 'ghost' }));
+  const a = L.createStore(() => s, ['routing', 'tool_use', 'memory']);
+  const got = a.load();
+  assert.deepStrictEqual(Object.keys(got.units).sort(), ['memory', 'routing', 'tool_use']);
+  assert.deepStrictEqual(Object.assign({}, got.units.routing), { stepped: 0, checks: {}, firstChecks: {}, pitchRating: [], pitchText: '' });
+  assert.strictEqual(got.units.tool_use.stepped, 0);
+  assert.deepStrictEqual(got.units.tool_use.checks, {});
+  assert.deepStrictEqual(got.units.tool_use.firstChecks, { 0: 2 });
+  assert.deepStrictEqual(got.units.tool_use.pitchRating, []);
+  assert.strictEqual(got.units.tool_use.pitchText, '');
+  assert.strictEqual(got.lastUnit, null);
+  assert.doesNotThrow(() => L.recordStep(got, 'routing', 1));
+  assert.strictEqual(got.units.routing.stepped, 2);
+});
+
+test('firstChecks keeps the first answer while checks follows the latest', () => {
+  const p = L.emptyProgress();
+  L.recordCheck(p, 'u', 0, 2);
+  L.recordCheck(p, 'u', 0, 1);
+  assert.deepStrictEqual(p.units.u.checks, { 0: 1 });
+  assert.deepStrictEqual(p.units.u.firstChecks, { 0: 2 });
+  const check = { options: [{ correct: false }, { correct: true }, { correct: false }] };
+  assert.strictEqual(L.firstTry(p, 'u', 0, check), 'wrong');
+  L.recordCheck(p, 'u', 1, 1);
+  assert.strictEqual(L.firstTry(p, 'u', 1, check), 'right');
+  assert.strictEqual(L.firstTry(p, 'u', 2, check), null);
+  assert.strictEqual(L.firstTry(p, 'other', 0, check), null);
+});
+
+test('a unit is done only when every check index is answered', () => {
+  const p = L.emptyProgress();
+  const meta = { id: 'u', steps: 0, checks: 2 };
+  L.recordCheck(p, 'u', 0, 0);
+  assert.strictEqual(L.unitDone(p, meta), false);
+  L.recordCheck(p, 'u', 5, 0);
+  assert.strictEqual(L.unitDone(p, meta), false);
+  L.recordCheck(p, 'u', 1, 0);
+  assert.strictEqual(L.unitDone(p, meta), true);
+});
+
+test('marksFor picks the current step mark on each side', () => {
+  const t = {
+    without: { steps: [{ mark: '[1 a]' }, {}] },
+    with: { steps: [{ mark: '[1 b]' }, { mark: '[2 b]' }] }
+  };
+  assert.deepStrictEqual(L.marksFor(t, 0), { without: '[1 a]', with: '[1 b]' });
+  assert.deepStrictEqual(L.marksFor(t, 1), { without: '', with: '[2 b]' });
+  assert.deepStrictEqual(L.marksFor(t, 2), { without: '', with: '' });
+  assert.deepStrictEqual(L.marksFor(null, 0), { without: '', with: '' });
+});
+
+test('splitLine marks only whole bracketed tokens', () => {
+  const marks = { without: '[3 decide]', with: '[1 go]' };
+  assert.deepStrictEqual(L.splitLine('a --> [3 decide] --> b', marks), [
+    { text: 'a --> ', side: '' }, { text: '[3 decide]', side: 'without' }, { text: ' --> b', side: '' }]);
+  assert.deepStrictEqual(L.splitLine('[13 decide] [3 decide extra] 3 decide', marks), [
+    { text: '[13 decide] [3 decide extra] 3 decide', side: '' }]);
+  assert.deepStrictEqual(L.splitLine('[1 go] [3 decide]', marks), [
+    { text: '[1 go]', side: 'with' }, { text: ' ', side: '' }, { text: '[3 decide]', side: 'without' }]);
+  assert.deepStrictEqual(L.splitLine('[1 go]', { without: '[1 go]', with: '[1 go]' }), [{ text: '[1 go]', side: 'both' }]);
+  assert.deepStrictEqual(L.splitLine('plain', { without: '', with: '' }), [{ text: 'plain', side: '' }]);
+});

@@ -3,13 +3,18 @@
   'use strict';
   var L = window.LearnLogic;
   var data = JSON.parse(document.getElementById('learn-data').textContent);
-  var units = {};
-  var meta = {};
+  var units = Object.create(null);
+  var meta = Object.create(null);
+  var progressIds = ['choosing'];
   data.units.forEach(function (u) {
     units[u.id] = u;
     meta[u.id] = { id: u.id, steps: u.traces ? L.syncTotal(u.traces) : 0, checks: u.checks.length };
+    progressIds.push(u.id);
   });
-  var store = L.createStore(function () { return window.localStorage; });
+  data.paths.forEach(function (p) {
+    (p.scenarios || []).forEach(function (s) { progressIds.push('choosing:' + s.id); });
+  });
+  var store = L.createStore(function () { return window.localStorage; }, progressIds);
   var progress = store.load();
   var $main = document.getElementById('main');
   var $nav = document.getElementById('nav');
@@ -79,28 +84,20 @@
     var pre = h('pre', { 'class': 'flow', 'aria-label': 'Flow of ' + u.title });
     function draw() {
       pre.textContent = '';
-      var mark = currentMark(u);
+      var marks = L.marksFor(u.traces, view.step);
       u.flow.forEach(function (line, i) {
         if (i > 0) { pre.appendChild(document.createTextNode('\n')); }
-        appendLine(pre, line, mark);
+        appendLine(pre, line, marks);
       });
     }
     draw();
     return { node: pre, draw: draw };
   }
 
-  function currentMark(u) {
-    if (!u.traces) { return ''; }
-    var s = u.traces.with.steps[view.step];
-    return s && s.mark ? s.mark : '';
-  }
-
-  function appendLine(pre, line, mark) {
-    var at = mark ? line.indexOf(mark) : -1;
-    if (at < 0) { pre.appendChild(document.createTextNode(line)); return; }
-    pre.appendChild(document.createTextNode(line.slice(0, at)));
-    pre.appendChild(h('mark', {}, mark));
-    pre.appendChild(document.createTextNode(line.slice(at + mark.length)));
+  function appendLine(pre, line, marks) {
+    L.splitLine(line, marks).forEach(function (seg) {
+      pre.appendChild(seg.side ? h('mark', { 'class': seg.side }, seg.text) : document.createTextNode(seg.text));
+    });
   }
 
   function traceSource(t) {
@@ -175,6 +172,8 @@
       var answered = chosen !== undefined;
       box.className = 'check' + (answered ? ' revealed' : '');
       box.appendChild(h('p', { 'class': 'q' }, check.question));
+      var first = L.firstTry(progress, u.id, ci, check);
+      if (first) { box.appendChild(h('p', { 'class': 'first-try ' + first }, 'First try: ' + first)); }
       check.options.forEach(function (o, oi) { box.appendChild(optionNode(u, ci, o, oi, chosen, answered, draw)); });
     }
     draw();
@@ -307,9 +306,9 @@
   // ---- routing ----
 
   function show() {
-    var id = decodeURIComponent(location.hash.replace(/^#/, ''));
+    var id = L.parseHash(location.hash, ['choosing'].concat(Object.keys(units)));
     var node;
-    if (id === 'choosing') { node = renderChoosing(); } else if (units[id]) { node = renderUnit(units[id]); L.setLastUnit(progress, id); persist(); } else { node = renderHome(); }
+    if (id === 'choosing') { node = renderChoosing(); } else if (id) { node = renderUnit(units[id]); L.setLastUnit(progress, id); persist(); } else { node = renderHome(); }
     $main.textContent = '';
     $main.appendChild(node);
     renderNav();

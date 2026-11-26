@@ -67,14 +67,33 @@ func readSrc(root, name string) (string, error) {
 	return string(b), err
 }
 
+// placeholders are the markers page.html must carry exactly once each.
+var placeholders = []string{"{{CSS}}", "{{LOGIC}}", "{{JS}}", "{{DATA}}"}
+
+func checkPlaceholders(shell string) error {
+	for _, ph := range placeholders {
+		if n := strings.Count(shell, ph); n != 1 {
+			return fmt.Errorf("%s/page.html: placeholder %s appears %d times, want exactly once", srcDir, ph, n)
+		}
+	}
+	return nil
+}
+
 func renderPage(c *Corpus, views []UnitView) ([]byte, error) {
-	parts := map[string]string{}
-	for key, name := range map[string]string{"{{CSS}}": "page.css", "{{LOGIC}}": "page.logic.js", "{{JS}}": "page.js", "": "page.html"} {
+	shell, err := readSrc(c.Root, "page.html")
+	if err != nil {
+		return nil, err
+	}
+	if err := checkPlaceholders(shell); err != nil {
+		return nil, err
+	}
+	var pairs []string
+	for ph, name := range map[string]string{"{{CSS}}": "page.css", "{{LOGIC}}": "page.logic.js", "{{JS}}": "page.js"} {
 		s, err := readSrc(c.Root, name)
 		if err != nil {
 			return nil, err
 		}
-		parts[key] = s
+		pairs = append(pairs, ph, s)
 	}
 	paths := append([]PathDef(nil), c.Paths.Paths...)
 	sort.SliceStable(paths, func(i, j int) bool { return paths[i].Order < paths[j].Order })
@@ -82,12 +101,8 @@ func renderPage(c *Corpus, views []UnitView) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	shell := parts[""]
-	for _, key := range []string{"{{CSS}}", "{{LOGIC}}", "{{JS}}"} {
-		shell = strings.Replace(shell, key, parts[key], 1)
-	}
-	shell = strings.Replace(shell, "{{DATA}}", string(data), 1)
-	return []byte(genHTML + shell), nil
+	pairs = append(pairs, "{{DATA}}", string(data))
+	return []byte(genHTML + strings.NewReplacer(pairs...).Replace(shell)), nil
 }
 
 func sourcesText(s Sources) string {

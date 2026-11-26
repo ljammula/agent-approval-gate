@@ -1,0 +1,9 @@
+{
+  "beta": {
+    "metric": "m",
+    "with": 1,
+    "without": 0.5,
+    "better": "higher",
+    "n": 0
+  }
+}

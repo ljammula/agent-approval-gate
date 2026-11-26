@@ -2,9 +2,12 @@ package main
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 )
+
+var bracketToken = regexp.MustCompile(`\[[^\]]*\]`)
 
 var actors = map[string]bool{"code": true, "model": true, "tool": true, "person": true, "gate": true}
 
@@ -21,6 +24,7 @@ func Validate(c *Corpus) []string {
 	p = append(p, validateCycles(c)...)
 	p = append(p, validateMarks(c)...)
 	p = append(p, validateBuilt(c)...)
+	p = append(p, validateResults(c)...)
 	return p
 }
 
@@ -29,7 +33,7 @@ func unitErr(u Unit, format string, a ...any) string {
 }
 
 func validateUnit(u Unit) []string {
-	var p []string
+	p := validateCommon(u)
 	if u.OutOfScope != nil {
 		if strings.TrimSpace(*u.OutOfScope) == "" {
 			p = append(p, unitErr(u, "out_of_scope must be a reason or null"))
@@ -39,10 +43,9 @@ func validateUnit(u Unit) []string {
 	if u.Scenario == nil || u.Code == nil || u.Eval == nil {
 		p = append(p, unitErr(u, "scenario, code and eval are required unless out_of_scope is set"))
 	}
-	if len(u.Flow) == 0 {
-		p = append(p, unitErr(u, "flow needs at least one line"))
+	if len(u.Checks) == 0 {
+		p = append(p, unitErr(u, "needs at least one check"))
 	}
-	p = append(p, validateChecks(u)...)
 	p = append(p, validateFull(u)...)
 	if u.Traces != nil {
 		p = append(p, validateTrace(u, "without", u.Traces.Without)...)
@@ -51,10 +54,11 @@ func validateUnit(u Unit) []string {
 	return p
 }
 
-func validateChecks(u Unit) []string {
+// validateCommon holds the checks every unit gets, in scope or not.
+func validateCommon(u Unit) []string {
 	var p []string
-	if len(u.Checks) == 0 {
-		p = append(p, unitErr(u, "needs at least one check"))
+	if len(u.Flow) == 0 {
+		p = append(p, unitErr(u, "flow needs at least one line"))
 	}
 	for i, ch := range u.Checks {
 		p = append(p, validateOptions(unitErr(u, "checks[%d]", i), ch.Options)...)
@@ -103,7 +107,10 @@ func validateTrace(u Unit, side string, t Trace) []string {
 	if len(t.Steps) == 0 || t.Outcome == "" {
 		p = append(p, unitErr(u, "traces.%s needs steps and an outcome", side))
 	}
-	for _, s := range t.Steps {
+	for i, s := range t.Steps {
+		if s.N != i+1 {
+			p = append(p, unitErr(u, "traces.%s step %d has n=%d, want %d", side, i+1, s.N, i+1))
+		}
 		if !actors[s.Actor] {
 			p = append(p, unitErr(u, "traces.%s step %d: actor %q is not code, model, tool, person or gate", side, s.N, s.Actor))
 		}
@@ -118,7 +125,12 @@ func validatePaths(c *Corpus) []string {
 		paths[d.ID] = d
 	}
 	inPath := map[string]string{}
+	seenPath := map[string]bool{}
 	for _, d := range c.Paths.Paths {
+		if seenPath[d.ID] {
+			p = append(p, fmt.Sprintf("docs/learn/paths.json: duplicate path id %q", d.ID))
+		}
+		seenPath[d.ID] = true
 		for _, r := range d.Requires {
 			if _, ok := paths[r]; !ok {
 				p = append(p, fmt.Sprintf("docs/learn/paths.json: path %q requires unknown path %q", d.ID, r))
@@ -127,6 +139,9 @@ func validatePaths(c *Corpus) []string {
 		for _, id := range d.Units {
 			if _, ok := c.ByID[id]; !ok {
 				p = append(p, fmt.Sprintf("docs/learn/paths.json: path %q lists unknown unit %q", d.ID, id))
+			}
+			if prev, dup := inPath[id]; dup && prev != d.ID {
+				p = append(p, fmt.Sprintf("docs/learn/paths.json: unit %q is listed in more than one path (%q, %q)", id, prev, d.ID))
 			}
 			inPath[id] = d.ID
 		}
@@ -206,10 +221,10 @@ func validateMarks(c *Corpus) []string {
 		if u.Traces == nil {
 			continue
 		}
-		flow := strings.Join(u.Flow, "\n")
+		tokens := flowTokens(u.Flow)
 		for side, t := range map[string]Trace{"without": u.Traces.Without, "with": u.Traces.With} {
 			for _, s := range t.Steps {
-				if n := strings.Count(flow, s.Mark); s.Mark != "" && n != 1 {
+				if n := tokens[s.Mark]; s.Mark != "" && n != 1 {
 					p = append(p, unitErr(u, "traces.%s step %d: mark %q found %d times in flow, want exactly once", side, s.N, s.Mark, n))
 				}
 			}
@@ -234,4 +249,23 @@ func validateBuilt(c *Corpus) []string {
 		}
 	}
 	return p
+}
+
+// flowTokens counts each bracketed token, such as "[3 decide]", across the flow lines.
+func flowTokens(flow []string) map[string]int {
+	out := map[string]int{}
+	for _, line := range flow {
+		for _, tok := range bracketToken.FindAllString(line, -1) {
+			out[tok]++
+		}
+	}
+	return out
+}
+
+// validateResults covers the honesty of evals/results/patterns.json.
+func validateResults(c *Corpus) []string {
+	return resultProblems(c.Root, func(id string) (Unit, bool) {
+		u, ok := c.ByID[id]
+		return u, ok
+	})
 }

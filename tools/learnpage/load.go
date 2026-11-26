@@ -6,9 +6,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 )
+
+var idPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 
 // Sources names where a pattern is described. Gulli is null when the chapter is not certain.
 type Sources struct {
@@ -183,11 +186,90 @@ func loadUnit(root, file string) (Unit, []string) {
 	if miss := missingKeys(data, unitRequired); len(miss) > 0 {
 		return Unit{}, []string{fmt.Sprintf("%s: missing required field %q", rel, strings.Join(miss, `", "`))}
 	}
+	if nulls := nullArrays(data); len(nulls) > 0 {
+		return Unit{}, []string{fmt.Sprintf("%s: %s must be an array, not null", rel, strings.Join(nulls, ", "))}
+	}
 	var u Unit
 	if err := decodeStrict(data, &u); err != nil {
 		return Unit{}, []string{fmt.Sprintf("%s: schema: %v", rel, err)}
 	}
+	u.fillEmptyArrays()
 	return u, nil
+}
+
+// nullAt appends name to out when m holds key as JSON null.
+func nullAt(m map[string]any, key, name string, out *[]string) {
+	if v, ok := m[key]; ok && v == nil {
+		*out = append(*out, name)
+	}
+}
+
+// nullArrays names every array field of a unit file that is JSON null.
+func nullArrays(data []byte) []string {
+	var m map[string]any
+	if err := json.Unmarshal(data, &m); err != nil {
+		return nil
+	}
+	var out []string
+	for _, k := range []string{"aliases", "requires", "flow", "confused_with", "checks"} {
+		nullAt(m, k, k, &out)
+	}
+	if cs, ok := m["checks"].([]any); ok {
+		for i, c := range cs {
+			if cm, ok := c.(map[string]any); ok {
+				nullAt(cm, "options", fmt.Sprintf("checks[%d].options", i), &out)
+			}
+		}
+	}
+	if tr, ok := m["traces"].(map[string]any); ok {
+		for _, side := range []string{"without", "with"} {
+			if sm, ok := tr[side].(map[string]any); ok {
+				nullAt(sm, "steps", "traces."+side+".steps", &out)
+			}
+		}
+	}
+	if pm, ok := m["pitch"].(map[string]any); ok {
+		nullAt(pm, "rubric", "pitch.rubric", &out)
+	}
+	return out
+}
+
+func orEmpty[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
+// fillEmptyArrays turns absent optional arrays into empty ones, so the page never receives null.
+func (u *Unit) fillEmptyArrays() {
+	u.Aliases = orEmpty(u.Aliases)
+	u.Requires = orEmpty(u.Requires)
+	u.Flow = orEmpty(u.Flow)
+	u.ConfusedWith = orEmpty(u.ConfusedWith)
+	u.Checks = orEmpty(u.Checks)
+	for i := range u.Checks {
+		u.Checks[i].Options = orEmpty(u.Checks[i].Options)
+	}
+	if u.Traces != nil {
+		u.Traces.Without.Steps = orEmpty(u.Traces.Without.Steps)
+		u.Traces.With.Steps = orEmpty(u.Traces.With.Steps)
+	}
+	if u.Pitch != nil {
+		u.Pitch.Rubric = orEmpty(u.Pitch.Rubric)
+	}
+}
+
+// identityProblems checks that a unit's id is its file's basename and is well formed.
+func identityProblems(rel string, u Unit) []string {
+	var p []string
+	if want := strings.TrimSuffix(filepath.Base(rel), ".json"); u.ID != want {
+		p = append(p, fmt.Sprintf("%s: id %q must equal the file name %q", rel, u.ID, want))
+	}
+	if !idPattern.MatchString(u.ID) {
+		p = append(p, fmt.Sprintf("%s: id %q must match %s", rel, u.ID, idPattern))
+	}
+	return p
 }
 
 func loadPaths(root string) (PathsFile, []string) {
@@ -222,9 +304,18 @@ func Load(root string) (*Corpus, []string) {
 	files, _ := filepath.Glob(filepath.Join(root, "docs/learn/units/*.json"))
 	sort.Strings(files)
 	byID := map[string]Unit{}
+	seen := map[string]string{}
 	for _, f := range files {
 		rel, _ := filepath.Rel(root, f)
+		rel = filepath.ToSlash(rel)
 		u, p := loadUnit(root, rel)
+		if len(p) == 0 {
+			p = append(p, identityProblems(rel, u)...)
+			if prev, dup := seen[u.ID]; dup {
+				p = append(p, fmt.Sprintf("%s: duplicate id %q, also in %s", rel, u.ID, prev))
+			}
+			seen[u.ID] = rel
+		}
 		probs = append(probs, p...)
 		if len(p) == 0 {
 			byID[u.ID] = u

@@ -1,9 +1,12 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 )
 
 // State is derived, never written in a unit.
@@ -80,10 +83,63 @@ func DeriveState(root string, u Unit, results map[string]Measurement) UnitState 
 	if st.CodeLive && st.EvalLive {
 		st.State = StateImplemented
 	}
-	if m, ok := results[u.ID]; ok {
+	if m, ok := results[u.ID]; ok && st.State == StateImplemented {
 		st.State = StateMeasured
 		st.Result = &m
 		st.Loss = m.Loss()
 	}
 	return st
+}
+
+var measurementRequired = []string{"metric", "with", "without", "better", "n"}
+
+// resultProblems checks every entry of the results file: a known, implemented unit and an honest shape.
+func resultProblems(root string, known func(id string) (Unit, bool)) []string {
+	data, err := os.ReadFile(filepath.Join(root, resultsFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return []string{fmt.Sprintf("%s: %v", resultsFile, err)}
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return []string{fmt.Sprintf("%s: schema: %v", resultsFile, err)}
+	}
+	ids := make([]string, 0, len(raw))
+	for id := range raw {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	var p []string
+	for _, id := range ids {
+		p = append(p, entryProblems(root, id, raw[id], known)...)
+	}
+	return p
+}
+
+func entryProblems(root, id string, entry json.RawMessage, known func(string) (Unit, bool)) []string {
+	where := fmt.Sprintf("%s: %q", resultsFile, id)
+	u, ok := known(id)
+	if !ok {
+		return []string{where + " is not a known unit"}
+	}
+	if miss := missingKeys(entry, measurementRequired); len(miss) > 0 {
+		return []string{fmt.Sprintf("%s: missing required field %q", where, miss[0])}
+	}
+	var m Measurement
+	if err := decodeStrict(entry, &m); err != nil {
+		return []string{fmt.Sprintf("%s: schema: %v", where, err)}
+	}
+	var p []string
+	if m.Better != "higher" && m.Better != "lower" {
+		p = append(p, fmt.Sprintf("%s: better %q must be higher or lower", where, m.Better))
+	}
+	if m.N <= 0 {
+		p = append(p, fmt.Sprintf("%s: n must be greater than 0", where))
+	}
+	if st := DeriveState(root, u, nil); st.State != StateImplemented {
+		p = append(p, fmt.Sprintf("%s is measured but not implemented (code and eval files must exist)", where))
+	}
+	return p
 }

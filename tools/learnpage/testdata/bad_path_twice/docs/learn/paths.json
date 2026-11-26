@@ -1,0 +1,24 @@
+{
+  "built_phase": 1,
+  "paths": [
+    {
+      "id": "p",
+      "title": "P",
+      "order": 1,
+      "units": [
+        "alpha",
+        "beta"
+      ],
+      "requires": []
+    },
+    {
+      "id": "q",
+      "title": "Q",
+      "order": 2,
+      "units": [
+        "beta"
+      ],
+      "requires": []
+    }
+  ]
+}
