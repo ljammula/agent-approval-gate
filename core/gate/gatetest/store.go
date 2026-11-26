@@ -2,6 +2,7 @@ package gatetest
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -39,8 +40,54 @@ func (s *MemStore) Create(_ context.Context, iv gate.Intervention) error {
 	if iv.Status == gate.StatusPending && s.pendingIndex(iv.Subject) >= 0 {
 		return gate.ErrPendingExists
 	}
-	s.rows = append(s.rows, clone(iv))
+	stored, err := normalize(iv)
+	if err != nil {
+		return err
+	}
+	s.rows = append(s.rows, stored)
 	return nil
+}
+
+// normalize copies iv as a database would keep it: times in UTC to the microsecond, Args and
+// Expect through JSON (so numbers come back as float64), and Evidence never nil.
+func normalize(iv gate.Intervention) (gate.Intervention, error) {
+	iv = clone(iv)
+	iv.CreatedAt, iv.ExpiresAt = micro(iv.CreatedAt), micro(iv.ExpiresAt)
+	iv.DecidedAt, iv.ExecutedAt = microPtr(iv.DecidedAt), microPtr(iv.ExecutedAt)
+	if iv.Evidence == nil {
+		iv.Evidence = []string{}
+	}
+	var err error
+	if iv.Args, err = jsonRoundTrip(iv.Args); err != nil {
+		return iv, fmt.Errorf("%w: args: %v", gate.ErrInvalid, err)
+	}
+	if iv.Expect, err = jsonRoundTrip(iv.Expect); err != nil {
+		return iv, fmt.Errorf("%w: expect: %v", gate.ErrInvalid, err)
+	}
+	return iv, nil
+}
+
+func jsonRoundTrip[M ~map[string]V, V any](m M) (M, error) {
+	if m == nil {
+		return nil, nil
+	}
+	raw, err := json.Marshal(m)
+	if err != nil {
+		return nil, err
+	}
+	var out M
+	err = json.Unmarshal(raw, &out)
+	return out, err
+}
+
+func micro(t time.Time) time.Time { return t.UTC().Truncate(time.Microsecond) }
+
+func microPtr(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	m := micro(*t)
+	return &m
 }
 
 // pendingIndex is the index of the pending row about s, or -1. The caller holds the lock.
@@ -120,9 +167,9 @@ func (s *MemStore) ExpireDue(_ context.Context, now time.Time) error {
 			continue
 		}
 		switch {
-		case r.DecidedBy == "" && !now.Before(r.ExpiresAt):
+		case r.DecidedBy == "" && !micro(now).Before(r.ExpiresAt):
 			r.Status = gate.StatusExpired
-		case r.DecidedBy != "" && r.DecidedAt != nil && !now.Before(r.DecidedAt.Add(gate.ApprovalGrace)):
+		case r.DecidedBy != "" && r.DecidedAt != nil && !micro(now).Before(r.DecidedAt.Add(gate.ApprovalGrace)):
 			r.Status, r.Outcome = gate.StatusFailed, gate.InterruptedOutcome
 		}
 	}
@@ -133,6 +180,7 @@ func (s *MemStore) Claim(_ context.Context, id uuid.UUID, by, note string, at ti
 	if by == "" {
 		return fmt.Errorf("%w: claim needs a decider", gate.ErrInvalid)
 	}
+	at = micro(at)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	i := s.find(id)
@@ -163,8 +211,11 @@ func (s *MemStore) Complete(_ context.Context, id uuid.UUID, c gate.Completion) 
 	}
 	r.Status, r.Outcome = c.Status, c.Outcome
 	if c.Status == gate.StatusExecuted {
-		at := c.At
-		r.ExecutedAt, r.Args = &at, cloneArgs(c.Args)
+		args, err := jsonRoundTrip(c.Args)
+		if err != nil {
+			return gate.Intervention{}, fmt.Errorf("%w: args: %v", gate.ErrInvalid, err)
+		}
+		r.ExecutedAt, r.Args = microPtr(&c.At), args
 	}
 	return clone(*r), nil
 }
