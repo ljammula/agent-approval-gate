@@ -1,0 +1,369 @@
+package gate_test
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/ljammula/agent-approval-gate/core/gate"
+)
+
+func (e *env) approve(id uuid.UUID, by gate.Principal, note string) (gate.Intervention, error) {
+	return e.gate.Approve(context.Background(), id, by, note)
+}
+
+func TestApproveExecutes(t *testing.T) {
+	e := newEnv(t)
+	iv := e.pending("k")
+	e.clock.Advance(time.Minute)
+	got, err := e.approve(iv.ID, person, " ok ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := start.Add(time.Minute)
+	if got.Status != gate.StatusExecuted || got.Outcome != "ok" || got.DecidedBy != "alice" || got.DecisionNote != "ok" {
+		t.Errorf("got %q %q by %q note %q", got.Status, got.Outcome, got.DecidedBy, got.DecisionNote)
+	}
+	if got.DecidedAt == nil || !got.DecidedAt.Equal(at) || got.ExecutedAt == nil || !got.ExecutedAt.Equal(at) {
+		t.Errorf("DecidedAt %v ExecutedAt %v, want both %v", got.DecidedAt, got.ExecutedAt, at)
+	}
+	if e.reset.executions() != 1 || e.reset.decider[0] != "alice" || e.reset.seen[0]["state"] != "on" {
+		t.Errorf("Execute calls = %d, decider %v, seen %v", e.reset.executions(), e.reset.decider, e.reset.seen)
+	}
+	if e.reset.executed[0].Args["mode"] != "soft" || got.Args["mode"] != "soft" {
+		t.Errorf("Execute saw args %v, row %v", e.reset.executed[0].Args, got.Args)
+	}
+	stored, _ := e.gate.Get(context.Background(), iv.ID)
+	if stored.Status != gate.StatusExecuted {
+		t.Errorf("stored status = %q", stored.Status)
+	}
+}
+
+func TestDecidersAreChecked(t *testing.T) {
+	cases := []struct {
+		name string
+		by   gate.Principal
+		want error
+	}{
+		{"agent role", gate.Principal{ID: "bot", Role: gate.RoleAgent}, gate.ErrAgentDecider},
+		{"empty role", gate.Principal{ID: "alice"}, gate.ErrAgentDecider},
+		{"the proposer", gate.Principal{ID: "agent-1", Role: gate.RolePerson}, gate.ErrSelfApproval},
+		{"a person with an allow-list", gate.Principal{ID: "agent-2", Role: gate.RolePerson}, gate.ErrAgentDecider},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			iv := e.pending("k")
+			if _, err := e.approve(iv.ID, tc.by, "n"); !errors.Is(err, tc.want) {
+				t.Errorf("Approve err = %v, want %v", err, tc.want)
+			}
+			if _, err := e.gate.Reject(context.Background(), iv.ID, tc.by, "n"); !errors.Is(err, tc.want) {
+				t.Errorf("Reject err = %v, want %v", err, tc.want)
+			}
+			got, _ := e.gate.Get(context.Background(), iv.ID)
+			if got.Status != gate.StatusPending || got.DecidedBy != "" || e.reset.executions() != 0 {
+				t.Errorf("state changed: %q by %q, %d executions", got.Status, got.DecidedBy, e.reset.executions())
+			}
+		})
+	}
+}
+
+func TestApproveUnknownID(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.approve(uuid.New(), person, ""); !errors.Is(err, gate.ErrNotFound) {
+		t.Errorf("err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestApproveNoteBounds(t *testing.T) {
+	e := newEnv(t)
+	iv := e.pending("k")
+	if _, err := e.approve(iv.ID, person, strings.Repeat("é", 1001)); !errors.Is(err, gate.ErrInvalid) {
+		t.Errorf("long note: err = %v, want ErrInvalid", err)
+	}
+	if _, err := e.approve(iv.ID, person, "a\x00"); !errors.Is(err, gate.ErrInvalid) {
+		t.Errorf("NUL note: err = %v, want ErrInvalid", err)
+	}
+	if got, err := e.approve(iv.ID, person, strings.Repeat("é", 1000)); err != nil || got.Status != gate.StatusExecuted {
+		t.Errorf("1000-rune note: %q, %v", got.Status, err)
+	}
+}
+
+func TestApproveRechecksExpectInSortedKeyOrder(t *testing.T) {
+	cases := []struct {
+		name    string
+		expect  map[string]string
+		current gate.Observed
+		outcome string
+	}{
+		{"value differs", map[string]string{"state": "on"}, gate.Observed{"state": "off"}, `state: expected "on", found "off"`},
+		{"key missing", map[string]string{"state": "on"}, gate.Observed{"other": "x"}, `state: expected "on", found nothing`},
+		{"first sorted key reported", map[string]string{"b": "1", "a": "1", "c": "1"}, gate.Observed{"a": "1", "b": "2", "c": "3"}, `b: expected "1", found "2"`},
+		{"missing before differing", map[string]string{"a": "1", "b": "1"}, gate.Observed{"b": "2"}, `a: expected "1", found nothing`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			p := proposal("k")
+			p.Expect = tc.expect
+			iv := e.propose(p)
+			e.reset.current = tc.current
+			got, err := e.approve(iv.ID, person, "")
+			if err != nil || got.Status != gate.StatusRefused || got.Outcome != tc.outcome {
+				t.Errorf("got %q %q, %v; want refused %q", got.Status, got.Outcome, err, tc.outcome)
+			}
+			if e.reset.executions() != 0 {
+				t.Error("Execute was called")
+			}
+			if got.ExecutedAt != nil {
+				t.Error("a refused row has ExecutedAt")
+			}
+		})
+	}
+}
+
+func TestApproveExtraObservedKeysAreIgnored(t *testing.T) {
+	e := newEnv(t)
+	iv := e.pending("k")
+	e.reset.current = gate.Observed{"state": "on", "extra": "x"}
+	if got, err := e.approve(iv.ID, person, ""); err != nil || got.Status != gate.StatusExecuted {
+		t.Errorf("got %q, %v", got.Status, err)
+	}
+}
+
+func TestApproveWhenKindIsGone(t *testing.T) {
+	e := newEnv(t)
+	iv := e.pending("k")
+	g, err := gate.New(e.store, e.clock, gate.Config{Actions: []gate.ActionKind{e.pause}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := g.Approve(context.Background(), iv.ID, person, "")
+	if err != nil || got.Status != gate.StatusRefused || got.Outcome != `unknown action kind "reset"` {
+		t.Errorf("got %q %q, %v", got.Status, got.Outcome, err)
+	}
+}
+
+func TestApproveWhenSubjectIsGone(t *testing.T) {
+	e := newEnv(t)
+	iv := e.pending("k")
+	e.reset.currentErr = gate.ErrSubjectNotFound
+	got, err := e.approve(iv.ID, person, "")
+	if err != nil || got.Status != gate.StatusRefused || got.Outcome != "subject not found" {
+		t.Errorf("got %q %q, %v", got.Status, got.Outcome, err)
+	}
+}
+
+func TestApproveWhenCurrentFails(t *testing.T) {
+	e := newEnv(t)
+	iv := e.pending("k")
+	e.reset.currentErr = errors.New("backend down")
+	got, err := e.approve(iv.ID, person, "")
+	if err != nil || got.Status != gate.StatusFailed || got.Outcome != "reading the subject: backend down" {
+		t.Errorf("got %q %q, %v", got.Status, got.Outcome, err)
+	}
+	if e.reset.executions() != 0 {
+		t.Error("Execute was called")
+	}
+}
+
+func TestApproveExecuteRefusedOrFailed(t *testing.T) {
+	cases := []struct {
+		name    string
+		err     error
+		status  gate.Status
+		outcome string
+	}{
+		{"refused", gate.Refused("device is locked"), gate.StatusRefused, "device is locked"},
+		{"wrapped refusal", errors.Join(errors.New("x"), gate.Refused("nope")), gate.StatusRefused, "x\nnope"},
+		{"failed", errors.New("timeout"), gate.StatusFailed, "timeout"},
+		// A system's error text is stored: it is scrubbed and cut like every other stored text.
+		{"failed with NUL and bad UTF-8", errors.New("bad\x00\xffbyte"), gate.StatusFailed, "bad�byte"},
+		{"failed with a long error", errors.New(strings.Repeat("é", 1500)), gate.StatusFailed, strings.Repeat("é", 1000)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			iv := e.pending("k")
+			e.reset.executeErr = tc.err
+			got, err := e.approve(iv.ID, person, "")
+			if err != nil || got.Status != tc.status || got.Outcome != tc.outcome {
+				t.Errorf("got %q %q, %v; want %q %q", got.Status, got.Outcome, err, tc.status, tc.outcome)
+			}
+			if got.ExecutedAt != nil {
+				t.Error("a row that did not execute has ExecutedAt")
+			}
+		})
+	}
+}
+
+func TestRefusedErrorIsMoveRefused(t *testing.T) {
+	err := gate.Refused("why not")
+	if !errors.Is(err, gate.ErrMoveRefused) || err.Error() != "why not" {
+		t.Errorf("Refused = %q, Is ErrMoveRefused %v", err.Error(), errors.Is(err, gate.ErrMoveRefused))
+	}
+	if errors.Is(errors.New("why not"), gate.ErrMoveRefused) {
+		t.Error("a plain error is ErrMoveRefused")
+	}
+}
+
+func TestApproveRunsOnce(t *testing.T) {
+	e := newEnv(t)
+	iv := e.pending("k")
+	if _, err := e.approve(iv.ID, person, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.approve(iv.ID, person, ""); !errors.Is(err, gate.ErrNotPending) {
+		t.Errorf("second approval: err = %v, want ErrNotPending", err)
+	}
+	if _, err := e.gate.Reject(context.Background(), iv.ID, person, "late"); !errors.Is(err, gate.ErrNotPending) {
+		t.Errorf("reject after approval: err = %v, want ErrNotPending", err)
+	}
+	if e.reset.executions() != 1 {
+		t.Errorf("Execute ran %d times, want 1", e.reset.executions())
+	}
+}
+
+func TestConcurrentApprovalsRunOnce(t *testing.T) {
+	e := newEnv(t)
+	iv := e.pending("k")
+	const callers = 16
+	var wg sync.WaitGroup
+	errs := make(chan error, callers)
+	for i := 0; i < callers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := e.approve(iv.ID, person, "")
+			errs <- err
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	wins, losers := 0, 0
+	for err := range errs {
+		switch {
+		case err == nil:
+			wins++
+		case errors.Is(err, gate.ErrNotPending):
+			losers++
+		default:
+			t.Errorf("unexpected error %v", err)
+		}
+	}
+	if wins != 1 || losers != callers-1 || e.reset.executions() != 1 {
+		t.Errorf("wins %d, ErrNotPending %d, executions %d; want 1, %d, 1", wins, losers, e.reset.executions(), callers-1)
+	}
+}
+
+func TestApproveRecordsResultAfterCancel(t *testing.T) {
+	e := newEnv(t)
+	iv := e.pending("k")
+	ctx, cancel := context.WithCancel(context.Background())
+	var executeCtxErr error
+	e.reset.onExecute = func(c context.Context) {
+		cancel()
+		executeCtxErr = c.Err()
+	}
+	got, err := e.gate.Approve(ctx, iv.ID, person, "")
+	if err != nil || got.Status != gate.StatusExecuted || executeCtxErr != nil {
+		t.Errorf("got %q, %v; Execute's context error %v", got.Status, err, executeCtxErr)
+	}
+	stored, _ := e.gate.Get(context.Background(), iv.ID)
+	if stored.Status != gate.StatusExecuted {
+		t.Errorf("stored status = %q, want executed", stored.Status)
+	}
+}
+
+func TestApprovePastExpiry(t *testing.T) {
+	e := newEnv(t)
+	iv := e.pending("k")
+	e.clock.Advance(15 * time.Minute)
+	if _, err := e.approve(iv.ID, person, ""); !errors.Is(err, gate.ErrExpired) {
+		t.Errorf("err = %v, want ErrExpired", err)
+	}
+	if _, err := e.approve(iv.ID, person, ""); !errors.Is(err, gate.ErrExpired) {
+		t.Errorf("second try: err = %v, want ErrExpired", err)
+	}
+	if _, err := e.gate.Reject(context.Background(), iv.ID, person, "n"); !errors.Is(err, gate.ErrExpired) {
+		t.Errorf("reject: err = %v, want ErrExpired", err)
+	}
+	if e.reset.executions() != 0 {
+		t.Error("Execute was called")
+	}
+	stored, _ := e.store.Get(context.Background(), iv.ID)
+	if stored.Status != gate.StatusExpired {
+		t.Errorf("stored status = %q, want expired", stored.Status)
+	}
+}
+
+func TestInterruptedApprovalFailsAfterGrace(t *testing.T) {
+	e := newEnv(t)
+	iv := e.pending("k")
+	ctx := context.Background()
+	if err := e.store.Claim(ctx, iv.ID, "alice", "n", e.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	e.clock.Advance(4 * time.Minute)
+	if got, _ := e.gate.Get(ctx, iv.ID); got.Status != gate.StatusPending {
+		t.Errorf("inside the grace: status = %q, want pending_approval", got.Status)
+	}
+	e.clock.Advance(time.Minute)
+	got, _ := e.gate.Get(ctx, iv.ID)
+	if got.Status != gate.StatusFailed || got.Outcome != "approval interrupted before the result was recorded; check the subject" {
+		t.Errorf("got %q %q", got.Status, got.Outcome)
+	}
+}
+
+func TestRejectRecordsDecision(t *testing.T) {
+	e := newEnv(t)
+	iv := e.pending("k")
+	e.clock.Advance(time.Minute)
+	got, err := e.gate.Reject(context.Background(), iv.ID, person, "  not now ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != gate.StatusRejected || got.DecidedBy != "alice" || got.DecisionNote != "not now" || got.ExecutedAt != nil {
+		t.Errorf("got %+v", got)
+	}
+	if got.DecidedAt == nil || !got.DecidedAt.Equal(start.Add(time.Minute)) {
+		t.Errorf("DecidedAt = %v", got.DecidedAt)
+	}
+	if e.reset.executions() != 0 {
+		t.Error("Execute was called")
+	}
+	if next := e.propose(proposal("k2")); next.Status != gate.StatusPending {
+		t.Errorf("after rejection: status %q, want pending_approval", next.Status)
+	}
+}
+
+func TestRejectNeedsNoteAndPending(t *testing.T) {
+	e := newEnv(t)
+	iv := e.pending("k")
+	ctx := context.Background()
+	for _, note := range []string{"", "   \t"} {
+		if _, err := e.gate.Reject(ctx, iv.ID, person, note); !errors.Is(err, gate.ErrNoteRequired) {
+			t.Errorf("note %q: err = %v, want ErrNoteRequired", note, err)
+		}
+	}
+	if _, err := e.gate.Reject(ctx, iv.ID, person, strings.Repeat("n", 1001)); !errors.Is(err, gate.ErrInvalid) {
+		t.Errorf("long note: err = %v, want ErrInvalid", err)
+	}
+	if got, _ := e.gate.Get(ctx, iv.ID); got.Status != gate.StatusPending {
+		t.Errorf("status after refused rejections = %q", got.Status)
+	}
+	if _, err := e.gate.Reject(ctx, iv.ID, person, "no"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.gate.Reject(ctx, iv.ID, person, "again"); !errors.Is(err, gate.ErrNotPending) {
+		t.Errorf("second rejection: err = %v, want ErrNotPending", err)
+	}
+	if _, err := e.gate.Reject(ctx, uuid.New(), person, "no"); !errors.Is(err, gate.ErrNotFound) {
+		t.Errorf("unknown id: err = %v, want ErrNotFound", err)
+	}
+}
