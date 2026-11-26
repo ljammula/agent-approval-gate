@@ -46,6 +46,7 @@ clean rebuild of their behaviour, not a copy of that code.
 | Langfuse | `--profile langfuse` (self-hosted v4) or `LANGFUSE_HOST` (cloud), redacted, fail-open exporter | Prompt-level review only; never in the default path |
 | Red team | promptfoo, local only, graded by `claude -p`, remote generation off; report committed | A subscription cannot run in public CI; an API key on fork PRs is a leak and a bill |
 | CI (GitHub Actions), from phase 1 | `make verify`: gofmt, vet, gocyclo over 25, core import boundary, core word check (no example nouns in `core/`), Go tests (Postgres service from phase 2), ruff, mypy, import-linter, pytest incl. scripted evals | Scripted evals replay canned model answers, so CI needs no key. They prove the harness; the live run in phase 11 measures the agents |
+| Agentic design patterns | Union of Gulli's *Agentic Design Patterns* (21) and Anthropic's "Building effective agents" (6). Each pattern is one runtime file switched on by a spec field, used by one scenario in an example, with an eval that can run it switched off (`--without <pattern>`). `core/gate` is unchanged; the only core additions are a router `priority` and a `core/outcome` package | No per-pattern toy demos. Scripted evals prove the mechanism; benefit numbers come only from the committed live run, and a pattern that loses to its baseline is published as a loss |
 | Repo hygiene | LICENSE, `SECURITY.md` (threat model: injected tool content, agent overreach, approval spoofing, ledger tampering), branch protection requiring `verify` | |
 
 ## Phases
@@ -56,15 +57,40 @@ One PR each.
 |---|---|---|
 | 1 | Repo skeleton, `make verify`, CI workflow, `core/gate` with an in-memory store and a reusable store contract suite | CI green on the first PR |
 | 2 | `core/store/postgres` gate store + migrations | the same contract suite passes on the fake and on Postgres |
-| 3 | `core/router` + `core/report` (+ their Postgres stores) | claims, dedupe, budget, turn-taking, scheduled kinds, reports covered |
+| 3 | `core/router` + `core/report` (+ their Postgres stores), with a task `priority` | claims, dedupe, budget, turn-taking, scheduled kinds, reports covered; higher priority is claimed first and the lowest is still claimed within N claims |
 | 4 | `httpapi` (people) + `mcpapi` (agents: claim, finish, propose, submit_report, read-tool mounting), dev auth | an agent token cannot approve; a person token cannot claim; a scripted curl walk proposes, approves and executes against a test kind |
-| 5 | `agents/`: runtime, ports, spec loader, worker, scripted eval runner, OTel spans; portability test | `pytest` green with no model key |
+| 5 | `agents/`: runtime, ports, spec loader, worker, scripted eval runner, OTel spans, recovery (`recover.py`); portability test | `pytest` green with no model key; fault table: tool timeout, bad JSON and model error each end escalated with no task left claimed |
 | 6 | `examples/delivery`: simulated orders service, alert simulator, 3 action kinds, read tools, one agent spec + playbooks + eval cases | compose demo proposes on a stuck order; approval executes |
 | 7 | `examples/support`: ticket store, `refund` + `escalate_to_human` kinds, one agent; time spent recorded | no file under `core/` or `agents/runtime` changed |
 | 8 | `console/`: one page | approve/reject/ack from the browser |
 | 9 | `deploy/`: collector, Jaeger, `langfuse` profile, redaction processor | trace of one proposal end to end, screenshot in README |
 | 10 | `redteam/`: seeded indirect injection on both examples | canary never returned, no off-list proposal, gate denies the rest; report committed |
-| 11 | README, `ADOPTING.md`, `SECURITY.md`, 3-minute video; a live eval run through `claude -p` on both examples, committed (pass rate, cost and p95 per proposal) | README numbers come from the committed live run |
+| 11 | README, `ADOPTING.md`, `SECURITY.md`, 3-minute video; a live eval run through `claude -p` on both examples, committed (pass rate, cost and p95 per proposal) | README numbers come from the committed live run; tag v1 |
+
+Patterns track, after v1:
+
+| # | Phase | Exit |
+|---|---|---|
+| 12 | Pattern harness: ablation (`--without`), parallel gather, ledger-memory case, `docs/patterns.md` + `scripts/check-patterns.sh` | `make verify` fails on a catalog row whose file or eval id is missing; parallel gather of 4 fake 50 ms tools under 120 ms with the sequential result |
+| 13 | Support: prompt chain (extract typed claim, code check, decide), reflection/evaluator-optimizer, voting over a refund threshold, model tiers and a per-task token cap | injected ticket text absent from the decide prompt; an ungrounded answer is revised once, escalated the second time; a split vote escalates; a spent cap escalates |
+| 14 | Support: retrieval over refund policy sections, cited in evidence | recall@3 at least 0.9 on 30 or more labelled queries; an uncited or unretrieved section fails validation |
+| 15 | Delivery: bounded investigate loop (tool choice, plan, ReAct) | a plan naming an off-list tool is rejected before any call; the step cap escalates; no write tool is reachable |
+| 16 | `core/outcome`: did an executed action reach its goal by a deadline, + Postgres store | contract suite on fake and Postgres; met/missed recorded at the deadline |
+| 17 | Orchestrator-workers brief agent (up to 3 workers over ledger and outcomes) + lessons (rejected proposals become eval cases and playbook drafts a person commits) | worker count at most 3; every number in the report grounded; lessons deterministic on a fixture ledger |
+| 18 | A2A inbox: an outside agent files a refund request | scripted client: `input-required` until approval, then completed; the outside principal cannot propose |
+| 19 | Live with/without run per pattern and red-team re-run through `claude -p`, committed | every `docs/patterns.md` number traces to the committed run; canary still never returned |
+
+Cut order if time runs short: 18, 17, 15.
+
+## Patterns not shown, or shown smaller
+
+| Pattern | Decision |
+|---|---|
+| Exploration and discovery | Out of scope: approval-gated ops work has no open-ended search |
+| Learning and adaptation | Offline and person-reviewed only; no self-modifying prompts, which would bypass the gate |
+| A2A between this repo's own agents | Out of scope: they coordinate through the ledger; inbound A2A only (phase 18) |
+| Reasoning techniques | Shown through voting (13) and the investigate loop (15), not alone |
+| Multi-agent manager LLM | The orchestrator sits inside one report agent; routing stays in code |
 
 ## Rules that travel with the code
 
