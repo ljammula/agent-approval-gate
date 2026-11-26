@@ -34,6 +34,7 @@ func RunStoreContract(t *testing.T, newStore func(t *testing.T) gate.Store) {
 		{"list sequence and filters", contractListFilters},
 		{"list limit", contractListLimit},
 		{"returned values are copies", contractCopies},
+		{"values round-trip as JSON", contractRoundTrip},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { c.run(t, newStore(t)) })
@@ -75,6 +76,16 @@ func contractCreateConflicts(t *testing.T, s gate.Store) {
 	denied.Status = gate.StatusDenied
 	if err := s.Create(ctx, denied); err != nil {
 		t.Errorf("denied row on a subject with a pending one: got %v, want nil", err)
+	}
+	// A retry breaks both rules (same key, subject already pending): the key wins, so the gate
+	// returns the existing intervention instead of denying the retry.
+	if err := s.Create(ctx, row("a1", "k1", "w1", 4)); !errors.Is(err, gate.ErrDuplicateKey) {
+		t.Errorf("same key and a pending subject: got %v, want ErrDuplicateKey", err)
+	}
+	reused := row("a4", "k5", "w9", 5)
+	reused.ID = denied.ID
+	if err := s.Create(ctx, reused); !errors.Is(err, gate.ErrInvalid) {
+		t.Errorf("an id already stored: got %v, want ErrInvalid", err)
 	}
 }
 
@@ -175,7 +186,7 @@ func contractComplete(t *testing.T, s gate.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if done.Status != gate.StatusExecuted || done.Outcome != "ok" || done.ExecutedAt == nil || !done.ExecutedAt.Equal(end) || done.Args["n"] != 2 {
+	if done.Status != gate.StatusExecuted || done.Outcome != "ok" || done.ExecutedAt == nil || !done.ExecutedAt.Equal(end) || done.Args["n"] != 2.0 {
 		t.Errorf("executed row = %+v", done)
 	}
 	if _, err := s.Complete(ctx, iv.ID, gate.Completion{Status: gate.StatusFailed}); !errors.Is(err, gate.ErrNotPending) {
@@ -185,7 +196,7 @@ func contractComplete(t *testing.T, s gate.Store) {
 	mustCreate(t, s, other)
 	_ = s.Claim(ctx, other.ID, "p1", "", epoch)
 	refused, err := s.Complete(ctx, other.ID, gate.Completion{Status: gate.StatusRefused, Outcome: "no", At: end, Args: map[string]any{"n": 3}})
-	if err != nil || refused.ExecutedAt != nil || refused.Status != gate.StatusRefused || refused.Outcome != "no" || refused.Args["n"] != 1 {
+	if err != nil || refused.ExecutedAt != nil || refused.Status != gate.StatusRefused || refused.Outcome != "no" || refused.Args["n"] != 1.0 {
 		t.Errorf("refused row = %+v, %v; want no ExecutedAt and the proposal's Args", refused, err)
 	}
 }
@@ -305,7 +316,7 @@ func contractCopies(t *testing.T, s gate.Store) {
 	got.Args["list"].([]any)[0] = "changed"
 	delete(got.Args, "list")
 	again, _ := s.Get(ctx, iv.ID)
-	if again.Evidence[0] != "e" || again.Expect["state"] != "on" || again.Args["n"] != 1 || again.Args["list"].([]any)[0] != "x" {
+	if again.Evidence[0] != "e" || again.Expect["state"] != "on" || again.Args["n"] != 1.0 || again.Args["list"].([]any)[0] != "x" {
 		t.Errorf("a returned row shares memory with the store: %+v", again)
 	}
 	iv.Evidence[0], iv.Expect["state"] = "changed", "changed"
@@ -344,5 +355,36 @@ func contractClaimExpiry(t *testing.T, s gate.Store) {
 	}
 	if err := s.Claim(ctx, iv.ID, "p1", "", iv.ExpiresAt.Add(-time.Nanosecond)); err != nil {
 		t.Errorf("Claim just before ExpiresAt = %v, want nil", err)
+	}
+}
+
+func contractRoundTrip(t *testing.T, s gate.Store) {
+	ctx := context.Background()
+	iv := row("a1", "k1", "w1", 0)
+	iv.Args = map[string]any{"n": 3, "nested": map[string]any{"list": []any{"x", 2}}}
+	iv.CreatedAt = epoch.Add(234 * time.Nanosecond)
+	iv.Evidence = nil
+	plain := row("a1", "k2", "w2", 1)
+	plain.Args = nil
+	mustCreate(t, s, iv)
+	mustCreate(t, s, plain)
+	got, err := s.Get(ctx, iv.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nested, _ := got.Args["nested"].(map[string]any)
+	list, _ := nested["list"].([]any)
+	if got.Args["n"] != 3.0 || len(list) != 2 || list[0] != "x" || list[1] != 2.0 {
+		t.Errorf("Args = %#v; want n=3.0 and nested.list=[x 2.0]", got.Args)
+	}
+	if !got.CreatedAt.Equal(epoch) || got.CreatedAt.Location() != time.UTC {
+		t.Errorf("CreatedAt = %v; want %v in UTC, cut to the microsecond", got.CreatedAt, epoch)
+	}
+	if got.Evidence == nil || len(got.Evidence) != 0 {
+		t.Errorf("Evidence = %#v; want empty and non-nil", got.Evidence)
+	}
+	got, _ = s.Get(ctx, plain.ID)
+	if got.Args != nil {
+		t.Errorf("Args = %#v; want nil", got.Args)
 	}
 }

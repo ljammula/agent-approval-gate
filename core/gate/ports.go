@@ -27,7 +27,8 @@ type ActionKind interface {
 // racing for one row cannot both win.
 type Store interface {
 	// Create stores iv: ErrDuplicateKey when the proposer used iv.ClientKey before,
-	// ErrPendingExists when iv is pending and its subject already has a pending one.
+	// ErrPendingExists when iv is pending and its subject already has a pending one (a row
+	// that breaks both gets ErrDuplicateKey), ErrInvalid when iv.ID is already stored.
 	Create(ctx context.Context, iv Intervention) error
 	ByKey(ctx context.Context, proposedBy, clientKey string) (Intervention, bool, error)
 	PendingFor(ctx context.Context, s Subject) (Intervention, bool, error)

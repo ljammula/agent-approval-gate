@@ -1,0 +1,83 @@
+package postgres_test
+
+import (
+	"context"
+	"sync"
+	"testing"
+
+	"github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/ljammula/agent-approval-gate/core/gate"
+	"github.com/ljammula/agent-approval-gate/core/gate/gatetest"
+	"github.com/ljammula/agent-approval-gate/core/store/postgres"
+	"github.com/ljammula/agent-approval-gate/core/store/postgres/dbtest"
+)
+
+func TestGateStoreMeetsContract(t *testing.T) {
+	gatetest.RunStoreContract(t, func(t *testing.T) gate.Store {
+		return postgres.NewGateStore(dbtest.NewPool(t))
+	})
+}
+
+func TestMigrateTwiceThenDownUp(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.NewPool(t)
+	db := stdlib.OpenDBFromPool(pool)
+	defer db.Close()
+	tables := func() int {
+		var n int
+		err := db.QueryRowContext(ctx, `SELECT count(*) FROM information_schema.tables
+WHERE table_schema = current_schema() AND table_name = 'interventions'`).Scan(&n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if err := postgres.Migrate(ctx, db); err != nil {
+		t.Fatalf("second Migrate: %v", err)
+	}
+	if got := tables(); got != 1 {
+		t.Fatalf("interventions tables after second Migrate = %d, want 1", got)
+	}
+	if err := postgres.Rollback(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if got := tables(); got != 0 {
+		t.Fatalf("interventions tables after Rollback = %d, want 0", got)
+	}
+	if err := postgres.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if got := tables(); got != 1 {
+		t.Fatalf("interventions tables after Down then Up = %d, want 1", got)
+	}
+}
+
+// Replicas that start together migrate the same empty schema at once: the advisory lock makes
+// one wait for the other, so both succeed.
+func TestConcurrentMigrateSucceeds(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.NewPool(t)
+	setup := stdlib.OpenDBFromPool(pool)
+	defer setup.Close()
+	if err := postgres.Rollback(ctx, setup); err != nil {
+		t.Fatal(err)
+	}
+	const replicas = 4
+	errs := make(chan error, replicas)
+	var wg sync.WaitGroup
+	for range replicas {
+		wg.Go(func() {
+			db := stdlib.OpenDBFromPool(pool)
+			defer db.Close()
+			errs <- postgres.Migrate(ctx, db)
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Errorf("concurrent Migrate: %v", err)
+		}
+	}
+}
