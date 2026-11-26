@@ -5,13 +5,14 @@ State: **implemented**. Sources: Gulli, Agentic Design Patterns, chapter 10.
 
 ## Problem
 
-Every agent would need its own glue to reach each read tool, and each integration is built again.
+Every agent would need its own glue to reach the gate, the router and the reports, and one tool list shown to every caller lets a person's token or a narrow agent reach what it must not.
 
 ## Flow
 
 ```text
-agent --> [1 call over MCP] --> server
-server --> [2 mount read tools] --> result
+agent --> [1 call over MCP with a bearer token] --> guard
+guard --> [2 give this principal only its tools] --> server
+server --> [3 claim, propose, list the ledger, report, finish] --> gate
 ```
 
 ## Cost
@@ -26,7 +27,7 @@ a single tool used in one place
 
 Spec switch: `MCP server per example`
 
-Scenario (delivery): agents reach read tools through one MCP server
+Scenario (delivery): one MCP server: an agent claims a task, proposes a reset of the stuck widget, lists that widget's ledger, reports and finishes; the guard gives it the core tools and any extra read tool its entry allows, and gives a person none
 
 - Code: [`core/api/mcpapi/server.go`](../../core/api/mcpapi/server.go)
 - Eval: [`core/api/mcpapi/mcpapi_test`](../../core/api/mcpapi/mcpapi_test.go), walk: `make demo-api`

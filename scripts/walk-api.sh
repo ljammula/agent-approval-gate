@@ -1,6 +1,7 @@
 #!/bin/sh
-# The API walk: starts aag-dev on a free loopback port against the database in AAG_DATABASE_URL
-# and walks one proposal through it. An agent claims a task, proposes a reset of the task's widget,
+# The API walk: creates its own database next to the one in AAG_DATABASE_URL (through psql in the
+# Postgres container AAG_DB_CONTAINER, default aag-test-db) and drops it on exit, so a run never
+# sees another run's rows. It starts aag-dev on a free loopback port against that database and walks one proposal through it. An agent claims a task, proposes a reset of the task's widget,
 # a person approves over HTTP, the reset runs, the agent finishes. It also checks what a role is
 # refused. Exits non-zero on any mismatch and stops the server either way.
 set -eu
@@ -8,13 +9,25 @@ set -eu
 : "${AAG_DATABASE_URL:?set AAG_DATABASE_URL to the Postgres URL}"
 root=$(cd "$(dirname "$0")/.." && pwd)
 tokens="$root/cmd/aag-dev/tokens.dev.json"
+container=${AAG_DB_CONTAINER:-aag-test-db}
+run_id=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
+db="aag_walk_$run_id"
 tmp=$(mktemp -d)
 pid=""
+created=""
+
+# psql_admin runs SQL as the URL's user against the maintenance database inside the container.
+psql_admin() {
+	docker exec "$container" psql -v ON_ERROR_STOP=1 -q -U aag -d postgres -c "$1" >/dev/null
+}
 
 cleanup() {
 	if [ -n "$pid" ]; then
 		kill "$pid" 2>/dev/null || true
 		wait "$pid" 2>/dev/null || true
+	fi
+	if [ -n "$created" ]; then
+		psql_admin "DROP DATABASE IF EXISTS $db WITH (FORCE)" || echo "could not drop $db" >&2
 	fi
 	rm -rf "$tmp"
 }
@@ -37,7 +50,13 @@ person_token=$(jq -r '.tokens[] | select(.role=="person") | .token' "$tokens" | 
 echo "building aag-dev and aagctl"
 (cd "$root" && go build -o "$tmp/aag-dev" ./cmd/aag-dev && go build -o "$tmp/aagctl" ./cmd/aagctl)
 
-AAG_DEV_TOKENS="$tokens" AAG_ADDR=127.0.0.1:0 "$tmp/aag-dev" >"$tmp/server.log" 2>&1 &
+echo "creating database $db in $container"
+psql_admin "CREATE DATABASE $db"
+created=1
+base_url=${AAG_DATABASE_URL%%\?*}
+walk_url="${base_url%/*}/$db${AAG_DATABASE_URL#"$base_url"}"
+
+AAG_DATABASE_URL="$walk_url" AAG_DEV_TOKENS="$tokens" AAG_ADDR=127.0.0.1:0 "$tmp/aag-dev" >"$tmp/server.log" 2>&1 &
 pid=$!
 n=0
 until grep -q 'listening on' "$tmp/server.log" 2>/dev/null; do
@@ -67,7 +86,7 @@ widget=$(echo "$claim" | jq -r .task.subject.id)
 echo "   task $task_id about widget $widget"
 
 echo "step 2: the agent proposes a reset of the widget"
-body=$(jq -nc --arg w "$widget" '{kind:"reset",subject:{kind:"widget",id:$w},reason:"widget is stuck on",evidence:["state on"],expect:{state:"on"},client_key:"walk-api-1"}')
+body=$(jq -nc --arg w "$widget" --arg k "walk-api-$run_id" '{kind:"reset",subject:{kind:"widget",id:$w},reason:"widget is stuck on",evidence:["state on"],expect:{state:"on"},client_key:$k}')
 proposal=$(ctl "$agent_token" propose "$body")
 expect "proposal status" "$(echo "$proposal" | jq -r .status)" pending_approval
 id=$(echo "$proposal" | jq -r .id)

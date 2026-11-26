@@ -119,8 +119,9 @@ func TestNoOrWrongTokenIs401OnMcp(t *testing.T) {
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("POST", "/", nil))
-	if rec.Code != 401 {
-		t.Errorf("no principal = %d, want 401", rec.Code)
+	if rec.Code != 401 || rec.Header().Get("Content-Type") != "application/json" ||
+		rec.Header().Get("WWW-Authenticate") != `Bearer realm="aag"` || rec.Body.String() != `{"error":"unauthenticated"}`+"\n" {
+		t.Errorf("no principal = %d type %q challenge %q body %q", rec.Code, rec.Header().Get("Content-Type"), rec.Header().Get("WWW-Authenticate"), rec.Body.String())
 	}
 }
 
@@ -305,5 +306,59 @@ func TestProposeRetryWithTheSameKeyReturnsTheSameIntervention(t *testing.T) {
 	}
 	if got, _ := r.Gate.List(context.Background(), gate.Filter{}); len(got) != 1 {
 		t.Errorf("a retry stored %d interventions, want 1", len(got))
+	}
+}
+
+func idTool(calls *int) mcpapi.Tool {
+	return mcpapi.Tool{
+		Name: "widget_lookup", Description: "reads one widget",
+		InputSchema: map[string]any{
+			"type": "object", "required": []string{"id"}, "additionalProperties": false,
+			"properties": map[string]any{"id": map[string]any{"type": "string"}},
+		},
+		Handle: func(_ context.Context, _ gate.Principal, args json.RawMessage) (any, error) {
+			*calls++
+			return map[string]string{"args": string(args)}, nil
+		},
+	}
+}
+
+func TestExtraToolArgumentsAreCheckedAgainstItsSchema(t *testing.T) {
+	r := apitest.NewRig(t)
+	calls := 0
+	s := connect(t, serve(t, r, mcpapi.Config{Extra: []mcpapi.Tool{idTool(&calls)}, Allow: map[string][]string{"a1": {"widget_lookup"}}}), apitest.AgentToken)
+
+	for name, args := range map[string]string{
+		"missing id": `{}`, "id is a number": `{"id":123}`, "not an object": `[1]`, "a string": `"w1"`,
+	} {
+		res, err := s.CallTool(context.Background(), &mcp.CallToolParams{Name: "widget_lookup", Arguments: json.RawMessage(args)})
+		if err != nil {
+			t.Errorf("%s: protocol error %v, want a tool error", name, err)
+			continue
+		}
+		text := ""
+		for _, c := range res.Content {
+			if tc, ok := c.(*mcp.TextContent); ok {
+				text += tc.Text
+			}
+		}
+		if !res.IsError || !strings.Contains(text, "arguments") {
+			t.Errorf("%s: isError=%v text=%q, want a tool error naming the arguments", name, res.IsError, text)
+		}
+	}
+	if calls != 0 {
+		t.Fatalf("Handle ran %d times for refused arguments, want 0", calls)
+	}
+	out, errText := invoke(t, s, "widget_lookup", map[string]any{"id": "w1"})
+	if errText != "" || out["args"] != `{"id":"w1"}` || calls != 1 {
+		t.Errorf("valid call = %v, %q, calls %d; want args {\"id\":\"w1\"} and 1 call", out, errText, calls)
+	}
+}
+
+func TestConfigRefusesASchemaThatDoesNotResolve(t *testing.T) {
+	bad := echoTool("bad")
+	bad.InputSchema = map[string]any{"type": "object", "properties": map[string]any{"x": map[string]any{"$ref": "#/$defs/missing"}}}
+	if _, err := mcpapi.New(mcpapi.Deps{}, mcpapi.Config{Extra: []mcpapi.Tool{bad}}); err == nil {
+		t.Error("a schema with an unresolvable $ref was accepted")
 	}
 }

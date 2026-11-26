@@ -9,7 +9,7 @@ func Require(a Authenticator) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			p, err := a.Authenticate(r)
 			if err != nil || p.ID == "" {
-				deny(w)
+				WriteUnauthorized(w)
 				return
 			}
 			next.ServeHTTP(w, r.WithContext(WithPrincipal(r.Context(), p)))
@@ -17,7 +17,9 @@ func Require(a Authenticator) func(http.Handler) http.Handler {
 	}
 }
 
-func deny(w http.ResponseWriter) {
+// WriteUnauthorized answers 401 with a JSON body and a Bearer challenge. Every endpoint that
+// refuses a request for lack of a principal uses it, so the answer is the same everywhere.
+func WriteUnauthorized(w http.ResponseWriter) {
 	w.Header().Set("WWW-Authenticate", `Bearer realm="aag"`)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusUnauthorized)

@@ -167,15 +167,18 @@ func TestBodiesAreBoundedAndMustBeOneKnownObject(t *testing.T) {
 	path := "/v1/interventions/" + iv.ID.String() + "/approve"
 	big := `{"note":"` + strings.Repeat("x", httpapi.MaxBodyBytes) + `"}`
 	for name, body := range map[string]string{
-		"over 64 KiB":   big,
-		"unknown field": `{"note":"ok","extra":1}`,
-		"array":         `["note"]`,
-		"string":        `"note"`,
-		"null":          `null`,
-		"empty":         ``,
-		"two objects":   `{"note":"a"}{"note":"b"}`,
-		"wrong type":    `{"note":5}`,
-		"truncated":     `{"note":`,
+		"over 64 KiB":    big,
+		"unknown field":  `{"note":"ok","extra":1}`,
+		"array":          `["note"]`,
+		"string":         `"note"`,
+		"null":           `null`,
+		"empty":          ``,
+		"two objects":    `{"note":"a"}{"note":"b"}`,
+		"wrong type":     `{"note":5}`,
+		"truncated":      `{"note":`,
+		"extra brace":    `{"note":"ok"}}`,
+		"extra bracket":  `{"note":"ok"}]`,
+		"object then {}": `{"note":"ok"} {}`,
 	} {
 		if code, resp := call(t, r.Tokens, d, "POST", path, apitest.PersonToken, body); code != 400 {
 			t.Errorf("%s = %d %s, want 400", name, code, resp)
@@ -278,5 +281,31 @@ func TestReportsListGetAckOnce(t *testing.T) {
 	}
 	if code, _ := call(t, r.Tokens, d, "GET", "/v1/reports/"+uuid.NewString(), apitest.PersonToken, ""); code != 404 {
 		t.Errorf("get unknown = %d, want 404", code)
+	}
+}
+
+func TestUnknownPathsAndWrongMethodsAnswerJSON(t *testing.T) {
+	r := apitest.NewRig(t)
+	d := rigDeps(r)
+	if code, body := call(t, r.Tokens, d, "GET", "/v1/nothing", apitest.PersonToken, ""); code != 404 || body != `{"error":"not found"}` {
+		t.Errorf("unknown path = %d %q, want 404 {\"error\":\"not found\"}", code, body)
+	}
+	req := httptest.NewRequest("DELETE", "/v1/interventions", nil)
+	req.Header.Set("Authorization", "Bearer "+apitest.PersonToken)
+	rec := httptest.NewRecorder()
+	auth.Require(r.Tokens)(httpapi.New(d)).ServeHTTP(rec, req)
+	if rec.Code != 405 || strings.TrimSpace(rec.Body.String()) != `{"error":"method not allowed"}` ||
+		rec.Header().Get("Content-Type") != "application/json" || rec.Header().Get("Allow") != "GET, HEAD" {
+		t.Errorf("wrong method = %d %q type %q allow %q", rec.Code, rec.Body.String(), rec.Header().Get("Content-Type"), rec.Header().Get("Allow"))
+	}
+}
+
+func TestUnauthorizedIsJSONWithAChallenge(t *testing.T) {
+	r := apitest.NewRig(t)
+	rec := httptest.NewRecorder()
+	auth.Require(r.Tokens)(httpapi.New(rigDeps(r))).ServeHTTP(rec, httptest.NewRequest("GET", "/v1/interventions", nil))
+	if rec.Code != 401 || rec.Header().Get("Content-Type") != "application/json" ||
+		rec.Header().Get("WWW-Authenticate") != `Bearer realm="aag"` || rec.Body.String() != `{"error":"unauthenticated"}`+"\n" {
+		t.Errorf("401 = %d type %q challenge %q body %q", rec.Code, rec.Header().Get("Content-Type"), rec.Header().Get("WWW-Authenticate"), rec.Body.String())
 	}
 }

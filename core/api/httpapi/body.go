@@ -38,8 +38,8 @@ func readNote(r *http.Request) (string, error) {
 	if err := dec.Decode(&b); err != nil {
 		return "", wire.BadRequest("body is not the expected JSON object: %v", err)
 	}
-	if dec.More() {
-		return "", wire.BadRequest("body has more than one JSON value")
+	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return "", wire.BadRequest("body must be one JSON object and nothing after it")
 	}
 	return b.Note, nil
 }

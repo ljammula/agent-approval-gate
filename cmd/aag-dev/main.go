@@ -31,9 +31,16 @@ func run() error {
 	dbURL := flag.String("database-url", os.Getenv("AAG_DATABASE_URL"), "Postgres URL (AAG_DATABASE_URL)")
 	tokenPath := flag.String("dev-tokens", os.Getenv("AAG_DEV_TOKENS"), "path of the dev tokens JSON (AAG_DEV_TOKENS)")
 	addr := flag.String("addr", envOr("AAG_ADDR", "127.0.0.1:8090"), "listen address (AAG_ADDR)")
+	allowNonLoopback := flag.Bool("allow-non-loopback", false, "listen on a non-loopback address (never with the committed dev tokens)")
 	flag.Parse()
 	if *dbURL == "" || *tokenPath == "" {
 		return errors.New("AAG_DATABASE_URL and AAG_DEV_TOKENS are required")
+	}
+	if !isLoopbackAddr(*addr) {
+		if !*allowNonLoopback {
+			return fmt.Errorf("refusing to listen on %q: not a loopback address (use -allow-non-loopback to override)", *addr)
+		}
+		log.Printf("WARNING: listening on non-loopback address %q; the committed dev tokens must not be used", *addr)
 	}
 	tokens, err := loadTokens(*tokenPath)
 	if err != nil {
@@ -54,6 +61,20 @@ func run() error {
 		return err
 	}
 	return serve(ctx, *addr, app)
+}
+
+// isLoopbackAddr says whether a host:port address names only the loopback interface: localhost or
+// a loopback IP. An empty host (all interfaces) and any other name are not.
+func isLoopbackAddr(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func loadTokens(path string) (*auth.DevTokens, error) {

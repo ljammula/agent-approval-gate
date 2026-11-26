@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -35,14 +36,17 @@ type devTokenFile struct {
 }
 
 // ParseDevTokens reads {"tokens":[{"token":"...","id":"a1","role":"agent"}]}. It refuses an empty
-// id, a role other than agent or person, a token under MinTokenLen bytes, a token used twice and
-// a file with no tokens.
+// id, a role other than agent or person, a token under MinTokenLen bytes, a token used twice, an id used twice (whatever its role)
+// and a file with no tokens.
 func ParseDevTokens(r io.Reader) (*DevTokens, error) {
 	var f devTokenFile
 	dec := json.NewDecoder(r)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&f); err != nil {
 		return nil, fmt.Errorf("dev tokens: %w", err)
+	}
+	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("dev tokens: the file must hold one JSON object and nothing after it")
 	}
 	if len(f.Tokens) == 0 {
 		return nil, fmt.Errorf("dev tokens: no tokens")
@@ -56,6 +60,9 @@ func ParseDevTokens(r io.Reader) (*DevTokens, error) {
 		for _, have := range d.tokens {
 			if bytes.Equal(have.token, []byte(t.Token)) {
 				return nil, fmt.Errorf("dev tokens: entry %d: token used twice", i)
+			}
+			if have.who.ID == who.ID {
+				return nil, fmt.Errorf("dev tokens: entry %d: id %q used twice", i, who.ID)
 			}
 		}
 		d.tokens = append(d.tokens, devToken{token: []byte(t.Token), who: who})

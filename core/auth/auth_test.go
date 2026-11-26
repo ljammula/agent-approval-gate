@@ -42,6 +42,12 @@ func TestDevTokensRefuseWeakOrBrokenEntriesAtLoad(t *testing.T) {
 		"no tokens":     `{"tokens":[]}`,
 		"unknown field": `{"tokens":[{"token":"` + agentToken + `","id":"a1","role":"agent","extra":1}]}`,
 		"not JSON":      `tokens`,
+		"id twice, same role": `{"tokens":[{"token":"` + agentToken + `","id":"a1","role":"agent"},` +
+			`{"token":"` + personToken + `","id":"a1","role":"agent"}]}`,
+		"id twice, other role": `{"tokens":[{"token":"` + agentToken + `","id":"a1","role":"agent"},` +
+			`{"token":"` + personToken + `","id":"a1","role":"person"}]}`,
+		"trailing object": `{"tokens":[{"token":"` + agentToken + `","id":"a1","role":"agent"}]} {}`,
+		"trailing brace":  `{"tokens":[{"token":"` + agentToken + `","id":"a1","role":"agent"}]}}`,
 		"token twice": `{"tokens":[{"token":"` + agentToken + `","id":"a1","role":"agent"},` +
 			`{"token":"` + agentToken + `","id":"p1","role":"person"}]}`,
 	}

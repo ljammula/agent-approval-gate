@@ -44,6 +44,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -96,15 +97,17 @@ type Config struct {
 type server struct {
 	deps  Deps
 	extra map[string]Tool
-	allow map[string][]string
-	log   *slog.Logger
+	// schemas are the extra tools' input schemas, resolved when the server is built.
+	schemas map[string]*jsonschema.Resolved
+	allow   map[string][]string
+	log     *slog.Logger
 }
 
 // New returns the MCP endpoint. Wrap it in auth.Require: a request without a principal gets 401.
 // It fails on an extra tool that has no name, handler or schema, shares a name with another tool
-// or with a core tool, or an Allow entry that names a tool that does not exist.
+// or with a core tool, whose input schema does not resolve, or an Allow entry that names a tool that does not exist.
 func New(d Deps, cfg Config) (http.Handler, error) {
-	s := &server{deps: d, extra: map[string]Tool{}, allow: cfg.Allow, log: cfg.Log}
+	s := &server{deps: d, extra: map[string]Tool{}, schemas: map[string]*jsonschema.Resolved{}, allow: cfg.Allow, log: cfg.Log}
 	if s.log == nil {
 		s.log = slog.Default()
 	}
@@ -126,7 +129,7 @@ func New(d Deps, cfg Config) (http.Handler, error) {
 func requirePrincipal(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := auth.PrincipalFrom(r.Context()); !ok {
-			http.Error(w, `{"error":"unauthenticated"}`, http.StatusUnauthorized)
+			auth.WriteUnauthorized(w)
 			return
 		}
 		next.ServeHTTP(w, r)

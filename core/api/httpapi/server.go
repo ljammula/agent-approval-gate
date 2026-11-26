@@ -62,8 +62,41 @@ func New(d Deps) http.Handler {
 	mux.Handle("GET /v1/reports", s.serve(s.listReports))
 	mux.Handle("GET /v1/reports/{id}", s.serve(s.getReport))
 	mux.Handle("POST /v1/reports/{id}/ack", s.serve(s.ack))
-	return mux
+	return jsonMisses(mux)
 }
+
+// jsonMisses answers a path no route has with 404 and a method no route allows with 405 (and its
+// Allow header), both as JSON; the mux's own answers are plain text.
+func jsonMisses(mux *http.ServeMux) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h, pattern := mux.Handler(r)
+		if pattern != "" {
+			mux.ServeHTTP(w, r) // the mux sets the {id} path value; Handler does not
+			return
+		}
+		probe := &statusProbe{header: http.Header{}}
+		h.ServeHTTP(probe, r)
+		switch probe.status {
+		case http.StatusNotFound:
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		case http.StatusMethodNotAllowed:
+			w.Header().Set("Allow", probe.header.Get("Allow"))
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		default: // a redirect to the cleaned path
+			h.ServeHTTP(w, r)
+		}
+	})
+}
+
+// statusProbe records the status and headers the mux's own handler would send, and drops the body.
+type statusProbe struct {
+	header http.Header
+	status int
+}
+
+func (p *statusProbe) Header() http.Header         { return p.header }
+func (p *statusProbe) Write(b []byte) (int, error) { return len(b), nil }
+func (p *statusProbe) WriteHeader(code int)        { p.status = code }
 
 // serve runs h for the request's principal and writes its JSON result or mapped error.
 func (s *server) serve(h handler) http.Handler {
