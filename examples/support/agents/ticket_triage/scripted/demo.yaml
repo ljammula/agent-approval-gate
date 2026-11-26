@@ -1,0 +1,6 @@
+answers:
+  - action: propose
+    kind: refund
+    reason: damaged item, eligible for a partial refund
+    evidence: ["get_ticket showed an open damaged_item ticket", "order was delivered recently", "no prior refunds"]
+    args: {amount_cents: 1800, reason_code: damaged_item}

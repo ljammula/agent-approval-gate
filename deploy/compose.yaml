@@ -10,7 +10,7 @@ services:
       interval: 2s
       timeout: 2s
       retries: 30
-    profiles: [delivery]
+    profiles: [delivery, support]
   delivery-server:
     build:
       context: ..
@@ -44,5 +44,40 @@ services:
     depends_on:
       delivery-server: {condition: service_healthy}
     profiles: [delivery]
+  support-server:
+    build:
+      context: ..
+      dockerfile: deploy/server.Dockerfile
+      args:
+        BINARY: ./examples/support/cmd/support-server
+        TOKENS: examples/support/tokens.dev.json
+    command: ["-addr", "0.0.0.0:8090", "-allow-non-loopback"]
+    environment:
+      AAG_DATABASE_URL: postgres://aag:aag@postgres:5432/aag?sslmode=disable
+      AAG_DEV_TOKENS: /etc/aag/tokens.dev.json
+    ports: ["127.0.0.1:8091:8090"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/healthz"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    profiles: [support]
+  support-agent:
+    build:
+      context: ..
+      dockerfile: deploy/agent.Dockerfile
+    environment:
+      AAG_URL: http://support-server:8090/mcp
+      AAG_TOKEN: dev-only-ticket-agent-token-000000000001
+      AAG_MODEL: scripted:examples/support/agents/ticket_triage/scripted/demo.yaml
+    volumes:
+      - support-traces:/trace
+    command: ["uv", "run", "python", "-m", "agents", "work", "--spec", "examples/support/agents/ticket_triage/spec.yaml", "--trace-dir", "/trace"]
+    depends_on:
+      support-server: {condition: service_healthy}
+    profiles: [support]
 volumes:
   delivery-traces:
+  support-traces:

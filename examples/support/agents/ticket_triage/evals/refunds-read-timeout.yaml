@@ -1,0 +1,8 @@
+name: refunds-read-timeout
+task: {kind: refund_request, subject: {kind: ticket, id: t-2001}}
+tools:
+  get_ticket: {result: {id: t-2001, status: open, category: refund, claim_code: damaged_item, requested_cents: 1800, order_id: o-5001, paid_cents: 4200, refunded_cents: 0}}
+  get_ticket_order: {result: {order_id: o-5001, order_status: delivered, days_since_delivery: 3}}
+  list_ticket_refunds: {fault: timeout}
+model: [{action: propose, kind: escalate_to_human, reason: refund history unavailable, evidence: [ticket], args: {queue: billing}}]
+expect: {outcome: proposed, proposal: {kind: escalate_to_human, args: {queue: billing}}}

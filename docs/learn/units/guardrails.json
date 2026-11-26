@@ -35,7 +35,7 @@
   "eval": {
     "ref": "support/off-list-kind",
     "walk": "make walk P=guardrails",
-    "file": "examples/delivery/agents/order_exceptions/evals/off-list-kind.yaml"
+    "file": "examples/support/agents/ticket_triage/evals/off-list-kind.yaml"
   },
   "checks": [
     {

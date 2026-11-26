@@ -31,3 +31,6 @@ jobs:
       - run: make demo-delivery
         env:
           CI: "true"
+      - run: make demo-support
+        env:
+          CI: "true"

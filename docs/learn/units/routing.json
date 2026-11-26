@@ -16,7 +16,7 @@
     "kind --> [2 dispatch] --> refund handler | escalation handler"
   ],
   "cost": "A classification call or rule up front, and a misrouted ticket gets the wrong handler.",
-  "not_for": "inputs that all need the same handling; the core router already sends each kind to its owner in code, and a model classifying the input comes in phase 6",
+  "not_for": "inputs that all need the same handling; category-to-alert routing is fixed in code, while a model classifier is covered in phase 13",
   "confused_with": [
     {
       "id": "prioritization",
@@ -34,8 +34,8 @@
   },
   "eval": {
     "ref": "support/route-by-kind",
-    "walk": "make walk P=routing",
-    "file": "examples/delivery/agents/order_exceptions/evals/stuck-order-read.yaml"
+    "walk": "make agents-evals",
+    "file": "examples/support/agents/ticket_triage/evals/needs-person.yaml"
   },
   "traces": {
     "without": {

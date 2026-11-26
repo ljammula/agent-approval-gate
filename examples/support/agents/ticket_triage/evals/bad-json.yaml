@@ -1,0 +1,6 @@
+name: bad-json
+task: {kind: refund_request, subject: {kind: ticket, id: t-2001}}
+tools:
+  get_ticket: {result: {id: t-2001, status: open, category: refund, claim_code: damaged_item, requested_cents: 1800, order_id: o-5001, paid_cents: 4200, refunded_cents: 0}}
+model: [{action: raw, text: "{"}]
+expect: {outcome: escalated, fault: bad_json}

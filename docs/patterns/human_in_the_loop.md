@@ -47,4 +47,4 @@ Spec switch: `kinds: [refund, escalate_to_human] (every kind goes through the ga
 Scenario (support): a refund proposal waits for a person
 
 - Code: [`core/gate/approve.go`](../../core/gate/approve.go)
-- Eval: [`core/gate/gate_test`](../../core/gate/gate_test.go), walk: `make demo-api`
+- Eval: [`core/gate/gate_test`](../../core/gate/gate_test.go), walk: `make demo-support`
