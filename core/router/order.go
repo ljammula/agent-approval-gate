@@ -54,10 +54,17 @@ type Candidate struct {
 // Candidates lists what the agent may claim at now, best first: its scheduled periods, then its
 // open alerts. It does no I/O.
 func Candidates(agent string, reg Registry, open []AlertRef, now time.Time) []Candidate {
-	kinds := reg.Owners[agent]
-	out := scheduledPeriods(agent, kinds, reg.Scheduled, now)
-	ranked := rankedAlerts(open, kinds, now)
-	return append(out, takeLevelsInTurn(agent, ranked, now)...)
+	return append(ScheduledCandidates(agent, reg, now), AlertCandidates(agent, reg, open, now)...)
+}
+
+// ScheduledCandidates is step 1 alone: it needs no alert source.
+func ScheduledCandidates(agent string, reg Registry, now time.Time) []Candidate {
+	return scheduledPeriods(agent, reg.Owners[agent], reg.Scheduled, now)
+}
+
+// AlertCandidates is steps 2 and 3: the agent's open alerts, ranked.
+func AlertCandidates(agent string, reg Registry, open []AlertRef, now time.Time) []Candidate {
+	return takeLevelsInTurn(agent, rankedAlerts(open, reg.Owners[agent], now), now)
 }
 
 // ranked is an open alert with the priority it competes at.

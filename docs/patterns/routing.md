@@ -45,5 +45,5 @@ Spec switch: `route: {refund: refund_agent, escalate_to_human: escalation_agent}
 
 Scenario (support): a ticket is a refund request or needs a person
 
-- Code: `core/router/router.go` (phase 3)
-- Eval: `support/route-by-kind` (phase 3)
+- Code: [`core/router/router.go`](../../core/router/router.go)
+- Eval: `support/route-by-kind` (phase 6)

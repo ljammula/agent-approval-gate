@@ -194,6 +194,23 @@ func TestAnAlertSourceErrorIsReturned(t *testing.T) {
 	}
 }
 
+// A scheduled period does not depend on the alert source: an outage there still hands out the
+// period task, and only then reports the source error.
+func TestAScheduledTaskIsClaimedWhileTheAlertSourceIsDown(t *testing.T) {
+	reg := defaultReg()
+	reg.Scheduled = map[string]time.Duration{"late": 24 * time.Hour}
+	g := newRig(t, reg, 0)
+	boom := errors.New("source down")
+	g.alerts.Fail(boom)
+	task, err := g.r.Claim(context.Background(), agentA, "a1")
+	if err != nil || task == nil || task.Kind != "late" {
+		t.Fatalf("Claim = %+v, %v; want the late period task", task, err)
+	}
+	if _, err := g.r.Claim(context.Background(), agentA, "a1"); !errors.Is(err, boom) {
+		t.Errorf("second Claim = %v, want the source error", err)
+	}
+}
+
 func TestAHigherPriorityAlertIsClaimedBeforeALowerOne(t *testing.T) {
 	g := newRig(t, defaultReg(), 0, alert("stuck", "low", 1, start), alert("stuck", "high", 8, start))
 	if task := g.claim(t, agentA); task == nil || task.Subject.ID != "high" || task.Priority != 8 {

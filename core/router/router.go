@@ -53,18 +53,28 @@ func (r *Router) Claim(ctx context.Context, by gate.Principal, agent string) (*T
 	if _, ok := r.reg.Owners[agent]; !ok {
 		return nil, ErrUnknownAgent
 	}
+	now := r.clock.Now().UTC()
+	// Scheduled periods first, before the alert source is asked: an outage there must not stop them.
+	if task, done, err := r.claimFirst(ctx, ScheduledCandidates(agent, r.reg, now), now); done {
+		return task, err
+	}
 	open, err := r.alerts.Open(ctx)
 	if err != nil {
 		return nil, err
 	}
-	now := r.clock.Now().UTC()
-	for _, c := range Candidates(agent, r.reg, open, now) {
-		task, done, err := r.claim(ctx, c, now)
-		if done {
-			return task, err
+	task, _, err := r.claimFirst(ctx, AlertCandidates(agent, r.reg, open, now), now)
+	return task, err
+}
+
+// claimFirst claims the first candidate that is not a duplicate. done is false when every
+// candidate was a duplicate (or there were none).
+func (r *Router) claimFirst(ctx context.Context, cs []Candidate, now time.Time) (*Task, bool, error) {
+	for _, c := range cs {
+		if task, done, err := r.claim(ctx, c, now); done {
+			return task, true, err
 		}
 	}
-	return nil, nil
+	return nil, false, nil
 }
 
 // claim records c. done is false when c duplicates a task and the next candidate may be tried;

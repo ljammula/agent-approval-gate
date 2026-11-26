@@ -30,7 +30,7 @@
   },
   "code": {
     "file": "core/router/router.go",
-    "phase": 3
+    "phase": 6
   },
   "eval": {
     "ref": "support/route-by-kind",
