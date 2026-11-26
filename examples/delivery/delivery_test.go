@@ -220,18 +220,46 @@ func TestDeliveryApprovalRules(t *testing.T) {
 	}
 }
 
+// A second agent and a scheduled kind added to the Module must reach the router: the second agent
+// claims its period task, and the first agent keeps its own alerts.
 func TestSecondAgentAndScheduledKindWire(t *testing.T) {
+	pool := dbtest.NewPool(t)
 	s, c := rig()
 	tokens, err := auth.ParseDevTokens(strings.NewReader(`{"tokens":[{"token":"abcdefghijklmnopqrstuvwxyz012345","id":"order-exceptions","role":"agent"},{"token":"0123456789abcdefghijklmnopqrstuvwxyz","id":"second-agent","role":"agent"}]}`))
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireErrFree(t, err)
 	m := delivery.Module(s, c)
 	m.Agents = append(m.Agents, app.Agent{ID: "second-agent", Owns: []string{"scheduled-digest"}})
 	m.Scheduled = map[string]time.Duration{"scheduled-digest": time.Hour}
-	if _, err = app.Handler(nil, tokens, c, m, tokens); err != nil {
-		t.Fatalf("second agent/schedule not wired: %v", err)
+	h, err := app.Handler(pool, tokens, c, m, tokens)
+	requireErrFree(t, err)
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+
+	second := connectMCP(t, srv.URL+"/mcp", "0123456789abcdefghijklmnopqrstuvwxyz")
+	if kind := claimedKind(t, second); kind != "scheduled-digest" {
+		t.Fatalf("second agent claimed %q, want scheduled-digest", kind)
 	}
+	first := connectMCP(t, srv.URL+"/mcp", "abcdefghijklmnopqrstuvwxyz012345")
+	if kind := claimedKind(t, first); kind != "stuck" {
+		t.Fatalf("first agent claimed %q, want its stuck alert", kind)
+	}
+}
+
+// claimedKind claims one task over MCP and returns its kind ("" when there is none).
+func claimedKind(t *testing.T, session *mcp.ClientSession) string {
+	t.Helper()
+	res, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "claim_task"})
+	requireErrFree(t, err)
+	var out struct {
+		Task *struct {
+			Kind string `json:"kind"`
+		} `json:"task"`
+	}
+	requireErrFree(t, json.Unmarshal([]byte(mcpText(t, res)), &out))
+	if out.Task == nil {
+		return ""
+	}
+	return out.Task.Kind
 }
 
 func TestLateOutranksUnassigned(t *testing.T) {
