@@ -10,7 +10,7 @@ trap cleanup EXIT INT TERM
 (cd "$root" && go build -o "$tmp/aagctl" ./cmd/aagctl)
 if [ "${LIVE:-}" = 1 ]; then
 	compose up -d --build --wait --scale delivery-agent=0
-	(cd "$root" && env AAG_URL=http://127.0.0.1:8090/mcp AAG_TOKEN=dev-only-order-agent-token-0000000000000001 AAG_MODEL=claude-cli uv run python -m agents work --spec examples/delivery/agents/order_exceptions/spec.yaml --once --trace-dir "$tmp/trace")
+	(cd "$root" && env AAG_URL=http://127.0.0.1:8090/mcp AAG_TOKEN=dev-only-order-agent-token-0000000000000001 AAG_MODEL="${LIVE_MODEL:-claude-cli}" uv run python -m agents work --spec examples/delivery/agents/order_exceptions/spec.yaml --once --trace-dir "$tmp/trace")
 else
 	compose up -d --build --wait
 fi
@@ -22,6 +22,11 @@ while [ "$n" -lt 60 ]; do
 	[ "$(printf '%s' "$pending" | jq 'length')" -eq 1 ] && break
 	n=$((n+1)); sleep 1
 done
+[ "$(printf '%s' "$pending" | jq 'length')" -eq 1 ] || {
+	echo "no single pending intervention after 60 s; all interventions:" >&2
+	curl -fsS -H "Authorization: Bearer $token" 'http://127.0.0.1:8090/v1/interventions' | jq -c '.[] | {kind, status, outcome, args}' >&2
+	exit 1
+}
 [ "$(printf '%s' "$pending" | jq -r '.[0].kind')" = unassign_courier ]
 [ "$(printf '%s' "$pending" | jq -r '.[0].expect.status')" = assigned ]
 [ "$(printf '%s' "$pending" | jq -r '.[0].expect.courier_id')" = c-17 ]

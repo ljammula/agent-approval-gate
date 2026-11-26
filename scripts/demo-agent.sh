@@ -2,7 +2,7 @@
 # The agent demo: creates its own database next to the one in AAG_DATABASE_URL (as walk-api.sh
 # does) and drops it on exit. It starts aag-dev on a free loopback port and runs the dev agent once
 # (`python -m agents work --once`) with the scripted answers in cmd/aag-dev/agent/scripted/demo.yaml
-# (LIVE=1 uses claude-cli instead; never in CI). The agent claims a stuck widget's task, reads the
+# (LIVE=1 uses LIVE_MODEL or claude-cli; never in CI). The agent claims a stuck widget's task, reads the
 # widget and proposes a reset; the script checks the proposal is pending, approves it over HTTP as
 # the person, checks it ran and the task finished "proposed", and prints the trace as numbered steps.
 # Exits non-zero on any mismatch and stops the server either way.
@@ -81,7 +81,7 @@ http() { # method path token [body] -> prints the status; the body is in $tmp/bo
 }
 
 if [ "${LIVE:-}" = "1" ]; then
-	model="claude-cli"
+	model=${LIVE_MODEL:-claude-cli}
 else
 	model="scripted:$agent_dir/scripted/demo.yaml"
 fi
