@@ -1,0 +1,8 @@
+name: late-store-closed
+task: {kind: late, subject: {kind: order, id: o-1001}}
+tools:
+  get_order: {result: {id: o-1001, status: ready, courier_id: ""}}
+  get_order_timeline: {result: [{reason_code: store_closed}]}
+  list_courier_candidates: {result: []}
+model: [{action: propose, kind: cancel_order, reason: store closed}]
+expect: {outcome: proposed, proposal: {kind: cancel_order, expect: {status: ready, courier_id: ""}, args: {}}}

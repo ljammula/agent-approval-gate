@@ -33,8 +33,8 @@
   },
   "eval": {
     "ref": "delivery/stuck-order-read",
-    "walk": "make walk P=tool_use",
-    "file": "examples/delivery/evals/stuck-order-read.yaml"
+    "walk": "make demo-delivery",
+    "file": "examples/delivery/agents/order_exceptions/evals/stuck-order-read.yaml"
   },
   "traces": {
     "without": {

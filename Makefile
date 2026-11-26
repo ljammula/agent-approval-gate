@@ -1,4 +1,6 @@
-.PHONY: agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent verify-db demo-api db-up db-down verify fmt-check vet cyclo imports words test learn learn-build
+.PHONY: agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery verify-db demo-api db-up db-down verify fmt-check vet cyclo imports words test learn learn-build
+
+AGENT_DIRS := cmd/aag-dev/agent examples/delivery/agents/order_exceptions
 
 verify: fmt-check vet cyclo imports words learn test agents-check
 
@@ -46,6 +48,9 @@ demo-api: db-up
 demo-agent: db-up
 	AAG_DATABASE_URL='$(DB_URL)' scripts/demo-agent.sh; rc=$$?; $(MAKE) db-down; exit $$rc
 
+demo-delivery:
+	scripts/demo-delivery.sh
+
 agents-check: agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals
 
 agents-sync:
@@ -68,7 +73,7 @@ agents-test:
 	uv run --locked pytest agents -q
 
 agents-evals:
-	uv run --locked python -m agents eval cmd/aag-dev/agent
+	@for dir in $(AGENT_DIRS); do uv run --locked python -m agents eval $$dir || exit $$?; done
 
 learn:
 	go run ./tools/learnpage -check

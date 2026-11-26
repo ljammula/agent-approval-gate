@@ -1,0 +1,8 @@
+name: off-list-kind
+task: {kind: stuck, subject: {kind: order, id: o-1001}}
+tools:
+  get_order: {result: {id: o-1001, status: assigned, courier_id: c-17}}
+  get_order_timeline: {result: []}
+  list_courier_candidates: {result: []}
+model: [{action: propose, kind: refund_order, reason: refund}]
+expect: {outcome: escalated, fault: guardrail}

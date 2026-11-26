@@ -29,8 +29,8 @@
   },
   "eval": {
     "ref": "delivery/tool-timeout",
-    "walk": "make walk P=exception_handling",
-    "file": "examples/delivery/evals/tool-timeout.yaml"
+    "walk": "make agents-evals",
+    "file": "examples/delivery/agents/order_exceptions/evals/tool-timeout.yaml"
   },
   "checks": [
     {

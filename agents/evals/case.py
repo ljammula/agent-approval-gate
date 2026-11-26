@@ -25,6 +25,7 @@ class ProposalExpect(BaseModel):
 
     kind: str | None = None
     expect: dict[str, str] | None = None
+    args: dict[str, Any] | None = None
 
 
 class Expect(BaseModel):

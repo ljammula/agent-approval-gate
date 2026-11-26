@@ -1,0 +1,8 @@
+name: stuck-order-read
+task: {kind: stuck, subject: {kind: order, id: o-1001}}
+tools:
+  get_order: {result: {id: o-1001, status: assigned, courier_id: c-17}}
+  get_order_timeline: {result: []}
+  list_courier_candidates: {result: []}
+model: [{action: propose, kind: unassign_courier, reason: stuck, evidence: [read], args: {}}]
+expect: {outcome: proposed, proposals: 1, proposal: {kind: unassign_courier, expect: {status: assigned, courier_id: c-17}, args: {}}}

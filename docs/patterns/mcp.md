@@ -27,7 +27,7 @@ a single tool used in one place
 
 Spec switch: `MCP server per example`
 
-Scenario (delivery): one MCP server: an agent claims a task, proposes a reset of the stuck widget, lists that widget's ledger, reports and finishes; the guard gives it the core tools and any extra read tool its entry allows, and gives a person none
+Scenario (delivery): A stuck order alert arrives and the agent proposes unassign_courier for a person to approve.
 
 - Code: [`core/api/mcpapi/server.go`](../../core/api/mcpapi/server.go)
-- Eval: [`core/api/mcpapi/mcpapi_test`](../../core/api/mcpapi/mcpapi_test.go), walk: `make demo-api`
+- Eval: [`core/api/mcpapi/mcpapi_test`](../../examples/delivery/agents/order_exceptions/evals/stuck-order-read.yaml), walk: `make demo-delivery`

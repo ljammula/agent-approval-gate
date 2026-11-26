@@ -157,6 +157,8 @@ def _proposal(rig: Rig) -> list[str]:
         bad.append(f"proposal kind {sent['kind']!r}, want {want.kind!r}")
     if want.expect is not None and sent["expect"] != want.expect:
         bad.append(f"proposal expect {sent['expect']}, want {want.expect}")
+    if want.args is not None and sent["args"] != want.args:
+        bad.append(f"proposal args {sent['args']}, want {want.args}")
     return bad
 
 

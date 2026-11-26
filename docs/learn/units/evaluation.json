@@ -35,7 +35,7 @@
   "eval": {
     "ref": "support/eval-suite",
     "walk": "make walk P=evaluation",
-    "file": "examples/support/evals/eval-suite.yaml"
+    "file": "examples/delivery/agents/order_exceptions/evals/bad-json.yaml"
   },
   "checks": [
     {
