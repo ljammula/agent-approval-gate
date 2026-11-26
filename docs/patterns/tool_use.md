@@ -47,5 +47,5 @@ Spec switch: `tools: [get_order]`
 
 Scenario (delivery): a late order alert: what state is the order in right now
 
-- Code: `agents/runtime/tools.py` (phase 5)
+- Code: [`agents/runtime/tools.py`](../../agents/runtime/tools.py)
 - Eval: `delivery/stuck-order-read` (phase 5)

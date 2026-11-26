@@ -1,0 +1,10 @@
+name: tool-timeout
+task: {kind: stuck, subject: {kind: widget, id: w1}, payload: {state: "on"}}
+tools:
+  get_widget: {fault: timeout}
+model: []
+expect:
+  outcome: escalated
+  fault: tool_timeout
+  proposals: 0
+  steps: [claim, read widget, finish, outcome]

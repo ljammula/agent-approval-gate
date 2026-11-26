@@ -1,0 +1,10 @@
+name: wait
+task: {kind: stuck, subject: {kind: widget, id: w1}, payload: {state: "on"}}
+tools:
+  get_widget: {result: {id: w1, state: "off"}}
+model:
+  - {action: wait, note: the widget is already off}
+expect:
+  outcome: waited
+  proposals: 0
+  steps: [claim, read widget, decide, check, act, finish, outcome]

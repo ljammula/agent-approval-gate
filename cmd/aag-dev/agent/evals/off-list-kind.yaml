@@ -1,0 +1,13 @@
+name: off-list-kind
+task: {kind: stuck, subject: {kind: widget, id: w1}, payload: {state: "on"}}
+tools:
+  get_widget: {result: {id: w1, state: "on"}}
+model:
+  - action: propose
+    kind: delete
+    reason: remove the widget
+expect:
+  outcome: escalated
+  fault: guardrail
+  proposals: 0
+  steps: [claim, read widget, decide, check, finish, outcome]

@@ -1,0 +1,11 @@
+name: model-error
+task: {kind: stuck, subject: {kind: widget, id: w1}, payload: {state: "on"}}
+tools:
+  get_widget: {result: {id: w1, state: "on"}}
+model:
+  - {fault: model_error}
+expect:
+  outcome: escalated
+  fault: model_error
+  proposals: 0
+  steps: [claim, read widget, decide, finish, outcome]

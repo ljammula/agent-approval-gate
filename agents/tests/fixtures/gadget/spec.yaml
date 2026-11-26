@@ -1,0 +1,23 @@
+# A second domain, to show the runtime needs no change for it.
+name: gadget_unjam
+version: 3
+owns: [jam]
+output: proposal
+model_tier: small
+system: You look after gadgets.
+tools: [read_gadget, read_notes]
+gather:
+  - tool: read_gadget
+    args: {gid: task.subject.id, mode: full}
+    into: gadget
+    label: The gadget
+  - tool: read_notes
+    args: {gid: task.subject.id}
+    into: notes
+    label: Notes
+    optional: true
+kinds: [unjam, restart]
+expect:
+  load: gadget.stats.load
+playbooks:
+  jam: playbooks/jam.md

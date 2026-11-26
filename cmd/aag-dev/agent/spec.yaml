@@ -1,0 +1,25 @@
+# The dev agent: when a widget is stuck on, read it and propose a reset.
+name: widget_reset
+version: 1
+owns: [stuck]
+output: proposal
+model_tier: small
+system: |
+  You look after widgets. A task tells you a widget is stuck on. Decide from the playbook and the
+  widget's current state whether to propose a reset, wait, or escalate to a person.
+tools: [get_widget]
+gather:
+  - tool: get_widget
+    args: {id: task.subject.id}
+    into: widget
+    label: The widget as it is now
+    untrusted: true
+kinds: [reset]
+expect:
+  state: widget.state
+playbooks:
+  stuck: playbooks/stuck.md
+recover: escalate_on_fault
+limits:
+  tool_timeout_s: 10
+  model_timeout_s: 180

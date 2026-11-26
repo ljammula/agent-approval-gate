@@ -32,5 +32,5 @@ Spec switch: `evals: scripted + live`
 
 Scenario (support): a refund agent's eval cases, scripted and live
 
-- Code: `agents/evals/runner.py` (phase 5)
+- Code: [`agents/evals/runner.py`](../../agents/evals/runner.py)
 - Eval: `support/eval-suite` (phase 5)

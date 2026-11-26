@@ -1,6 +1,6 @@
-.PHONY: verify-db demo-api db-up db-down verify fmt-check vet cyclo imports words test learn learn-build
+.PHONY: agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent verify-db demo-api db-up db-down verify fmt-check vet cyclo imports words test learn learn-build
 
-verify: fmt-check vet cyclo imports words learn test
+verify: fmt-check vet cyclo imports words learn test agents-check
 
 fmt-check:
 	test -z "$$(gofmt -l .)"
@@ -15,7 +15,7 @@ imports:
 	scripts/check-core-imports.sh
 
 words:
-	scripts/check-core-words.sh
+	scripts/check-core-words.sh core
 
 test:
 	go test -race ./...
@@ -41,6 +41,34 @@ verify-db: db-up
 # demo-api walks the API against a live dev server and a throwaway database; the container goes either way.
 demo-api: db-up
 	AAG_DATABASE_URL='$(DB_URL)' scripts/walk-api.sh; rc=$$?; $(MAKE) db-down; exit $$rc
+
+# demo-agent runs the dev agent against a live dev server and a throwaway database; the container goes either way.
+demo-agent: db-up
+	AAG_DATABASE_URL='$(DB_URL)' scripts/demo-agent.sh; rc=$$?; $(MAKE) db-down; exit $$rc
+
+agents-check: agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals
+
+agents-sync:
+	uv sync --locked
+
+agents-lint:
+	uv run --locked ruff check agents
+	uv run --locked ruff format --check agents
+
+agents-types:
+	uv run --locked mypy
+
+agents-imports:
+	uv run --locked lint-imports
+
+agents-words:
+	scripts/check-core-words.sh core agents
+
+agents-test:
+	uv run --locked pytest agents -q
+
+agents-evals:
+	uv run --locked python -m agents eval cmd/aag-dev/agent
 
 learn:
 	go run ./tools/learnpage -check

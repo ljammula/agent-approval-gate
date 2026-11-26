@@ -71,6 +71,17 @@ func httpDo(t *testing.T, method, url, token, body string) (int, map[string]any)
 	return resp.StatusCode, out
 }
 
+// checkReadTool checks that an agent can read a widget with get_widget and a person cannot.
+func checkReadTool(t *testing.T, agent, person *mcp.ClientSession) {
+	t.Helper()
+	if w, errText := tool(t, agent, "get_widget", map[string]any{"id": "w1"}); errText != "" || w["state"] != "on" {
+		t.Fatalf("get_widget = %v, %q; want w1 on", w, errText)
+	}
+	if _, got := tool(t, person, "get_widget", map[string]any{"id": "w1"}); got == "" {
+		t.Error("get_widget with the person token succeeded, want a refusal")
+	}
+}
+
 // TestWalkClaimProposeApproveExecuteFinish is the whole sequence in one process over Postgres: an
 // agent claims a stuck widget's task and proposes a reset, a person approves over HTTP, the reset
 // runs and the agent finishes. It also checks what each role is refused.
@@ -96,6 +107,8 @@ func TestWalkClaimProposeApproveExecuteFinish(t *testing.T) {
 	if errText != "" || task["kind"] != "stuck" || task["subject"].(map[string]any)["id"] != "w1" {
 		t.Fatalf("claim_task = %v, %q; want the task for widget w1", claim, errText)
 	}
+
+	checkReadTool(t, agent, person)
 
 	iv, errText := tool(t, agent, "propose", map[string]any{
 		"kind": "reset", "subject": task["subject"], "reason": "widget is stuck on", "evidence": []string{"state on"},

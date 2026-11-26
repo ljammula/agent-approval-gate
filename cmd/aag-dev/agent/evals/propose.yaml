@@ -1,0 +1,15 @@
+name: propose
+task: {kind: stuck, subject: {kind: widget, id: w1}, payload: {state: "on"}}
+tools:
+  get_widget: {result: {id: w1, state: "on"}}
+model:
+  - action: propose
+    kind: reset
+    reason: widget is stuck on
+    evidence: ["get_widget returned state on"]
+expect:
+  outcome: proposed
+  proposals: 1
+  reports: 0
+  proposal: {kind: reset, expect: {state: "on"}}
+  steps: [claim, read widget, decide, check, act, finish, outcome]
