@@ -89,6 +89,24 @@ async def test_tool_timeout_escalates_and_leaves_nothing_claimed() -> None:
     assert run.model.requests == []
 
 
+async def test_an_unexpected_error_escalates_and_leaves_nothing_claimed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A bug inside a step (not a fault the step raised on purpose) must still end the task.
+    async def broken(ctx: Any, gathered: Any) -> Any:
+        raise KeyError("surprise")
+
+    monkeypatch.setattr(worker, "decide", broken)
+    run = await run_widget([PROPOSE])
+    assert run.result is not None and (run.result.outcome, run.result.fault, run.result.left_claimed) == (
+        "escalated",
+        "internal",
+        False,
+    )
+    assert run.gate.finishes[0][1] == "escalated"
+    assert run.gate.finishes[0][2].startswith("internal: KeyError")
+
+
 @pytest.mark.parametrize(
     "answer",
     [

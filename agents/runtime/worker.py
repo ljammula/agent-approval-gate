@@ -39,6 +39,7 @@ from agents.runtime.faults import (
     GATE_DENIED,
     GATE_UNAVAILABLE,
     GUARDRAIL,
+    INTERNAL,
     MODEL_ERROR,
     AgentFault,
 )
@@ -146,6 +147,9 @@ async def work(ctx: Ctx) -> RunResult:
     except AgentFault as raised:
         fault = raised
         done = await escalate(ctx, raised)
+    except Exception as exc:  # a bug must not leave the task claimed: escalate it like a fault
+        fault = AgentFault(INTERNAL, f"{type(exc).__name__}: {exc}")
+        done = await escalate(ctx, fault)
     return conclude(ctx, done, fault)
 
 

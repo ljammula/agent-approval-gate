@@ -10,6 +10,7 @@ GUARDRAIL = "guardrail"
 GATE_DENIED = "gate_denied"
 GATE_UNAVAILABLE = "gate_unavailable"
 FINISH_FAILED = "finish_failed"
+INTERNAL = "internal"  # a bug in a step, not a fault it raised on purpose
 
 
 class AgentFault(Exception):
