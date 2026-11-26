@@ -47,5 +47,5 @@ Spec switch: `tools: [get_order]`
 
 Scenario (delivery): a late order alert: what state is the order in right now
 
-- Code: [`agents/runtime/tools.py`](../../agents/runtime/tools.py)
+- Code: [`aag/runtime/tools.py`](../../aag/runtime/tools.py)
 - Eval: [`delivery/stuck-order-read`](../../examples/delivery/agents/order_exceptions/evals/stuck-order-read.yaml), walk: `make demo-delivery`

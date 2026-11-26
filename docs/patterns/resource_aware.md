@@ -28,5 +28,5 @@ Spec switch: `model_tier and token_cap per spec`
 
 Scenario (support): a per-task token cap on a refund ticket
 
-- Code: `agents/runtime/budget.py` (phase 13)
+- Code: `aag/runtime/budget.py` (phase 13)
 - Eval: `support/token-cap` (phase 13)

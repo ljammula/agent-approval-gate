@@ -10,7 +10,7 @@ trap cleanup EXIT INT TERM
 (cd "$root" && go build -o "$tmp/aagctl" ./cmd/aagctl)
 if [ "${LIVE:-}" = 1 ]; then
 	compose up -d --build --wait --scale support-agent=0
-	(cd "$root" && env AAG_URL=http://127.0.0.1:8091/mcp AAG_TOKEN=dev-only-ticket-agent-token-000000000001 AAG_MODEL="${LIVE_MODEL:-claude-cli}" uv run python -m agents work --spec examples/support/agents/ticket_triage/spec.yaml --once --trace-dir "$tmp/trace")
+	(cd "$root" && env AAG_URL=http://127.0.0.1:8091/mcp AAG_TOKEN=dev-only-ticket-agent-token-000000000001 AAG_MODEL="${LIVE_MODEL:-claude-cli}" uv run python -m aag work --spec examples/support/agents/ticket_triage/spec.yaml --once --trace-dir "$tmp/trace")
 else
 	compose up -d --build --wait
 fi

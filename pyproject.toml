@@ -1,5 +1,5 @@
 [project]
-name = "agents"
+name = "agent-approval-gate"
 version = "0.1.0"
 description = "Agent runtime for the approval gate: claim, gather, decide, check, act, finish"
 requires-python = ">=3.13,<3.14"
@@ -8,13 +8,23 @@ dependencies = [
   "pydantic>=2.7",
   "pyyaml>=6",
   "jsonschema>=4",
+]
+
+[project.optional-dependencies]
+otel = [
   "opentelemetry-api>=1.30",
   "opentelemetry-sdk>=1.30",
   "opentelemetry-exporter-otlp-proto-http>=1.30",
 ]
 
+[project.scripts]
+aag = "aag.cli:main"
+
 [dependency-groups]
 dev = [
+  "opentelemetry-api>=1.30",
+  "opentelemetry-sdk>=1.30",
+  "opentelemetry-exporter-otlp-proto-http>=1.30",
   "pytest>=8",
   "pytest-asyncio>=0.24",
   "ruff>=0.6",
@@ -29,7 +39,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["agents"]
+packages = ["aag"]
 
 [tool.ruff]
 line-length = 110
@@ -44,46 +54,46 @@ max-complexity = 25
 
 [tool.mypy]
 strict = true
-files = ["agents"]
+files = ["aag"]
 plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
-testpaths = ["agents/tests"]
+testpaths = ["aag/tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 
 [tool.importlinter]
-root_package = "agents"
+root_package = "aag"
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "ports import nothing else of the package"
 type = "forbidden"
-source_modules = ["agents.ports"]
-forbidden_modules = ["agents.adapters", "agents.runtime", "agents.evals", "agents.fakes", "agents.cli"]
+source_modules = ["aag.ports"]
+forbidden_modules = ["aag.adapters", "aag.runtime", "aag.evals", "aag.fakes", "aag.cli"]
 
 [[tool.importlinter.contracts]]
 name = "only cli imports adapters"
 type = "forbidden"
-source_modules = ["agents.ports", "agents.runtime", "agents.evals", "agents.fakes"]
-forbidden_modules = ["agents.adapters"]
+source_modules = ["aag.ports", "aag.runtime", "aag.evals", "aag.fakes"]
+forbidden_modules = ["aag.adapters"]
 
 [[tool.importlinter.contracts]]
 name = "mcp and opentelemetry are imported only in adapters"
 type = "forbidden"
-source_modules = ["agents.ports", "agents.runtime", "agents.evals", "agents.fakes", "agents.cli"]
+source_modules = ["aag.ports", "aag.runtime", "aag.evals", "aag.fakes", "aag.cli"]
 forbidden_modules = ["mcp", "opentelemetry"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "runtime imports neither evals nor fakes"
 type = "forbidden"
-source_modules = ["agents.runtime"]
-forbidden_modules = ["agents.evals", "agents.fakes"]
+source_modules = ["aag.runtime"]
+forbidden_modules = ["aag.evals", "aag.fakes"]
 
 [[tool.importlinter.contracts]]
-name = "agents never imports examples"
+name = "aag never imports examples"
 type = "forbidden"
-source_modules = ["agents"]
+source_modules = ["aag"]
 forbidden_modules = ["examples"]
 allow_indirect_imports = true

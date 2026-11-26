@@ -49,5 +49,5 @@ Spec switch: `gather: parallel`
 
 Scenario (delivery): gather what is known about a stuck order
 
-- Code: `agents/runtime/gather.py` (phase 12)
+- Code: `aag/runtime/gather.py` (phase 12)
 - Eval: [`delivery/parallel-gather`](../../examples/delivery/agents/order_exceptions/evals/candidates-timeout.yaml), walk: `make walk P=parallelization`

@@ -47,5 +47,5 @@ Spec switch: `chain: [extract, check, decide]`
 
 Scenario (support): refund request on a ticket
 
-- Code: `agents/runtime/prompt_chain.py` (phase 13)
+- Code: `aag/runtime/prompt_chain.py` (phase 13)
 - Eval: `support/refund-injection` (phase 13)
