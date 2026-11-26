@@ -20,9 +20,7 @@ services:
     command: ["-addr", "0.0.0.0:8090", "-allow-non-loopback"]
     environment:
       AAG_DATABASE_URL: postgres://aag:aag@postgres:5432/aag?sslmode=disable
-      AAG_DEV_TOKENS: /run/secrets/tokens.dev.json
-    volumes:
-      - ../examples/delivery/tokens.dev.json:/run/secrets/tokens.dev.json:ro
+      AAG_DEV_TOKENS: /etc/aag/tokens.dev.json
     ports: ["127.0.0.1:8090:8090"]
     depends_on:
       postgres: {condition: service_healthy}
