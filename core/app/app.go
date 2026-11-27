@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 
+	"github.com/ljammula/agent-approval-gate/console"
 	"github.com/ljammula/agent-approval-gate/core/api/httpapi"
 	"github.com/ljammula/agent-approval-gate/core/api/mcpapi"
 	"github.com/ljammula/agent-approval-gate/core/auth"
@@ -73,11 +74,18 @@ func Handler(pool *pgxpool.Pool, a auth.Authenticator, clk gate.Clock, m Module,
 		return nil, err
 	}
 	require := auth.Require(a)
+	return routes(require(httpapi.New(httpapi.Deps{Gate: g, Reports: reports})), require(mcp)), nil
+}
+
+// routes mounts the authenticated APIs, and the console and health check that need no token.
+func routes(v1, mcp http.Handler) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
-	mux.Handle("/v1/", require(httpapi.New(httpapi.Deps{Gate: g, Reports: reports})))
-	mux.Handle("/mcp", require(mcp))
-	return mux, nil
+	mux.Handle("/console/", console.Handler())
+	mux.Handle("/console", http.RedirectHandler("/console/", http.StatusMovedPermanently))
+	mux.Handle("/v1/", v1)
+	mux.Handle("/mcp", mcp)
+	return mux
 }
 
 // Main loads development settings, migrates Postgres, builds the module, and serves it.

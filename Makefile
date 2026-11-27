@@ -1,8 +1,8 @@
-.PHONY: agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-support verify-db demo-api db-up db-down verify fmt-check vet cyclo imports words test learn learn-build check-install
+.PHONY: agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-support verify-db demo-api demo-console console db-up db-down verify fmt-check vet cyclo imports words test learn learn-build check-install
 
 AGENT_DIRS := examples/minimal/agents/widget_reset examples/delivery/agents/order_exceptions examples/support/agents/ticket_triage
 
-verify: fmt-check vet cyclo imports words learn test agents-check
+verify: fmt-check vet cyclo imports words learn console test agents-check
 
 fmt-check:
 	test -z "$$(gofmt -l .)"
@@ -17,7 +17,7 @@ imports:
 	scripts/check-core-imports.sh
 
 words:
-	scripts/check-core-words.sh core
+	scripts/check-core-words.sh core console
 
 test:
 	go test -race ./...
@@ -43,6 +43,10 @@ verify-db: db-up
 # demo-api walks the API against a live dev server and a throwaway database; the container goes either way.
 demo-api: db-up
 	AAG_DATABASE_URL='$(DB_URL)' scripts/walk-api.sh; rc=$$?; $(MAKE) db-down; exit $$rc
+
+# demo-console drives the console in a headless Chrome against a live dev server and a throwaway database; the container goes either way.
+demo-console: db-up
+	AAG_DATABASE_URL='$(DB_URL)' scripts/demo-console.sh; rc=$$?; $(MAKE) db-down; exit $$rc
 
 # demo-agent runs the dev agent against a live dev server and a throwaway database; the container goes either way.
 demo-agent: db-up
@@ -85,6 +89,9 @@ agents-evals:
 learn:
 	go run ./tools/learnpage -check
 	node --test docs/learn/src/
+
+console:
+	node --test console/static/
 
 learn-build:
 	go run ./tools/learnpage

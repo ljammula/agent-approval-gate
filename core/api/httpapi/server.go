@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/ljammula/agent-approval-gate/core/api/wire"
 	"github.com/ljammula/agent-approval-gate/core/auth"
 	"github.com/ljammula/agent-approval-gate/core/gate"
 	"github.com/ljammula/agent-approval-gate/core/report"
@@ -55,6 +56,7 @@ func New(d Deps) http.Handler {
 	}
 	s := &server{d}
 	mux := http.NewServeMux()
+	mux.Handle("GET /v1/me", s.serve(s.me))
 	mux.Handle("GET /v1/interventions", s.serve(s.listInterventions))
 	mux.Handle("GET /v1/interventions/{id}", s.serve(s.getIntervention))
 	mux.Handle("POST /v1/interventions/{id}/approve", s.serve(s.approve))
@@ -119,4 +121,9 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(body)
+}
+
+// me answers who the request's principal is.
+func (s *server) me(_ *http.Request, by gate.Principal) (any, error) {
+	return wire.FromPrincipal(by), nil
 }

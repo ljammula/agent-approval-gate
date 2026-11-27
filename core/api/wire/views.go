@@ -15,6 +15,17 @@ type Subject struct {
 	ID   string `json:"id"`
 }
 
+// Principal is the JSON of a gate.Principal.
+type Principal struct {
+	ID   string `json:"id"`
+	Role string `json:"role"`
+}
+
+// FromPrincipal converts p to its JSON shape.
+func FromPrincipal(p gate.Principal) Principal {
+	return Principal{ID: p.ID, Role: string(p.Role)}
+}
+
 // Intervention is the JSON of a gate.Intervention.
 type Intervention struct {
 	ID           string            `json:"id"`
