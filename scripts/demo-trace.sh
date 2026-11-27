@@ -9,8 +9,6 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 run_id=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
 project="aag-trace-$run_id"
-jaeger_port=${AAG_JAEGER_PORT:-$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')}
-export AAG_JAEGER_PORT=$jaeger_port
 compose(){ docker compose -p "$project" -f "$root/deploy/compose.yaml" --profile support "$@"; }
 tmp=$(mktemp -d)
 chrome_pid=""
@@ -30,6 +28,9 @@ fail() {
 expect() { [ "$2" = "$3" ] || fail "$1: got '$2', want '$3'"; echo "   ok: $1"; }
 
 compose up -d --build --wait
+# Docker picks Jaeger's host port unless AAG_JAEGER_PORT is set; read back what it chose.
+jaeger_port=$(compose port jaeger 16686 | sed 's/.*://')
+[ -n "$jaeger_port" ] || fail "no host port for Jaeger"
 jaeger="http://127.0.0.1:$jaeger_port"
 token=dev-only-support-person-token-000000000001
 

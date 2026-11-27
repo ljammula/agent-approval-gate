@@ -65,23 +65,30 @@ class OtelSink:
     def emit(self, record: dict[str, Any]) -> None:
         run = record["run_id"]
         if run not in self._root:
-            self._ids.trace_id, self._ids.span_id = int(record["trace_id"], 16), None
-            root = self._tracer.start_span(
-                f"invoke_agent {record['agent']}", start_time=_ns(record["started_at"])
-            )
-            self._root[run] = root
+            self._root[run] = self._start(
+                f"invoke_agent {record['agent']}", trace_id=int(record["trace_id"], 16),
+                start_time=_ns(record["started_at"]),
+            )  # fmt: skip
         root = self._root[run]
         ctx = trace.set_span_in_context(root)
         start = _ns(record["started_at"])
-        self._ids.trace_id, self._ids.span_id = None, int(record["span_id"], 16)
-        span = self._tracer.start_span(
-            self._name(record), context=ctx, start_time=start, attributes=self._attrs(record)
-        )
+        span = self._start(
+            self._name(record), span_id=int(record["span_id"], 16), context=ctx, start_time=start,
+            attributes=self._attrs(record),
+        )  # fmt: skip
         span.end(end_time=start + record["duration_ms"] * 1_000_000)
         if record["kind"] == "outcome":
             root.set_attribute("aag.outcome", record["outcome"])
             root.end(end_time=start)
             del self._root[run]
+
+    def _start(self, name: str, *, trace_id: int | None = None, span_id: int | None = None, **kw: Any) -> Any:
+        """Start a span with the given ids; the generator is reset at once, so no other span gets them."""
+        self._ids.trace_id, self._ids.span_id = trace_id, span_id
+        try:
+            return self._tracer.start_span(name, **kw)
+        finally:
+            self._ids.trace_id, self._ids.span_id = None, None
 
     def flush(self) -> None:
         self._provider.force_flush()

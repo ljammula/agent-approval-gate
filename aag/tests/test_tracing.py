@@ -82,3 +82,19 @@ async def test_content_is_off_the_spans_unless_asked(monkeypatch: pytest.MonkeyP
     )
     monkeypatch.setenv("AAG_TRACE_CONTENT", "1")
     assert any("aag.input" in (s.attributes or {}) for s in export(run.sink.records))
+
+
+async def test_other_spans_on_the_provider_never_get_a_record_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("AAG_TRACE_CONTENT", raising=False)
+    run = await run_widget([PROPOSE])
+    provider = TracerProvider()
+    sink = OtelSink(provider)
+    for record in run.sink.records:
+        sink.emit(record)
+    other = provider.get_tracer("host").start_span("host work")
+    record_ids = {r["span_id"] for r in run.sink.records}
+    record_traces = {r["trace_id"] for r in run.sink.records}
+    assert format(other.get_span_context().span_id, "016x") not in record_ids
+    assert format(other.get_span_context().trace_id, "032x") not in record_traces

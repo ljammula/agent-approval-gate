@@ -54,7 +54,9 @@ One proposal shows in Jaeger as two traces, joined by the span attribute `aag.in
   `aag.note`, hashes `aag.decided_by`, and masks emails, phone numbers, card-like numbers, bearer
   tokens and dev tokens before anything reaches Jaeger.
 - Langfuse is optional and checked by hand, not in CI. Set these where `docker compose` runs; the
-  collector then also sends redacted traces, with content kept for prompt review, to Langfuse:
+  collector then also sends traces to Langfuse with prompts and answers kept for review, notes
+  deleted, the decider hashed and the same patterns masked. Names, addresses and other free text in
+  prompts are not masked, so point it only at a Langfuse you may send that data to:
 
 ```text
 AAG_COLLECTOR_OVERLAY=/etc/otelcol/langfuse.yaml

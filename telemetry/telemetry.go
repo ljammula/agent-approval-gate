@@ -35,6 +35,9 @@ func Start(service string) (shutdown func()) {
 	}
 	tp := sdktrace.NewTracerProvider(
 		sdktrace.WithBatcher(exp),
+		// Always sample: a caller's traceparent may name the parent, but its sampled flag must not
+		// let an agent keep its own calls out of the traces.
+		sdktrace.WithSampler(sdktrace.AlwaysSample()),
 		sdktrace.WithResource(resource.NewSchemaless(attribute.String("service.name", service))),
 	)
 	otel.SetTracerProvider(tp)

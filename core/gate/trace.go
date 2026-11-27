@@ -2,6 +2,7 @@ package gate
 
 import (
 	"context"
+	"errors"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -40,12 +41,30 @@ func describe(iv Intervention) []attribute.KeyValue {
 	return attrs
 }
 
+// spanErrors are the errors a span may name: fixed sentences that carry no input.
+var spanErrors = []error{
+	ErrInvalid, ErrNoPrincipal, ErrNotAgent, ErrNotFound, ErrNotPending, ErrExpired, ErrSelfApproval,
+	ErrAgentDecider, ErrNoteRequired, ErrDuplicateKey, ErrPendingExists, ErrSubjectNotFound, ErrMoveRefused,
+}
+
+// spanError is the text a span records for err: the gate sentinel it wraps, never the wrapped
+// detail (a store or a kind may put values in it), or "internal error".
+func spanError(err error) string {
+	for _, e := range spanErrors {
+		if errors.Is(err, e) {
+			return e.Error()
+		}
+	}
+	return "internal error"
+}
+
 // endSpan records what became of an intervention and ends the span. An error is recorded by its
-// text, which for the gate's errors is a fixed sentence.
+// gate sentinel only.
 func endSpan(span trace.Span, iv Intervention, err error) {
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		why := spanError(err)
+		span.RecordError(errors.New(why))
+		span.SetStatus(codes.Error, why)
 	} else {
 		span.SetAttributes(describe(iv)...)
 	}

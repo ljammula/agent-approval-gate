@@ -22,9 +22,11 @@ services:
       LANGFUSE_HOST: ${LANGFUSE_HOST:-}
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+    profiles: [delivery, support]
   jaeger:
     image: jaegertracing/jaeger:2.22.0
     ports: ["127.0.0.1:${AAG_JAEGER_PORT:-}:16686"] # empty: a free port (docker compose port jaeger 16686)
+    profiles: [delivery, support]
   delivery-server:
     build:
       context: ..
@@ -39,6 +41,7 @@ services:
     ports: ["127.0.0.1:8090:8090"]
     depends_on:
       postgres: {condition: service_healthy}
+      collector: {condition: service_started}
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/healthz"]
       interval: 2s
@@ -60,6 +63,7 @@ services:
     command: ["uv", "run", "--no-sync", "python", "-m", "aag", "work", "--spec", "examples/delivery/agents/order_exceptions/spec.yaml", "--trace-dir", "/trace"]
     depends_on:
       delivery-server: {condition: service_healthy}
+      collector: {condition: service_started}
     profiles: [delivery]
   support-server:
     build:
@@ -76,6 +80,7 @@ services:
     ports: ["127.0.0.1:8091:8090"]
     depends_on:
       postgres: {condition: service_healthy}
+      collector: {condition: service_started}
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/healthz"]
       interval: 2s
@@ -97,6 +102,7 @@ services:
     command: ["uv", "run", "--no-sync", "python", "-m", "aag", "work", "--spec", "examples/support/agents/ticket_triage/spec.yaml", "--trace-dir", "/trace"]
     depends_on:
       support-server: {condition: service_healthy}
+      collector: {condition: service_started}
     profiles: [support]
 volumes:
   delivery-traces:
