@@ -309,3 +309,19 @@ func TestUnauthorizedIsJSONWithAChallenge(t *testing.T) {
 		t.Errorf("401 = %d type %q challenge %q body %q", rec.Code, rec.Header().Get("Content-Type"), rec.Header().Get("WWW-Authenticate"), rec.Body.String())
 	}
 }
+
+func TestMeNamesThePrincipalAndNeedsAToken(t *testing.T) {
+	r := apitest.NewRig(t)
+	d := rigDeps(r)
+	for _, c := range []struct{ token, id, role string }{
+		{apitest.AgentToken, "a1", "agent"}, {apitest.PersonToken, "p1", "person"},
+	} {
+		code, body := call(t, r.Tokens, d, "GET", "/v1/me", c.token, "")
+		if code != 200 || field(t, body, "id") != c.id || field(t, body, "role") != c.role {
+			t.Errorf("GET /v1/me with %s token = %d %q, want %s %s", c.role, code, body, c.id, c.role)
+		}
+	}
+	if code, _ := call(t, r.Tokens, d, "GET", "/v1/me", "", ""); code != 401 {
+		t.Errorf("GET /v1/me without a token = %d, want 401", code)
+	}
+}

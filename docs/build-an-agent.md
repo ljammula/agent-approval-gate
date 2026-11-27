@@ -100,7 +100,7 @@ playbook. Review the proposal and trace from that run.
 ## Server side
 
 For the Go implementation, add a `core/app.Module` like the one in
-[`examples/support`](../examples/support/). The Go server supplies the approval UI, re-check,
+[`examples/support`](../examples/support/). The Go server supplies the approval UI (open `/console/` in a browser), re-check,
 conditional write, and ledger.
 
 You can instead implement `GatePort` and `ToolPort` yourself; see

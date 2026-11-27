@@ -21,6 +21,14 @@ Install the runtime with `pip install agent-approval-gate`, then run an eval wit
 `aag eval examples/support/agents/ticket_triage`. For OpenTelemetry tracing, install
 `pip install 'agent-approval-gate[otel]'`.
 
+## Console
+
+A person opens `http://<server>/console/`, pastes a person token and approves, rejects or
+acknowledges pending proposals and reports from the browser (read-only for an agent token). Every
+server built on `core/app` serves it. `make demo-console` drives it in a headless Chrome;
+`KEEP=1 make demo-console` leaves the server up and prints the URL and token for a manual look.
+The dev tokens in this repository are public, so a server that uses them must listen on loopback only.
+
 Licence: [Apache-2.0](LICENSE).
 
 Build an agent in another repository: [guide](docs/build-an-agent.md), or copy
