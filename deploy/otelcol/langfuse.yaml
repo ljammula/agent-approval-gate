@@ -1,0 +1,33 @@
+# Overlay: a second traces pipeline to Langfuse. It keeps prompts and answers (reviewing them is
+# its purpose), deletes notes, hashes the decider's id and masks emails, phone numbers, card-like
+# numbers and tokens. Names, addresses and other free text in prompts are NOT masked.
+# Needs LANGFUSE_HOST, LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY in the collector's environment.
+extensions:
+  basic_auth/langfuse:
+    client_auth:
+      username: ${env:LANGFUSE_PUBLIC_KEY}
+      password: ${env:LANGFUSE_SECRET_KEY}
+
+processors:
+  attributes/langfuse:
+    actions:
+      - {key: aag.note, action: delete}
+      - {key: aag.decided_by, action: hash}
+
+exporters:
+  otlp_http/langfuse:
+    endpoint: ${env:LANGFUSE_HOST}/api/public/otel
+    auth:
+      authenticator: basic_auth/langfuse
+    sending_queue:
+      queue_size: 100
+    retry_on_failure:
+      max_elapsed_time: 30s
+
+service:
+  extensions: [basic_auth/langfuse]
+  pipelines:
+    traces/langfuse:
+      receivers: [otlp]
+      processors: [attributes/langfuse, redaction, batch]
+      exporters: [otlp_http/langfuse]

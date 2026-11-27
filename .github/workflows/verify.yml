@@ -37,4 +37,7 @@ jobs:
       - run: make demo-console
         env:
           CI: "true"
+      - run: make demo-trace
+        env:
+          CI: "true"
       - run: make check-install

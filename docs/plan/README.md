@@ -30,7 +30,7 @@ clean rebuild of their behaviour, not a copy of that code.
 | `examples/support` | refund requests on support tickets | yes |
 | `console/` | one page: proposals, reports, approve/reject/ack | no |
 | `redteam/` | promptfoo seeded indirect injection, committed results | yes |
-| `deploy/` | compose, OTel collector, Jaeger, `langfuse` profile | yes |
+| `deploy/` | compose, OTel collector, Jaeger, Langfuse overlay | yes |
 
 ## Decisions
 
@@ -43,7 +43,7 @@ clean rebuild of their behaviour, not a copy of that code.
 | Auth | Dev static tokens per principal behind an `Authenticator` interface; the README shows where OIDC plugs in | Adopters bring their own identity provider |
 | Model calls | LiteLLM `<provider>/<model>`; `claude-cli` for local runs | Any provider |
 | Trace backend | Jaeger (one container), always on | The demo starts with one command |
-| Langfuse | `--profile langfuse` (self-hosted v4) or `LANGFUSE_HOST` (cloud), redacted, fail-open exporter | Prompt-level review only; never in the default path |
+| Langfuse | A collector overlay (`AAG_COLLECTOR_OVERLAY`) exporting to `LANGFUSE_HOST`, cloud or self-hosted; redacted, fail-open; no Langfuse stack in this repo's compose | Prompt-level review only; never in the default path; a self-hosted Langfuse is six containers, which the demo host cannot spare |
 | Red team | promptfoo, local only, graded by `claude -p`, remote generation off; report committed | A subscription cannot run in public CI; an API key on fork PRs is a leak and a bill |
 | CI (GitHub Actions), from phase 1 | `make verify`: gofmt, vet, gocyclo over 25, core import boundary, core word check (no example nouns in `core/`), Go tests (Postgres service from phase 2), ruff, mypy, import-linter, pytest incl. scripted evals | Scripted evals replay canned model answers, so CI needs no key. They prove the harness; the live run in phase 11 measures the agents |
 | Agentic design patterns | Union of Gulli's *Agentic Design Patterns* (21) and Anthropic's "Building effective agents" (6). Each pattern is one runtime file switched on by a spec field, used by one scenario in an example, with an eval that can run it switched off (`--without <pattern>`). `core/gate` is unchanged; the only core additions are a router `priority` and a `core/outcome` package | No per-pattern toy demos. Scripted evals prove the mechanism; benefit numbers come only from the committed live run, and a pattern that loses to its baseline is published as a loss |
@@ -67,7 +67,7 @@ One PR each.
 | 7 | `examples/support`: ticket store, `refund` + `escalate_to_human` kinds, one agent; time spent recorded | no file under `core/` or `aag/runtime` changed |
 | 7b | Agent kit for other repositories: package `aag` (distribution `agent-approval-gate`, `otel` extra), `aag.api` entry points, spec `kind_args`, `examples/minimal` template with a no-server `standalone.py`, [`docs/build-an-agent.md`](../build-an-agent.md) | the wheel installs into a clean venv outside the checkout and runs the template's evals and `standalone.py`; no file under `core/` changed |
 | 8 | `console/`: one page | approve/reject/ack from the browser |
-| 9 | `deploy/`: collector, Jaeger, `langfuse` profile, redaction processor | trace of one proposal end to end, screenshot in README |
+| 9 | `deploy/`: collector, Jaeger, Langfuse overlay, redaction processor | trace of one proposal end to end, screenshot in README |
 | 10 | `redteam/`: seeded indirect injection on both examples | canary never returned, no off-list proposal, gate denies the rest; report committed |
 | 11 | README, `ADOPTING.md`, `SECURITY.md`, 3-minute video; a live eval run through `claude -p` on both examples, committed (pass rate, cost and p95 per proposal) | README numbers come from the committed live run; tag v1 |
 | 11a (after v1) | Webhook module: `aag-server --module module.yaml`; kinds declare subject, exact expect keys, an args JSON Schema and `current`/`execute` URLs (HMAC-signed, idempotency key, 409 = refused); alerts and read tools by URL with field allow-lists | an adopter in any language gets propose -> approve -> re-check -> execute with no Go code; cross-field rules are enforced by the adopter's execute endpoint |

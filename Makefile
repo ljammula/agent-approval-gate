@@ -1,4 +1,4 @@
-.PHONY: agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-support verify-db demo-api demo-console console db-up db-down verify fmt-check vet cyclo imports words test learn learn-build check-install
+.PHONY: agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-support demo-trace verify-db demo-api demo-console console db-up db-down verify fmt-check vet cyclo imports words test learn learn-build check-install
 
 AGENT_DIRS := examples/minimal/agents/widget_reset examples/delivery/agents/order_exceptions examples/support/agents/ticket_triage
 
@@ -57,6 +57,10 @@ demo-delivery:
 
 demo-support:
 	scripts/demo-support.sh
+
+# demo-trace asserts in Jaeger that one proposal shows as two joined traces; KEEP=1 leaves the stack up, SHOT=1 writes docs/img/trace-proposal.png.
+demo-trace:
+	scripts/demo-trace.sh
 
 agents-check: agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals
 

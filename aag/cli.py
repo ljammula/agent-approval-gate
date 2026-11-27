@@ -40,6 +40,16 @@ class FanOut:
             except Exception:
                 log.exception("trace sink failed")
 
+    def flush(self) -> None:
+        """Send what a sink still holds (the OpenTelemetry batch); the others write at once."""
+        for sink in self._sinks:
+            flush = getattr(sink, "flush", None)
+            if flush is not None:
+                try:
+                    flush()
+                except Exception:
+                    log.exception("trace sink flush failed")
+
 
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="aag")
@@ -86,7 +96,7 @@ async def eval_dir(agent_dir: Path) -> int:
     return 0 if summary.passed else 1
 
 
-def choose_sink(args: argparse.Namespace) -> TraceSink:
+def choose_sink(args: argparse.Namespace) -> FanOut:
     sinks: list[TraceSink] = []
     if args.trace == "-":
         sinks.append(trace_jsonl.StdoutSink())
@@ -121,14 +131,17 @@ async def work(args: argparse.Namespace) -> int:
 
     for sig in (signal.SIGINT, signal.SIGTERM):
         asyncio.get_running_loop().add_signal_handler(sig, request_stop)
-    return await api.poll(
-        spec,
-        gate=gate,
-        tools=tools,
-        model=model,
-        sink=sink,
-        clock=SystemClock(),
-        source=source,
-        once=args.once,
-        stop=lambda: stopping,
-    )
+    try:
+        return await api.poll(
+            spec,
+            gate=gate,
+            tools=tools,
+            model=model,
+            sink=sink,
+            clock=SystemClock(),
+            source=source,
+            once=args.once,
+            stop=lambda: stopping,
+        )
+    finally:
+        sink.flush()

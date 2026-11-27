@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 // Allow is what an agent principal may propose.
@@ -62,6 +63,15 @@ func New(store Store, clk Clock, cfg Config) (*Gate, error) {
 // pending a person's decision, or denied with the reason in Outcome. The same proposer and
 // client key return the existing intervention. ErrInvalid is for a proposal that cannot be stored.
 func (g *Gate) Propose(ctx context.Context, by Principal, p Proposal) (Intervention, error) {
+	ctx, span := startSpan(ctx, "gate.propose",
+		attribute.String(attrKind, string(p.Kind)), attribute.String(attrSubjectKind, p.Subject.Kind),
+		attribute.String(attrProposedBy, by.ID))
+	iv, err := g.propose(ctx, by, p)
+	endSpan(span, iv, err)
+	return iv, err
+}
+
+func (g *Gate) propose(ctx context.Context, by Principal, p Proposal) (Intervention, error) {
 	if err := needPrincipal(by); err != nil {
 		return Intervention{}, err
 	}
@@ -205,6 +215,13 @@ func (g *Gate) List(ctx context.Context, f Filter) ([]Intervention, error) {
 
 // Reject records a person's no. The note says why and is required.
 func (g *Gate) Reject(ctx context.Context, id uuid.UUID, by Principal, note string) (Intervention, error) {
+	ctx, span := startSpan(ctx, "gate.reject", attribute.String(attrIntervention, id.String()))
+	iv, err := g.reject(ctx, id, by, note)
+	endSpan(span, iv, err)
+	return iv, err
+}
+
+func (g *Gate) reject(ctx context.Context, id uuid.UUID, by Principal, note string) (Intervention, error) {
 	iv, err := g.decidable(ctx, id, by)
 	if err != nil {
 		return Intervention{}, err

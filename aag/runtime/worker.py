@@ -102,27 +102,30 @@ def traced(ctx: Ctx, *, pattern: str, actor: str, name: str, mark: str, input: s
     """Emit one record for the block, including expected and unexpected faults."""
     out, started = StepOut(), ctx.deps.clock.now()
 
-    def record() -> None:
-        ctx.tracer.step(
-            pattern=pattern, actor=actor, name=name, mark=mark, input=input, output=out.output,
-            started_at=started, note=out.note, fault=out.fault, model=out.model, tool=out.tool,
-        )  # fmt: skip
+    with ctx.tracer.span() as span_id:
 
-    try:
-        yield out
-    except AgentFault as fault:
-        out.fault, out.note = fault.code, fault.note
-        if not out.output:
-            out.output = fault.note
+        def record() -> None:
+            ctx.tracer.step(
+                pattern=pattern, actor=actor, name=name, mark=mark, input=input, output=out.output,
+                started_at=started, note=out.note, fault=out.fault, model=out.model, tool=out.tool,
+                span_id=span_id,
+            )  # fmt: skip
+
+        try:
+            yield out
+        except AgentFault as fault:
+            out.fault, out.note = fault.code, fault.note
+            if not out.output:
+                out.output = fault.note
+            record()
+            raise
+        except Exception as exc:
+            out.fault, out.note = INTERNAL, f"{type(exc).__name__}: {exc}"
+            if not out.output:
+                out.output = out.note
+            record()
+            raise
         record()
-        raise
-    except Exception as exc:
-        out.fault, out.note = INTERNAL, f"{type(exc).__name__}: {exc}"
-        if not out.output:
-            out.output = out.note
-        record()
-        raise
-    record()
 
 
 async def run(deps: Deps, spec: Spec) -> RunResult | None:

@@ -1,0 +1,2 @@
+# An empty overlay: the default when AAG_COLLECTOR_OVERLAY is unset.
+{}

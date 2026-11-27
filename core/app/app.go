@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
+	"go.opentelemetry.io/otel/propagation"
 
 	"github.com/ljammula/agent-approval-gate/console"
 	"github.com/ljammula/agent-approval-gate/core/api/httpapi"
@@ -83,8 +84,8 @@ func routes(v1, mcp http.Handler) *http.ServeMux {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.Handle("/console/", console.Handler())
 	mux.Handle("/console", http.RedirectHandler("/console/", http.StatusMovedPermanently))
-	mux.Handle("/v1/", v1)
-	mux.Handle("/mcp", mcp)
+	mux.Handle("/v1/", extractTrace(v1))
+	mux.Handle("/mcp", extractTrace(mcp))
 	return mux
 }
 
@@ -130,4 +131,13 @@ func Serve(ctx context.Context, addr string, h http.Handler) error {
 	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdown)
+}
+
+// extractTrace continues the caller's trace: it reads a W3C traceparent header into the request
+// context, so the gate's spans become children of the agent's step.
+func extractTrace(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := propagation.TraceContext{}.Extract(r.Context(), propagation.HeaderCarrier(r.Header))
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
 }
