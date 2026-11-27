@@ -27,7 +27,7 @@ A person opens `http://<server>/console/`, pastes a person token and approves, r
 acknowledges pending proposals and reports from the browser (read-only for an agent token). Every
 server built on `core/app` serves it. `make demo-console` drives it in a headless Chrome;
 `KEEP=1 make demo-console` leaves the server up and prints the URL and token for a manual look.
-Development tokens are public, so the server must listen on loopback only.
+The dev tokens in this repository are public, so a server that uses them must listen on loopback only.
 
 Licence: [Apache-2.0](LICENSE).
 

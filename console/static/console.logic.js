@@ -76,6 +76,38 @@
   // Oldest first; the input is not changed.
   function oldestFirst(list) { return (Array.isArray(list) ? list.slice() : []).sort(byCreatedAt); }
 
+  // Newest first; the input is not changed.
+  function newestFirst(list) { return oldestFirst(list).reverse(); }
+
+  // The server answers a list with at most LIST_CAP items, the newest ones. A full answer may hide
+  // older items, so the page says so.
+  var LIST_CAP = 200;
+  function capNotice(list) {
+    if (!Array.isArray(list) || list.length < LIST_CAP) { return ''; }
+    return 'showing the newest ' + LIST_CAP + '; older ones are not shown';
+  }
+
+  // A decision whose answer was lost is settled once the server has recorded a decider: the row
+  // stays pending_approval with decided_by set while the action runs, then takes its final status.
+  function settled(iv) {
+    if (!iv || typeof iv.status !== 'string' || iv.status === '') { return false; }
+    return iv.status !== 'pending_approval' || claimed(iv);
+  }
+
+  // A pending proposal someone already approved, whose action is still running.
+  function claimed(iv) { return !!iv && iv.status === 'pending_approval' && typeof iv.decided_by === 'string' && iv.decided_by !== ''; }
+
+  // The label for an intervention's state, including one still being carried out.
+  function stateLabel(iv) {
+    if (claimed(iv)) { return 'being carried out (decided by ' + iv.decided_by + ')'; }
+    return resultLabel(iv.status, iv.outcome);
+  }
+
+  // A /v1/me answer names a principal only when it has an id and a known role.
+  function principal(body) {
+    return !!body && typeof body.id === 'string' && body.id !== '' && (body.role === 'person' || body.role === 'agent');
+  }
+
   function readOnly(role) { return role !== 'person'; }
 
   function shouldPoll(s) { return !!s.signedIn && !s.confirmOpen && !s.hidden; }
@@ -90,7 +122,8 @@
     reportsRequest: reportsRequest, historyRequest: historyRequest, getRequest: getRequest,
     decisionRequest: decisionRequest, ackRequest: ackRequest, noteError: noteError,
     resultLabel: resultLabel, errorLabel: errorLabel, pairs: pairs, formatArgs: formatArgs,
-    items: items, oldestFirst: oldestFirst, readOnly: readOnly, shouldPoll: shouldPoll, clock: clock
+    items: items, oldestFirst: oldestFirst, newestFirst: newestFirst, LIST_CAP: LIST_CAP, capNotice: capNotice,
+    settled: settled, claimed: claimed, stateLabel: stateLabel, principal: principal, readOnly: readOnly, shouldPoll: shouldPoll, clock: clock
   };
 
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; } else { root.ConsoleLogic = api; }

@@ -28,10 +28,12 @@
     <p id="load-error" data-test="load-error" class="error" role="alert"></p>
     <section aria-labelledby="h-pending">
       <h2 id="h-pending">Pending proposals</h2>
+      <p id="pending-cap" class="note" data-test="pending-cap"></p>
       <div id="pending" data-test="pending-list"></div>
     </section>
     <section aria-labelledby="h-reports">
       <h2 id="h-reports">Unacknowledged reports</h2>
+      <p id="reports-cap" class="note" data-test="reports-cap"></p>
       <div id="reports" data-test="report-list"></div>
     </section>
     <section aria-labelledby="h-recent">
@@ -42,11 +44,11 @@
       <summary>History</summary>
       <label for="history-status">Status</label>
       <select id="history-status" data-test="history-status"></select>
+      <p id="history-cap" class="note" data-test="history-cap"></p>
       <div id="history" data-test="history-list"></div>
     </details>
   </div>
 </main>
-<footer><p>Development tokens are public; this server must listen on loopback only.</p></footer>
 <script src="console.logic.js"></script>
 <script src="console.js"></script>
 </body>

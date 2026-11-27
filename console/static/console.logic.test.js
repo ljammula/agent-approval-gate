@@ -68,3 +68,33 @@ test('statuses, role and polling', () => {
   assert.equal(L.shouldPoll({ signedIn: false, confirmOpen: false, hidden: false }), false);
   assert.equal(L.clock(new Date(2026, 0, 1, 9, 5, 7)), '09:05:07');
 });
+
+test('history is newest first and a full list says older items are hidden', () => {
+  const list = [{ id: 'a', created_at: '2026-01-01T00:00:01Z' }, { id: 'b', created_at: '2026-01-01T00:00:03Z' }, { id: 'c', created_at: '2026-01-01T00:00:02Z' }];
+  assert.deepEqual(L.newestFirst(list).map((x) => x.id), ['b', 'c', 'a']);
+  assert.equal(L.capNotice(new Array(199).fill({})), '');
+  assert.equal(L.capNotice(new Array(200).fill({})), 'showing the newest 200; older ones are not shown');
+  assert.equal(L.capNotice(null), '');
+});
+
+test('a lost decision is settled only once the server no longer has it pending', () => {
+  assert.equal(L.settled({ status: 'pending_approval', decided_by: '' }), false);
+  assert.equal(L.settled({ status: '' }), false);
+  assert.equal(L.settled(null), false);
+  assert.equal(L.settled({ status: 'executed', decided_by: 'p1' }), true);
+  assert.equal(L.settled({ status: 'rejected', decided_by: 'p1' }), true);
+  const running = { status: 'pending_approval', decided_by: 'p1' };
+  assert.equal(L.settled(running), true);
+  assert.equal(L.claimed(running), true);
+  assert.equal(L.stateLabel(running), 'being carried out (decided by p1)');
+  assert.equal(L.stateLabel({ status: 'refused', outcome: 'already off' }), 'refused: already off');
+});
+
+test('a /v1/me answer must name an id and a known role', () => {
+  assert.equal(L.principal({ id: 'p1', role: 'person' }), true);
+  assert.equal(L.principal({ id: 'a1', role: 'agent' }), true);
+  assert.equal(L.principal({ id: '', role: 'person' }), false);
+  assert.equal(L.principal({ id: 'x', role: 'admin' }), false);
+  assert.equal(L.principal({ status: 'ok' }), false);
+  assert.equal(L.principal(null), false);
+});

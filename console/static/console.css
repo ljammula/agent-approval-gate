@@ -22,6 +22,7 @@ pre { margin: 0; padding: 0.5rem; background: #8881; overflow: auto; white-space
 .step textarea { flex: 1 1 14rem; }
 .step .summary { flex-basis: 100%; }
 .result { margin-top: 0.5rem; font-weight: 600; }
-footer { margin-top: 2rem; opacity: 0.75; font-size: 0.9rem; }
 @media (max-width: 480px) { body { padding: 0 0.6rem 2rem; } dl.kv { grid-template-columns: 1fr; } }
 [hidden] { display: none !important; }
+.note { margin: 0.2rem 0; font-size: 0.9rem; opacity: 0.8; }
+.note:empty { display: none; }

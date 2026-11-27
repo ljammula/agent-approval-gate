@@ -3,7 +3,8 @@
 (function () {
   'use strict';
   var L = window.ConsoleLogic;
-  var state = { token: '', me: null, timer: null };
+  // session counts sign-ins and sign-outs, so an answer to a request from an earlier session is dropped.
+  var state = { token: '', me: null, timer: null, session: 0, refreshedAt: '' };
 
   function $(id) { return document.getElementById(id); }
 
@@ -22,8 +23,10 @@
   function clear(node) { while (node.firstChild) { node.removeChild(node.firstChild); } }
 
   // api sends one request with the token; it has no timeout (an approval runs the action). A 401
-  // signs out. It resolves {status, body}; a network error rejects.
+  // signs out. It resolves {status, body, stale}; stale is true when the session changed while the
+  // request was out, and the caller then ignores the answer. A network error rejects.
   function api(req) {
+    var session = state.session;
     var init = { method: req.method, headers: { Authorization: 'Bearer ' + state.token } };
     if (req.body !== null) {
       init.body = JSON.stringify(req.body);
@@ -31,8 +34,9 @@
     }
     return fetch(req.path, init).then(function (res) {
       return res.json().catch(function () { return null; }).then(function (body) {
-        if (res.status === 401 && state.token !== '') { signOut('token not accepted'); }
-        return { status: res.status, body: body };
+        var stale = session !== state.session;
+        if (res.status === 401 && !stale && state.token !== '') { signOut('token not accepted'); }
+        return { status: res.status, body: body, stale: stale };
       });
     });
   }
@@ -50,6 +54,7 @@
   }
 
   function signOut(message) {
+    state.session++;
     state.token = '';
     state.me = null;
     $('token').value = '';
@@ -58,28 +63,41 @@
     $('signin').hidden = false;
     $('app').hidden = true;
     ['pending', 'reports', 'recent', 'history'].forEach(function (id) { clear($(id)); });
-    $('load-error').textContent = '';
+    ['pending-cap', 'reports-cap', 'history-cap', 'load-error'].forEach(function (id) { $(id).textContent = ''; });
+    $('refreshed').textContent = 'not refreshed yet';
+    state.refreshedAt = '';
     if (state.timer) { clearInterval(state.timer); state.timer = null; }
   }
 
   function onSignIn(ev) {
     ev.preventDefault();
-    state.token = $('token').value.trim();
+    var token = $('token').value.trim();
+    // A header value must be Latin-1; anything else is a bad paste, not a network problem.
+    if (!/^[\x21-\x7e]+$/.test(token)) { $('signin-error').textContent = 'the token has characters a token cannot have'; return; }
+    state.session++;
+    state.token = token;
     $('signin-error').textContent = '';
     api(L.meRequest()).then(function (r) {
-      if (r.status === 200 && r.body && r.body.id) { setSignedIn(r.body); return; }
+      if (r.stale) { return; }
+      if (r.status === 200 && L.principal(r.body)) { $('token').value = ''; setSignedIn(r.body); return; }
+      if (r.status === 200) { signOut('the server did not say who this token is'); return; }
       if (r.status !== 401) { signOut(L.errorLabel(r.status, r.body)); }
     }).catch(function () { signOut('could not reach the server'); });
   }
 
   // ---- lists ----
 
-  function loadInto(req, targetId, render) {
+  // loadInto replaces a list with the server's answer, unless the answer is from an earlier session
+  // or the list holds an open confirm step (rebuilding it would drop the step and its note).
+  function loadInto(req, targetId, render, arrange) {
     return api(req).then(function (r) {
+      if (r.stale) { return; }
       if (r.status !== 200) { $('load-error').textContent = L.errorLabel(r.status, r.body); return; }
       var target = $(targetId);
+      if (target.querySelector('.step')) { return; }
       clear(target);
-      var list = L.oldestFirst(r.body);
+      var list = arrange(r.body);
+      $(targetId + '-cap').textContent = L.capNotice(list);
       if (list.length === 0) { add(target, el('p', 'none')); }
       list.forEach(function (item) { add(target, render(item)); });
     });
@@ -87,16 +105,22 @@
 
   function refresh() {
     if (state.token === '') { return; }
+    var session = state.session;
     $('load-error').textContent = '';
-    var jobs = [loadInto(L.pendingRequest(), 'pending', proposalCard), loadInto(L.reportsRequest(), 'reports', reportCard)];
+    var jobs = [loadInto(L.pendingRequest(), 'pending', proposalCard, L.oldestFirst),
+      loadInto(L.reportsRequest(), 'reports', reportCard, L.oldestFirst)];
     if ($('history-box').open) { jobs.push(loadHistory()); }
     Promise.all(jobs).then(function () {
-      $('refreshed').textContent = 'last refreshed ' + L.clock(new Date());
-    }).catch(function () { $('load-error').textContent = 'could not reach the server'; });
+      if (session !== state.session) { return; }
+      state.refreshedAt = L.clock(new Date());
+      $('refreshed').textContent = 'last refreshed ' + state.refreshedAt;
+    }).catch(function () {
+      if (session === state.session) { $('load-error').textContent = 'could not reach the server'; }
+    });
   }
 
   function loadHistory() {
-    return loadInto(L.historyRequest($('history-status').value), 'history', historyCard);
+    return loadInto(L.historyRequest($('history-status').value), 'history', historyCard, L.newestFirst);
   }
 
   function stepOpen() { return document.querySelector('.step') !== null; }
@@ -104,7 +128,11 @@
   function schedule() {
     if (state.timer) { clearInterval(state.timer); }
     state.timer = setInterval(function () {
-      if (L.shouldPoll({ signedIn: state.token !== '', confirmOpen: stepOpen(), hidden: document.hidden })) { refresh(); }
+      var open = stepOpen();
+      if (L.shouldPoll({ signedIn: state.token !== '', confirmOpen: open, hidden: document.hidden })) { refresh(); return; }
+      if (open && state.token !== '') {
+        $('refreshed').textContent = 'updates paused while a confirm step is open (last refreshed ' + (state.refreshedAt || 'never') + ')';
+      }
     }, L.POLL_MS);
   }
 
@@ -161,7 +189,9 @@
       agentBlock(iv));
     var actions = el('div', null, { class: 'actions' });
     add(card, actions, el('p', '', { class: 'result', 'data-test': 'result' }));
-    if (!L.readOnly(state.me.role)) {
+    if (L.claimed(iv)) {
+      card.querySelector('.result').textContent = L.stateLabel(iv);
+    } else if (!L.readOnly(state.me.role)) {
       add(actions, actionButton('approve', 'Approve', function () { openDecision(card, iv, 'approve'); }),
         actionButton('reject', 'Reject', function () { openDecision(card, iv, 'reject'); }));
     }
@@ -223,6 +253,7 @@
     openStep(card, summary, action, function (note, controls) {
       setBusy(controls, true);
       api(L.decisionRequest(action, iv.id, note)).then(function (r) {
+        if (r.stale) { return; }
         if (r.status === 200 && r.body) { finish(card, iv, L.resultLabel(r.body.status, r.body.outcome)); return; }
         setBusy(controls, false);
         card.querySelector('[data-test="step-error"]').textContent = L.errorLabel(r.status, r.body);
@@ -232,12 +263,19 @@
 
   // recheck reads the intervention again after a network error; it never repeats the POST.
   function recheck(card, iv, controls) {
+    var stepError = card.querySelector('[data-test="step-error"]');
     api(L.getRequest(iv.id)).then(function (r) {
-      if (r.status === 200 && r.body) { finish(card, iv, 'no answer to the request; the server says: ' + L.resultLabel(r.body.status, r.body.outcome)); return; }
-      throw new Error('no answer');
+      if (r.stale) { return; }
+      if (r.status === 200 && L.settled(r.body)) {
+        finish(card, iv, 'no answer to the request; the server says: ' + L.stateLabel(r.body));
+        return;
+      }
+      setBusy(controls, false);
+      stepError.textContent = r.status === 200 ? 'the request did not arrive; the proposal is still pending, so you can try again'
+        : 'could not reach the server; check the proposal before trying again';
     }).catch(function () {
       setBusy(controls, false);
-      card.querySelector('[data-test="step-error"]').textContent = 'could not reach the server; check the proposal before trying again';
+      stepError.textContent = 'could not reach the server; check the proposal before trying again';
     });
   }
 
@@ -245,6 +283,7 @@
     openStep(card, 'acknowledge the report on ' + subjectText(rep.subject), 'ack', function (note, controls) {
       setBusy(controls, true);
       api(L.ackRequest(rep.id, note)).then(function (r) {
+        if (r.stale) { return; }
         if (r.status === 200 && r.body) { finish(card, rep, 'acknowledged by ' + r.body.acked_by); return; }
         setBusy(controls, false);
         card.querySelector('[data-test="step-error"]').textContent = L.errorLabel(r.status, r.body);
