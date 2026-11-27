@@ -2,25 +2,25 @@
 # its purpose) but still masks emails, phone numbers, card-like numbers and tokens.
 # Needs LANGFUSE_HOST, LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY in the collector's environment.
 extensions:
-  basicauth/langfuse:
+  basic_auth/langfuse:
     client_auth:
       username: ${env:LANGFUSE_PUBLIC_KEY}
       password: ${env:LANGFUSE_SECRET_KEY}
 
 exporters:
-  otlphttp/langfuse:
+  otlp_http/langfuse:
     endpoint: ${env:LANGFUSE_HOST}/api/public/otel
     auth:
-      authenticator: basicauth/langfuse
+      authenticator: basic_auth/langfuse
     sending_queue:
       queue_size: 100
     retry_on_failure:
       max_elapsed_time: 30s
 
 service:
-  extensions: [basicauth/langfuse]
+  extensions: [basic_auth/langfuse]
   pipelines:
     traces/langfuse:
       receivers: [otlp]
       processors: [redaction, batch]
-      exporters: [otlphttp/langfuse]
+      exporters: [otlp_http/langfuse]

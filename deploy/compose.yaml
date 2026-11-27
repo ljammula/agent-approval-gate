@@ -24,7 +24,7 @@ services:
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
   jaeger:
     image: jaegertracing/jaeger:2.22.0
-    ports: ["127.0.0.1:${AAG_JAEGER_PORT:-16686}:16686"]
+    ports: ["127.0.0.1:${AAG_JAEGER_PORT:-}:16686"] # empty: a free port (docker compose port jaeger 16686)
   delivery-server:
     build:
       context: ..
