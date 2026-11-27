@@ -23,6 +23,7 @@ from pydantic import ValidationError
 from aag.ports.gate import GateDenied, GateUnavailable
 from aag.ports.tools import ToolError, ToolTimeout
 from aag.ports.types import Intervention, Report, Subject, Task
+from aag.runtime.trace import CURRENT_SPAN
 
 CONNECT_TIMEOUT_S = 30.0
 log = logging.getLogger("aag.mcp")
@@ -50,11 +51,19 @@ class McpClient:
         self._url = url
         self._headers = {"Authorization": f"Bearer {token}"}
 
+    def call_headers(self) -> dict[str, str]:
+        """The headers of one call: the token, and the running step as the caller's W3C trace context."""
+        headers = dict(self._headers)
+        current = CURRENT_SPAN.get()
+        if current is not None:
+            headers["traceparent"] = f"00-{current[0]}-{current[1]}-01"
+        return headers
+
     async def call(self, name: str, args: dict[str, Any], timeout_s: float) -> Any:
         """One tool call on its own session. Raises ToolRefused, TimeoutError or a transport error."""
         async with asyncio.timeout(timeout_s + CONNECT_TIMEOUT_S):
             async with (
-                create_mcp_http_client(headers=self._headers) as http,
+                create_mcp_http_client(headers=self.call_headers()) as http,
                 streamable_http_client(self._url, http_client=http) as (read, write),
                 ClientSession(read, write) as session,
             ):

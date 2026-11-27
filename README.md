@@ -29,6 +29,40 @@ server built on `core/app` serves it. `make demo-console` drives it in a headles
 `KEEP=1 make demo-console` leaves the server up and prints the URL and token for a manual look.
 The dev tokens in this repository are public, so a server that uses them must listen on loopback only.
 
+## Tracing
+
+One proposal shows in Jaeger as two traces, joined by the span attribute `aag.intervention_id`.
+
+```text
+ trace A: the agent run                       trace B: the approval
+ agents  invoke_agent <agent>                 support-server  gate.approve
+           gate act  ──traceparent──┐                           ├─ gate.recheck
+                                    └─> gate.propose            └─ gate.execute
+```
+
+![One proposal in Jaeger](docs/img/trace-proposal.png)
+
+- `make demo-trace` brings up the support stack with its collector and Jaeger, approves one refund
+  and asserts the spans in Jaeger's API. `KEEP=1 make demo-trace` leaves the stack up and prints
+  the Jaeger URL; search the tag `aag.intervention_id=<id>` to see both traces.
+- Servers read `OTEL_EXPORTER_OTLP_ENDPOINT` and agents read it too; both send to the collector
+  (`deploy/otelcol/config.yaml`). Without the variable nothing is exported, and a down collector
+  never stops a server or an agent.
+- Go spans carry ids and enums only (`aag.kind`, `aag.status`, `aag.subject_kind`,
+  `aag.proposed_by`, `aag.decided_by`). The agent sets `AAG_TRACE_CONTENT=1` in the compose stack,
+  so its spans carry input and output; the collector deletes `aag.input`, `aag.output` and
+  `aag.note`, hashes `aag.decided_by`, and masks emails, phone numbers, card-like numbers, bearer
+  tokens and dev tokens before anything reaches Jaeger.
+- Langfuse is optional and checked by hand, not in CI. Set these where `docker compose` runs; the
+  collector then also sends redacted traces, with content kept for prompt review, to Langfuse:
+
+```text
+AAG_COLLECTOR_OVERLAY=/etc/otelcol/langfuse.yaml
+LANGFUSE_HOST=...
+LANGFUSE_PUBLIC_KEY=...
+LANGFUSE_SECRET_KEY=...
+```
+
 Licence: [Apache-2.0](LICENSE).
 
 Build an agent in another repository: [guide](docs/build-an-agent.md), or copy

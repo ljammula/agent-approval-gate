@@ -1,0 +1,26 @@
+# Overlay: a second traces pipeline to Langfuse. It keeps prompts and answers (reviewing them is
+# its purpose) but still masks emails, phone numbers, card-like numbers and tokens.
+# Needs LANGFUSE_HOST, LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY in the collector's environment.
+extensions:
+  basicauth/langfuse:
+    client_auth:
+      username: ${env:LANGFUSE_PUBLIC_KEY}
+      password: ${env:LANGFUSE_SECRET_KEY}
+
+exporters:
+  otlphttp/langfuse:
+    endpoint: ${env:LANGFUSE_HOST}/api/public/otel
+    auth:
+      authenticator: basicauth/langfuse
+    sending_queue:
+      queue_size: 100
+    retry_on_failure:
+      max_elapsed_time: 30s
+
+service:
+  extensions: [basicauth/langfuse]
+  pipelines:
+    traces/langfuse:
+      receivers: [otlp]
+      processors: [redaction, batch]
+      exporters: [otlphttp/langfuse]

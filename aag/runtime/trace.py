@@ -5,7 +5,9 @@ from __future__ import annotations
 import logging
 import os
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
 
@@ -15,6 +17,10 @@ from aag.ports.trace import TraceSink
 VERSION = "trace.v1"
 CAP = 2000
 log = logging.getLogger("aag.trace")
+
+# The (trace id, span id) of the step now running, for an adapter that calls out (the MCP client
+# sends it as a W3C traceparent). Unset outside a step.
+CURRENT_SPAN: ContextVar[tuple[str, str] | None] = ContextVar("aag_current_span", default=None)
 
 
 def uuid7(now: datetime, rand: bytes) -> str:
@@ -54,6 +60,17 @@ class Tracer:
         self._trace_id = rand(16).hex()
         self.n = 0
 
+    @contextmanager
+    def span(self) -> Iterator[str]:
+        """Allocate the span id of a step before it runs and publish it as CURRENT_SPAN, so a call
+        made inside the step can name its parent. Pass the id to step()."""
+        span_id = self._rand(8).hex()
+        token = CURRENT_SPAN.set((self._trace_id, span_id))
+        try:
+            yield span_id
+        finally:
+            CURRENT_SPAN.reset(token)
+
     def step(
         self,
         *,
@@ -68,10 +85,11 @@ class Tracer:
         fault: str | None = None,
         model: dict[str, Any] | None = None,
         tool: dict[str, Any] | None = None,
+        span_id: str | None = None,
     ) -> None:
         self._emit(
-            "step", pattern=pattern, actor=actor, name=name, mark=mark, input=input, output=output,
-            note=note, status="fault" if fault else "ok", fault=fault, started_at=started_at,
+            "step", span_id=span_id, pattern=pattern, actor=actor, name=name, mark=mark, input=input,
+            output=output, note=note, status="fault" if fault else "ok", fault=fault, started_at=started_at,
             model=model, tool=tool,
         )  # fmt: skip
 
@@ -84,14 +102,20 @@ class Tracer:
         )  # fmt: skip
 
     def _emit(
-        self, kind: str, *, started_at: datetime, extra: dict[str, Any] | None = None, **f: Any
+        self,
+        kind: str,
+        *,
+        started_at: datetime,
+        extra: dict[str, Any] | None = None,
+        span_id: str | None = None,
+        **f: Any,
     ) -> None:
         self.n += 1
         duration = max(0, int((self._clock.now() - started_at).total_seconds() * 1000))
         record: dict[str, Any] = {
             **self._base, "kind": kind, "run_id": self.run_id, "n": self.n, **f,
             "started_at": stamp(started_at), "duration_ms": duration,
-            "trace_id": self._trace_id, "span_id": self._rand(8).hex(),
+            "trace_id": self._trace_id, "span_id": span_id or self._rand(8).hex(),
         }  # fmt: skip
         record["input"], record["output"] = cap(record["input"]), cap(record["output"])
         record.update(extra or {})

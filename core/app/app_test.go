@@ -1,9 +1,20 @@
 package app
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+
+	"github.com/ljammula/agent-approval-gate/core/api/apitest"
+	"github.com/ljammula/agent-approval-gate/core/api/mcpapi"
+	"github.com/ljammula/agent-approval-gate/core/auth"
 )
 
 func TestRoutesServeTheConsoleAndHealthWithoutATokenButNotTheAPI(t *testing.T) {
@@ -21,4 +32,57 @@ func TestRoutesServeTheConsoleAndHealthWithoutATokenButNotTheAPI(t *testing.T) {
 	if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/console/" {
 		t.Errorf("GET /console = %d %q, want a redirect to /console/", rec.Code, rec.Header().Get("Location"))
 	}
+}
+
+type traceparentTransport struct{ header string }
+
+func (t traceparentTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer "+apitest.AgentToken)
+	r.Header.Set("traceparent", t.header)
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+func TestProposeSpanIsAChildOfTheCallersTraceparent(t *testing.T) {
+	exp := tracetest.NewInMemoryExporter()
+	prev := otel.GetTracerProvider()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSyncer(exp)))
+	prevProp := otel.GetTextMapPropagator()
+	otel.SetTextMapPropagator(propagation.TraceContext{})
+	t.Cleanup(func() { otel.SetTracerProvider(prev); otel.SetTextMapPropagator(prevProp) })
+
+	rig := apitest.NewRig(t)
+	h, err := mcpapi.New(mcpapi.Deps{Gate: rig.Gate, Router: rig.Router, Reports: rig.Reports, Ledger: rig.Gate}, mcpapi.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(routes(http.NotFoundHandler(), auth.Require(rig.Tokens)(h)))
+	t.Cleanup(srv.Close)
+
+	const traceID, spanID = "0af7651916cd43dd8448eb211c80319c", "b7ad6b7169203331"
+	tr := &mcp.StreamableClientTransport{
+		Endpoint: srv.URL + "/mcp", DisableStandaloneSSE: true,
+		HTTPClient: &http.Client{Transport: traceparentTransport{"00-" + traceID + "-" + spanID + "-01"}},
+	}
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(context.Background(), tr, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	res, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "propose", Arguments: map[string]any{
+		"kind": "reset", "subject": map[string]any{"kind": "widget", "id": "w1"}, "reason": "stuck",
+		"evidence": []string{"e"}, "expect": map[string]string{"state": "on"}, "args": map[string]any{}, "client_key": "k1",
+	}})
+	if err != nil || res.IsError {
+		t.Fatalf("propose: %v %+v", err, res)
+	}
+	for _, s := range exp.GetSpans() {
+		if s.Name == "gate.propose" {
+			if s.Parent.SpanID().String() != spanID || s.SpanContext.TraceID().String() != traceID {
+				t.Errorf("gate.propose parent %s trace %s, want %s in %s", s.Parent.SpanID(), s.SpanContext.TraceID(), spanID, traceID)
+			}
+			return
+		}
+	}
+	t.Error("no gate.propose span")
 }

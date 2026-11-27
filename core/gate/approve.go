@@ -7,12 +7,20 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 // Approve records a person's yes and carries the action out: it re-reads the subject, refuses on
 // any mismatch with what the proposer saw, and has the kind act. The returned intervention is
 // executed, refused or failed.
 func (g *Gate) Approve(ctx context.Context, id uuid.UUID, by Principal, note string) (Intervention, error) {
+	ctx, span := startSpan(ctx, "gate.approve", attribute.String(attrIntervention, id.String()))
+	iv, err := g.approve(ctx, id, by, note)
+	endSpan(span, iv, err)
+	return iv, err
+}
+
+func (g *Gate) approve(ctx context.Context, id uuid.UUID, by Principal, note string) (Intervention, error) {
 	iv, err := g.decidable(ctx, id, by)
 	if err != nil {
 		return Intervention{}, err
@@ -93,24 +101,56 @@ func (g *Gate) execute(ctx context.Context, iv Intervention) (Status, string, ma
 	if !ok {
 		return StatusRefused, fmt.Sprintf("unknown action kind %q", iv.Kind), nil
 	}
+	seen, status, outcome := g.recheck(ctx, kind, iv)
+	if status != "" {
+		return status, outcome, nil
+	}
+	ctx, span := startSpan(ctx, "gate.execute", describe(iv)...)
+	status, outcome = act(ctx, kind, iv, seen)
+	span.SetAttributes(attribute.String(attrStatus, string(status)))
+	span.End()
+	if status != StatusExecuted {
+		return status, outcome, nil
+	}
+	return status, outcome, iv.Args
+}
+
+// recheck reads the subject and compares it with what the proposer saw. A status other than ""
+// is the final one, with its outcome text.
+func (g *Gate) recheck(ctx context.Context, kind ActionKind, iv Intervention) (Observed, Status, string) {
+	ctx, span := startSpan(ctx, "gate.recheck", describe(iv)...)
+	defer span.End()
 	seen, err := kind.Current(ctx, Proposal{
 		Kind: iv.Kind, Subject: iv.Subject, Reason: iv.Reason, Evidence: iv.Evidence,
 		Expect: iv.Expect, Args: iv.Args, ClientKey: iv.ClientKey,
 	})
+	status, outcome := recheckResult(iv, seen, err)
+	if status != "" {
+		span.SetAttributes(attribute.String(attrStatus, string(status)))
+	}
+	return seen, status, outcome
+}
+
+func recheckResult(iv Intervention, seen Observed, err error) (Status, string) {
 	switch {
 	case errors.Is(err, ErrSubjectNotFound):
-		return StatusRefused, err.Error(), nil
+		return StatusRefused, err.Error()
 	case err != nil:
-		return StatusFailed, "reading the subject: " + err.Error(), nil
+		return StatusFailed, "reading the subject: " + err.Error()
 	}
 	if why := mismatch(iv.Expect, seen); why != "" {
-		return StatusRefused, why, nil
+		return StatusRefused, why
 	}
+	return "", ""
+}
+
+// act has the kind carry out the action.
+func act(ctx context.Context, kind ActionKind, iv Intervention, seen Observed) (Status, string) {
 	switch err := kind.Execute(ctx, iv, seen, iv.DecidedBy); {
 	case errors.Is(err, ErrMoveRefused):
-		return StatusRefused, err.Error(), nil
+		return StatusRefused, err.Error()
 	case err != nil:
-		return StatusFailed, err.Error(), nil
+		return StatusFailed, err.Error()
 	}
-	return StatusExecuted, "ok", iv.Args
+	return StatusExecuted, "ok"
 }

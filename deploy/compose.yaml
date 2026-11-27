@@ -11,6 +11,20 @@ services:
       timeout: 2s
       retries: 30
     profiles: [delivery, support]
+  collector:
+    build:
+      context: ..
+      dockerfile: deploy/collector.Dockerfile
+    command:
+      - --config=/etc/otelcol/config.yaml
+      - --config=${AAG_COLLECTOR_OVERLAY:-/etc/otelcol/none.yaml}
+    environment:
+      LANGFUSE_HOST: ${LANGFUSE_HOST:-}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+  jaeger:
+    image: jaegertracing/jaeger:2.22.0
+    ports: ["127.0.0.1:${AAG_JAEGER_PORT:-16686}:16686"]
   delivery-server:
     build:
       context: ..
@@ -21,6 +35,7 @@ services:
     environment:
       AAG_DATABASE_URL: postgres://aag:aag@postgres:5432/aag?sslmode=disable
       AAG_DEV_TOKENS: /etc/aag/tokens.dev.json
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
     ports: ["127.0.0.1:8090:8090"]
     depends_on:
       postgres: {condition: service_healthy}
@@ -38,9 +53,11 @@ services:
       AAG_URL: http://delivery-server:8090/mcp
       AAG_TOKEN: dev-only-order-agent-token-0000000000000001
       AAG_MODEL: scripted:examples/delivery/agents/order_exceptions/scripted/demo.yaml
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+      AAG_TRACE_CONTENT: "1"
     volumes:
       - delivery-traces:/trace
-    command: ["uv", "run", "python", "-m", "aag", "work", "--spec", "examples/delivery/agents/order_exceptions/spec.yaml", "--trace-dir", "/trace"]
+    command: ["uv", "run", "--no-sync", "python", "-m", "aag", "work", "--spec", "examples/delivery/agents/order_exceptions/spec.yaml", "--trace-dir", "/trace"]
     depends_on:
       delivery-server: {condition: service_healthy}
     profiles: [delivery]
@@ -55,6 +72,7 @@ services:
     environment:
       AAG_DATABASE_URL: postgres://aag:aag@postgres:5432/aag?sslmode=disable
       AAG_DEV_TOKENS: /etc/aag/tokens.dev.json
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
     ports: ["127.0.0.1:8091:8090"]
     depends_on:
       postgres: {condition: service_healthy}
@@ -72,9 +90,11 @@ services:
       AAG_URL: http://support-server:8090/mcp
       AAG_TOKEN: dev-only-ticket-agent-token-000000000001
       AAG_MODEL: scripted:examples/support/agents/ticket_triage/scripted/demo.yaml
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+      AAG_TRACE_CONTENT: "1"
     volumes:
       - support-traces:/trace
-    command: ["uv", "run", "python", "-m", "aag", "work", "--spec", "examples/support/agents/ticket_triage/spec.yaml", "--trace-dir", "/trace"]
+    command: ["uv", "run", "--no-sync", "python", "-m", "aag", "work", "--spec", "examples/support/agents/ticket_triage/spec.yaml", "--trace-dir", "/trace"]
     depends_on:
       support-server: {condition: service_healthy}
     profiles: [support]
