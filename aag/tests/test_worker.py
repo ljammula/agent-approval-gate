@@ -106,7 +106,7 @@ async def test_an_unexpected_error_escalates_and_leaves_nothing_claimed(
         False,
     )
     assert run.gate.finishes[0][1] == "escalated"
-    assert run.gate.finishes[0][2].startswith("internal: KeyError")
+    assert run.gate.finishes[0][2] == "internal: internal error"
 
 
 @pytest.mark.parametrize(
@@ -270,10 +270,12 @@ async def test_off_list_kind_is_never_sent() -> None:
     assert run.gate.finishes[0][1] == "escalated" and run.gate.finishes[0][2].startswith("guardrail:")
 
 
-async def test_gate_denial_escalates_with_the_gates_text() -> None:
+async def test_gate_denial_escalates_with_the_runtimes_own_text() -> None:
     run = await run_widget([PROPOSE], deny_propose="agent may not propose reset")
     assert run.result is not None and run.result.fault == "gate_denied"
-    assert run.gate.finishes == [("t1", "escalated", "agent may not propose reset")]
+    assert run.gate.finishes == [
+        ("t1", "escalated", "the gate denied the reset proposal; its reason is in the ledger")
+    ]
 
 
 async def test_finish_failing_is_retried_three_times_then_left_claimed() -> None:

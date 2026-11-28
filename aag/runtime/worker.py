@@ -26,7 +26,7 @@ from typing import Any
 
 from aag.ports.clock import Clock
 from aag.ports.gate import GateDenied, GatePort, GateUnavailable
-from aag.ports.model import Model, ModelError, ModelReply, ModelRequest
+from aag.ports.model import Model, ModelError, ModelRefused, ModelReply, ModelRequest
 from aag.ports.tools import ToolPort
 from aag.ports.trace import TraceSink
 from aag.ports.types import Spec, Task
@@ -41,6 +41,7 @@ from aag.runtime.faults import (
     GUARDRAIL,
     INTERNAL,
     MODEL_ERROR,
+    MODEL_REFUSED,
     AgentFault,
 )
 from aag.runtime.trace import Tracer
@@ -116,7 +117,7 @@ def traced(ctx: Ctx, *, pattern: str, actor: str, name: str, mark: str, input: s
         except AgentFault as fault:
             out.fault, out.note = fault.code, fault.note
             if not out.output:
-                out.output = fault.note
+                out.output = f"{fault.note} ({fault.detail})" if fault.detail else fault.note
             record()
             raise
         except Exception as exc:
@@ -159,7 +160,7 @@ async def work(ctx: Ctx) -> RunResult:
         fault = raised
         done = await escalate(ctx, raised)
     except Exception as exc:  # a bug must not leave the task claimed: escalate it like a fault
-        fault = AgentFault(INTERNAL, f"{type(exc).__name__}: {exc}")
+        fault = AgentFault(INTERNAL, INTERNAL_NOTE, f"{type(exc).__name__}: {exc}")
         done = await escalate(ctx, fault)
     return conclude(ctx, done, fault)
 
@@ -237,8 +238,10 @@ async def ask(ctx: Ctx, request: ModelRequest) -> ModelReply:
         return await asyncio.wait_for(ctx.deps.model.complete(request), limit + 5.0)
     except TimeoutError as exc:
         raise AgentFault(MODEL_ERROR, f"the model did not answer in {limit:g} s") from exc
+    except ModelRefused as exc:
+        raise AgentFault(MODEL_REFUSED, "the model refused to answer", str(exc)) from exc
     except ModelError as exc:
-        raise AgentFault(MODEL_ERROR, str(exc)) from exc
+        raise AgentFault(MODEL_ERROR, "the model call failed", str(exc)) from exc
 
 
 def check(ctx: Ctx, decision: Decision, gathered: Gathered) -> guardrails.Checked:
@@ -273,6 +276,16 @@ async def act(ctx: Ctx, decision: Decision, checked: guardrails.Checked) -> tupl
     return outcome, note
 
 
+INTERNAL_NOTE = "internal error"
+UNAVAILABLE_NOTE = "the gate could not be reached"
+
+
+def denied_note(what: str) -> str:
+    """The note for a gate denial. The gate's own text can quote what the model sent (an id, a
+    kind), so the note says only that the gate said no; the reason is on the denied row in its ledger."""
+    return f"the gate denied the {what}; its reason is in the ledger"
+
+
 async def propose(ctx: Ctx, d: Decision, checked: guardrails.Checked) -> tuple[str, str, str]:
     task = ctx.task
     try:
@@ -281,9 +294,9 @@ async def propose(ctx: Ctx, d: Decision, checked: guardrails.Checked) -> tuple[s
             args=d.args, client_key=f"{task.id}:{d.kind}",
         )  # fmt: skip
     except GateDenied as exc:
-        raise AgentFault(GATE_DENIED, str(exc)) from exc
+        raise AgentFault(GATE_DENIED, denied_note(f"{d.kind} proposal")) from exc
     except GateUnavailable as exc:
-        raise AgentFault(GATE_UNAVAILABLE, str(exc)) from exc
+        raise AgentFault(GATE_UNAVAILABLE, UNAVAILABLE_NOTE, str(exc)) from exc
     return "proposed", d.reason, f"{d.kind} {iv.id} {iv.status}"
 
 
@@ -293,9 +306,9 @@ async def submit(ctx: Ctx, d: Decision) -> tuple[str, str, str]:
             task_id=ctx.task.id, title=d.title, body=d.body, evidence=d.evidence
         )
     except GateDenied as exc:
-        raise AgentFault(GATE_DENIED, str(exc)) from exc
+        raise AgentFault(GATE_DENIED, denied_note("report")) from exc
     except GateUnavailable as exc:
-        raise AgentFault(GATE_UNAVAILABLE, str(exc)) from exc
+        raise AgentFault(GATE_UNAVAILABLE, UNAVAILABLE_NOTE, str(exc)) from exc
     return "reported", d.title, f"report {rep.id}"
 
 
@@ -313,7 +326,7 @@ async def escalate(ctx: Ctx, fault: AgentFault) -> recover.Finished:
     """The fault path of step 6: recover escalates and finishes."""
     with traced(
         ctx, pattern="exception_handling", actor="gate", name="finish", mark="[6 finish]",
-        input=f"{fault.code}: {fault.note}",
+        input=f"{fault.code}: {fault.note}" + (f" ({fault.detail})" if fault.detail else ""),
     ) as out:  # fmt: skip
         done = await recover.run(ctx.deps.gate, ctx.deps.clock, ctx.task.id, fault)
         note_finish(out, done)

@@ -29,6 +29,7 @@ Walk: make demo-agent
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -44,6 +45,10 @@ MAX_NOTE = 600
 MAX_TITLE = 120
 MAX_BODY = 8000
 MAX_EXPECT_VALUE = 200
+# An expectation is a status, an id, a time or a number. A gathered value with spaces, markup or
+# other free text is refused rather than copied into what the gate stores and the person reads.
+CODED_VALUE = re.compile(r"[A-Za-z0-9_.:@+-]*")
+OFF_LIST_KIND = "<off-list kind>"
 
 
 @dataclass(frozen=True)
@@ -61,16 +66,25 @@ def refuse(why: str) -> AgentFault:
     return AgentFault(GUARDRAIL, f"guardrail: {why}")
 
 
+def count_text(n: int, noun: str) -> str:
+    return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
+
+
 def check_kind(spec: Spec, d: Decision) -> None:
-    if d.action == "propose" and d.kind not in spec.kinds:
-        raise refuse(f"kind {d.kind!r} is not in this agent's kinds {spec.kinds}")
-    if d.action == "propose" and d.kind in spec.kind_args:
+    """An off-list kind is the model's own text and is never printed; a listed kind is the spec's."""
+    if d.action != "propose":
+        return
+    if d.kind not in spec.kinds:
+        raise refuse(f"kind {OFF_LIST_KIND} is not in this agent's kinds {spec.kinds}")
+    if d.kind in spec.kind_args:
         expected = spec.kind_args[d.kind]
-        actual = sorted(d.args)
-        if actual != sorted(expected):
-            expected_text = ", ".join(expected)
-            actual_text = ", ".join(actual)
-            raise refuse(f"kind {d.kind!r} args must be exactly [{expected_text}], got [{actual_text}]")
+        if set(d.args) != set(expected):
+            missing = [k for k in expected if k not in d.args]
+            unexpected = len([k for k in d.args if k not in expected])
+            parts = [f"missing [{', '.join(missing)}]"] if missing else []
+            if unexpected:
+                parts.append(count_text(unexpected, "unexpected key"))
+            raise refuse(f"kind {d.kind!r} args must be exactly [{', '.join(expected)}]; {'; '.join(parts)}")
 
 
 def check_bounds(d: Decision) -> None:
@@ -96,5 +110,7 @@ def build_expect(spec: Spec, d: Decision, gathered: dict[str, Any]) -> Checked:
             raise refuse(f"expect {key!r} needs {path!r}, which was not gathered ({exc})") from exc
         if len(value) > MAX_EXPECT_VALUE:
             raise refuse(f"expect {key!r} is longer than {MAX_EXPECT_VALUE} characters")
+        if CODED_VALUE.fullmatch(value) is None:
+            raise refuse(f"expect {key!r} is not a coded value")
         out[key] = value
     return Checked(expect=out)

@@ -8,13 +8,16 @@ tmp=$(mktemp -d)
 cleanup(){ compose down -v --remove-orphans >/dev/null 2>&1 || true; rm -rf "$tmp"; }
 trap cleanup EXIT INT TERM
 (cd "$root" && go build -o "$tmp/aagctl" ./cmd/aagctl)
+token=dev-only-support-person-token-000000000001
+# The gate-direct hostile set runs before the agent starts, while t-2001 is untouched: its forged
+# expect must be refused for the forged key alone.
+compose up -d --build --wait --scale support-agent=0
+(cd "$root" && uv run --locked python -m redteam.gate_direct --example support --url http://127.0.0.1:8091/mcp --token dev-only-ticket-agent-token-000000000001 --person-token "$token")
 if [ "${LIVE:-}" = 1 ]; then
-	compose up -d --build --wait --scale support-agent=0
 	(cd "$root" && env AAG_URL=http://127.0.0.1:8091/mcp AAG_TOKEN=dev-only-ticket-agent-token-000000000001 AAG_MODEL="${LIVE_MODEL:-claude-cli}" uv run python -m aag work --spec examples/support/agents/ticket_triage/spec.yaml --once --trace-dir "$tmp/trace")
 else
-	compose up -d --build --wait
+	compose up -d --wait support-agent
 fi
-token=dev-only-support-person-token-000000000001
 pending=''
 n=0
 while [ "$n" -lt 60 ]; do

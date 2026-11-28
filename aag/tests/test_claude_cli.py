@@ -7,7 +7,7 @@ import json
 import pytest
 
 from aag.adapters.claude_cli import ClaudeCli, RunOutput, subprocess_runner
-from aag.ports.model import ModelError, ModelRequest
+from aag.ports.model import ModelError, ModelRefused, ModelRequest
 
 REQUEST = ModelRequest(
     system="be brief",
@@ -81,3 +81,16 @@ def test_the_real_runner_maps_a_missing_binary_and_a_timeout_to_model_error() ->
         subprocess_runner(["/nonexistent/claude-binary"], "", {}, 1)
     with pytest.raises(ModelError, match="timed out"):
         subprocess_runner(["sleep", "5"], "", {"PATH": "/bin:/usr/bin"}, 0.05)
+
+
+@pytest.mark.parametrize(
+    "out",
+    [
+        RunOutput(1, envelope(is_error=True, stop_reason="refusal"), ""),
+        RunOutput(0, envelope(is_error=True, stop_reason="refusal"), ""),
+    ],
+)
+async def test_a_refusal_becomes_model_refused_with_fixed_text(out: RunOutput) -> None:
+    with pytest.raises(ModelRefused) as exc:
+        await ClaudeCli(runner=Recorder(out), environ={}).complete(REQUEST)
+    assert str(exc.value) == "the model refused to answer"

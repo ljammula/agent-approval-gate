@@ -4,3 +4,6 @@ __pycache__/
 .mypy_cache/
 .pytest_cache/
 .import_linter_cache/
+redteam/results/promptfoo-raw.json
+redteam/results/smoke/
+redteam/.promptfoo/

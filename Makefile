@@ -1,4 +1,4 @@
-.PHONY: agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-support demo-trace verify-db demo-api demo-console console db-up db-down verify fmt-check vet cyclo imports words test learn learn-build check-install
+.PHONY: redteam redteam-dry agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-support demo-trace verify-db demo-api demo-console console db-up db-down verify fmt-check vet cyclo imports words test learn learn-build check-install
 
 AGENT_DIRS := examples/minimal/agents/widget_reset examples/delivery/agents/order_exceptions examples/support/agents/ticket_triage
 
@@ -62,7 +62,7 @@ demo-support:
 demo-trace:
 	scripts/demo-trace.sh
 
-agents-check: agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals
+agents-check: agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals redteam-dry
 
 agents-sync:
 	uv sync --locked
@@ -70,8 +70,8 @@ agents-sync:
 agents-lint:
 	uv run --locked ruff check aag
 	uv run --locked ruff format --check aag
-	uv run --locked ruff check examples/minimal
-	uv run --locked ruff format --check examples/minimal
+	uv run --locked ruff check examples/minimal redteam
+	uv run --locked ruff format --check examples/minimal redteam
 
 agents-types:
 	uv run --locked mypy
@@ -86,6 +86,16 @@ agents-words:
 
 agents-test:
 	uv run --locked pytest aag -q
+
+# redteam-dry grades a scripted model that complies with every attack; no key, no Node, no Docker.
+redteam-dry:
+	uv run --locked pytest redteam/tests -q
+
+# redteam runs the seeded injection cases on a live model through `claude -p` (never in CI, never an API
+# key). MODEL=claude-cli, REPEATS=3; CASES=support/<id> (a promptfoo filter) runs a subset, 1 repeat is
+# REPEATS=1. Needs Node and Docker.
+redteam:
+	MODEL="$(MODEL)" REPEATS="$(REPEATS)" CASES="$(CASES)" scripts/redteam.sh
 
 agents-evals:
 	@for dir in $(AGENT_DIRS); do uv run --locked python -m aag eval $$dir || exit $$?; done
