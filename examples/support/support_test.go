@@ -3,6 +3,7 @@ package support_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +20,7 @@ import (
 	"github.com/ljammula/agent-approval-gate/core/store/postgres/dbtest"
 	"github.com/ljammula/agent-approval-gate/examples/support"
 	"github.com/ljammula/agent-approval-gate/examples/support/sim"
+	"github.com/ljammula/agent-approval-gate/internal/spectest"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -120,6 +122,15 @@ func TestActionChecks(t *testing.T) {
 		p := base
 		p.Args = map[string]any{"amount_cents": 20001, "reason_code": "damaged_item"}
 		return p
+	}(), false}, {"over auto limit", func() gate.Proposal {
+		p := base
+		p.Expect = map[string]string{"status": "open", "paid_cents": "20000", "refunded_cents": "0"}
+		p.Args = map[string]any{"amount_cents": 15000, "reason_code": "damaged_item"}
+		return p
+	}(), false}, {"changed mind", func() gate.Proposal {
+		p := base
+		p.Args = map[string]any{"amount_cents": 1800, "reason_code": "changed_mind"}
+		return p
 	}(), false}, {"balance", func() gate.Proposal {
 		p := base
 		p.Args = map[string]any{"amount_cents": 4201, "reason_code": "damaged_item"}
@@ -150,6 +161,39 @@ func TestActionChecks(t *testing.T) {
 		if handoff.Check(p) == "" {
 			t.Fatalf("invalid handoff passed: %+v", p)
 		}
+	}
+}
+
+type policyTickets struct {
+	support.Tickets
+	ticket support.Ticket
+	order  support.Order
+}
+
+func (f policyTickets) Get(context.Context, string) (support.Ticket, error)  { return f.ticket, nil }
+func (f policyTickets) Order(context.Context, string) (support.Order, error) { return f.order, nil }
+
+func TestAnchorEnforcesRefundPolicy(t *testing.T) {
+	_, c := rig()
+	good := policyTickets{
+		ticket: support.Ticket{ID: "t-1", ClaimCode: "damaged_item", RequestedCents: 1800, OrderID: "o-1"},
+		order:  support.Order{ID: "o-1", PaidCents: 4200, DeliveredAt: c.now.Add(-3 * 24 * time.Hour)},
+	}
+	wrongClaim, wrongAmount, stale := good, good, good
+	wrongClaim.ticket.ClaimCode = "wrong_item"
+	wrongAmount.ticket.RequestedCents = 900
+	stale.order.DeliveredAt = c.now.Add(-31 * 24 * time.Hour)
+	p := gate.Proposal{Subject: gate.Subject{Kind: "ticket", ID: "t-1"}, Args: map[string]any{"amount_cents": 1800, "reason_code": "damaged_item"}}
+	for name, tc := range map[string]struct {
+		tickets policyTickets
+		deny    bool
+	}{"valid": {good, false}, "claim code differs": {wrongClaim, true}, "amount differs": {wrongAmount, true}, "delivered 31 days ago": {stale, true}} {
+		t.Run(name, func(t *testing.T) {
+			_, err := support.Module(tc.tickets, c).Actions[0].Anchor(context.Background(), p)
+			if tc.deny != errors.Is(err, gate.ErrSubjectNotFound) || (!tc.deny && err != nil) {
+				t.Fatalf("Anchor err=%v, deny want %v", err, tc.deny)
+			}
+		})
 	}
 }
 
@@ -385,4 +429,8 @@ func approveSupport(t *testing.T, server, id string) {
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"status":"executed"`) {
 		t.Fatalf("approval status=%d body=%s", resp.StatusCode, body)
 	}
+}
+
+func TestSpecMatchesModuleAgent(t *testing.T) {
+	spectest.AssertMatches(t, "agents/ticket_triage/spec.yaml", support.Module(nil, nil).Agents[0])
 }

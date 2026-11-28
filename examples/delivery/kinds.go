@@ -103,6 +103,9 @@ func (a action) Execute(ctx context.Context, iv gate.Intervention, seen gate.Obs
 		ok = a.orders.Unassign(ctx, iv.Subject.ID, seen["status"], seen["courier_id"])
 	case AssignKind:
 		id, _ := iv.Args["courier_id"].(string)
+		if !courierExists(ctx, a.orders, iv.Subject.ID, id) {
+			return gate.Refused("courier no longer available")
+		}
 		ok = a.orders.Assign(ctx, iv.Subject.ID, seen["status"], seen["courier_id"], id)
 	case CancelKind:
 		ok = a.orders.Cancel(ctx, iv.Subject.ID, seen["status"], seen["courier_id"])

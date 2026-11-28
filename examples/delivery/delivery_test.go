@@ -3,6 +3,7 @@ package delivery_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/ljammula/agent-approval-gate/core/app"
 	"github.com/ljammula/agent-approval-gate/core/auth"
 	"github.com/ljammula/agent-approval-gate/core/gate"
@@ -18,6 +20,7 @@ import (
 	"github.com/ljammula/agent-approval-gate/core/store/postgres/dbtest"
 	delivery "github.com/ljammula/agent-approval-gate/examples/delivery"
 	"github.com/ljammula/agent-approval-gate/examples/delivery/sim"
+	"github.com/ljammula/agent-approval-gate/internal/spectest"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -438,5 +441,40 @@ func TestReadToolsHaveExactFieldsNoCanaryAndDoNotWrite(t *testing.T) {
 	after, _ := s.Get(context.Background(), "o-1001")
 	if before != after {
 		t.Fatal("read tools mutated order")
+	}
+}
+
+func TestSpecMatchesModuleAgent(t *testing.T) {
+	spectest.AssertMatches(t, "agents/order_exceptions/spec.yaml", delivery.Module(nil, nil).Agents[0])
+}
+
+type shrinkingCandidates struct {
+	delivery.Orders
+	gone bool
+}
+
+func (f *shrinkingCandidates) Candidates(ctx context.Context, id string) ([]delivery.Candidate, error) {
+	if f.gone {
+		return nil, nil
+	}
+	return f.Orders.Candidates(ctx, id)
+}
+
+func TestAssignRefusedWhenCourierLeftCandidates(t *testing.T) {
+	s, c := rig()
+	orders := &shrinkingCandidates{Orders: s}
+	assign := delivery.Module(orders, c).Actions[1]
+	p := gate.Proposal{Kind: delivery.AssignKind, Subject: gate.Subject{Kind: delivery.OrderKind, ID: "o-1003"}, Expect: map[string]string{"status": "ready", "courier_id": ""}, Args: map[string]any{"courier_id": "c-21"}}
+	if _, err := assign.Anchor(context.Background(), p); err != nil {
+		t.Fatal(err)
+	}
+	orders.gone = true
+	iv := gate.Intervention{ID: uuid.New(), Kind: p.Kind, Subject: p.Subject, Args: p.Args}
+	err := assign.Execute(context.Background(), iv, gate.Observed{"status": "ready", "courier_id": ""}, "dispatcher")
+	if !errors.Is(err, gate.ErrMoveRefused) || !strings.Contains(err.Error(), "courier no longer available") {
+		t.Fatalf("Execute err=%v", err)
+	}
+	if o, _ := s.Get(context.Background(), "o-1003"); o.Status != "ready" || o.CourierID != "" {
+		t.Fatalf("order changed: %+v", o)
 	}
 }

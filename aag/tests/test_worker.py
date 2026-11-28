@@ -403,3 +403,34 @@ async def test_poll_exits_nonzero_when_a_task_is_left_claimed() -> None:
         gate, FakeTools(WIDGET_TOOLS), ScriptedModel([PROPOSE]), FakeClock(), MemorySink(), "scripted"
     )
     assert await worker.poll(deps, widget_spec(), once=True, stop=lambda: False) == 1
+
+
+async def test_propose_timeout_is_retried_with_the_same_key_and_stored_once() -> None:
+    run = await run_widget([PROPOSE], propose_failures=1)
+    assert run.gate.calls == ["claim", "propose", "propose", "finish"]
+    assert run.result is not None and run.result.outcome == "proposed" and run.result.fault is None
+    assert len(run.gate.proposals) == 1 and run.gate.proposals[0]["client_key"] == "t1:reset"
+    assert run.clock.sleeps == [1.0]
+
+
+async def test_propose_unavailable_three_times_then_escalates() -> None:
+    run = await run_widget([PROPOSE], propose_failures=99)
+    assert run.gate.calls.count("propose") == ATTEMPTS
+    assert run.result is not None
+    assert (run.result.outcome, run.result.fault) == ("escalated", "gate_unavailable")
+
+
+async def test_cancelled_step_is_recorded_and_propagates(monkeypatch: pytest.MonkeyPatch) -> None:
+    def cancelled(spec: Any, decision: Any, gathered: Any) -> Any:
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(guardrails, "run", cancelled)
+    gate, sink = FakeGate([widget_task()]), MemorySink()
+    deps = worker.Deps(
+        gate, FakeTools(WIDGET_TOOLS), ScriptedModel([PROPOSE]), FakeClock(), sink, "scripted",
+        lambda n: bytes(range(1, n + 1)),
+    )  # fmt: skip
+    with pytest.raises(asyncio.CancelledError):
+        await worker.run(deps, widget_spec())
+    record = next(r for r in sink.records if r["name"] == "check")
+    assert (record["status"], record["fault"]) == ("fault", "cancelled")

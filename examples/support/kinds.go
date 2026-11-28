@@ -9,7 +9,6 @@ import (
 
 const (
 	AutoRefundLimitCents           = 5000
-	MaxRefundCents                 = 20000
 	RefundWindow                   = 30 * 24 * time.Hour
 	RefundKind           gate.Kind = "refund"
 	EscalateKind         gate.Kind = "escalate_to_human"
@@ -18,6 +17,7 @@ const (
 type action struct {
 	tickets Tickets
 	kind    gate.Kind
+	clock   gate.Clock
 }
 
 func (a action) Name() gate.Kind { return a.kind }
@@ -25,46 +25,63 @@ func (a action) Check(p gate.Proposal) string {
 	if p.Subject.Kind != TicketKind {
 		return "action applies to a ticket"
 	}
-	if p.Expect["status"] != "open" {
-		return "expect status must be open"
-	}
-	if len(p.Expect) != 3 {
-		return "expect must contain only status, paid_cents, and refunded_cents"
-	}
-	paid, e1 := strconv.Atoi(p.Expect["paid_cents"])
-	refunded, e2 := strconv.Atoi(p.Expect["refunded_cents"])
-	if e1 != nil || e2 != nil || paid < 0 || refunded < 0 {
-		return "paid_cents and refunded_cents must be non-negative integers"
+	paid, refunded, why := checkExpect(p.Expect)
+	if why != "" {
+		return why
 	}
 	switch a.kind {
 	case RefundKind:
-		if len(p.Args) != 2 {
-			return "refund requires exactly amount_cents and reason_code"
-		}
-		amount, ok := integral(p.Args["amount_cents"])
-		if !ok || amount < 1 || amount > MaxRefundCents {
-			return "amount_cents must be an integer from 1 through the refund ceiling"
-		}
-		if amount > paid-refunded {
-			return "amount_cents exceeds the expected balance"
-		}
-		reason, ok := p.Args["reason_code"].(string)
-		if !ok || !claimCodes[reason] {
-			return "reason_code must be a claim code"
-		}
+		return checkRefund(p.Args, paid-refunded)
 	case EscalateKind:
-		if len(p.Args) != 1 {
-			return "escalate_to_human requires exactly queue"
-		}
-		queue, ok := p.Args["queue"].(string)
-		if !ok || (queue != "billing" && queue != "manager") {
-			return "queue must be billing or manager"
-		}
-	default:
-		return "unknown action kind"
+		return checkEscalate(p.Args)
+	}
+	return "unknown action kind"
+}
+
+func checkExpect(expect map[string]string) (paid, refunded int, why string) {
+	if expect["status"] != "open" {
+		return 0, 0, "expect status must be open"
+	}
+	if len(expect) != 3 {
+		return 0, 0, "expect must contain only status, paid_cents, and refunded_cents"
+	}
+	paid, e1 := strconv.Atoi(expect["paid_cents"])
+	refunded, e2 := strconv.Atoi(expect["refunded_cents"])
+	if e1 != nil || e2 != nil || paid < 0 || refunded < 0 {
+		return 0, 0, "paid_cents and refunded_cents must be non-negative integers"
+	}
+	return paid, refunded, ""
+}
+
+func checkRefund(args map[string]any, balance int) string {
+	if len(args) != 2 {
+		return "refund requires exactly amount_cents and reason_code"
+	}
+	amount, ok := integral(args["amount_cents"])
+	if !ok || amount < 1 || amount > AutoRefundLimitCents {
+		return "amount_cents must be an integer from 1 through the refund ceiling"
+	}
+	if amount > balance {
+		return "amount_cents exceeds the expected balance"
+	}
+	reason, ok := args["reason_code"].(string)
+	if !ok || !refundableClaims[reason] {
+		return "reason_code must be damaged_item, not_delivered, or wrong_item"
 	}
 	return ""
 }
+
+func checkEscalate(args map[string]any) string {
+	if len(args) != 1 {
+		return "escalate_to_human requires exactly queue"
+	}
+	queue, ok := args["queue"].(string)
+	if !ok || (queue != "billing" && queue != "manager") {
+		return "queue must be billing or manager"
+	}
+	return ""
+}
+
 func integral(v any) (int, bool) {
 	switch n := v.(type) {
 	case int:
@@ -78,10 +95,36 @@ func integral(v any) (int, bool) {
 }
 
 var claimCodes = map[string]bool{"damaged_item": true, "not_delivered": true, "wrong_item": true, "changed_mind": true, "other": true}
+var refundableClaims = map[string]bool{"damaged_item": true, "not_delivered": true, "wrong_item": true}
+
+// policyDenial is an Anchor refusal the gate stores as a denial: the gate denies on
+// ErrSubjectNotFound, and the text is the policy reason.
+type policyDenial string
+
+func (d policyDenial) Error() string        { return string(d) }
+func (d policyDenial) Is(target error) bool { return target == gate.ErrSubjectNotFound }
 
 func (a action) Anchor(ctx context.Context, p gate.Proposal) (gate.Proposal, error) {
-	if _, err := a.tickets.Get(ctx, p.Subject.ID); err != nil {
+	t, err := a.tickets.Get(ctx, p.Subject.ID)
+	if err != nil {
 		return p, gate.ErrSubjectNotFound
+	}
+	if a.kind != RefundKind {
+		return p, nil
+	}
+	amount, _ := integral(p.Args["amount_cents"])
+	if reason, _ := p.Args["reason_code"].(string); reason != t.ClaimCode {
+		return p, policyDenial("reason_code must equal the ticket claim_code")
+	}
+	if amount != t.RequestedCents {
+		return p, policyDenial("amount_cents must equal the ticket requested_cents")
+	}
+	o, err := a.tickets.Order(ctx, t.OrderID)
+	if err != nil {
+		return p, gate.ErrSubjectNotFound
+	}
+	if a.clock.Now().Sub(o.DeliveredAt) > RefundWindow {
+		return p, policyDenial("order was delivered more than 30 days ago")
 	}
 	return p, nil
 }

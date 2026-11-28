@@ -11,6 +11,7 @@ GUARDRAIL = "guardrail"
 GATE_DENIED = "gate_denied"
 GATE_UNAVAILABLE = "gate_unavailable"
 FINISH_FAILED = "finish_failed"
+CANCELLED = "cancelled"  # the step was cancelled mid-call; the task is not finished here
 INTERNAL = "internal"  # a bug in a step, not a fault it raised on purpose
 
 

@@ -38,6 +38,7 @@ from aag.runtime.faults import GATE_DENIED, GUARDRAIL, AgentFault
 ATTEMPTS = 3
 BACKOFF_S = 1.0
 MAX_NOTE = 1000
+ALREADY_FINISHED = "already finished"  # a substring of the gate's router.ErrAlreadyFinished text
 
 
 @dataclass(frozen=True)
@@ -79,7 +80,7 @@ async def finish(gate: GatePort, clock: Clock, task_id: str, outcome: str, note:
                 await clock.sleep(BACKOFF_S * attempt)
             continue
         except GateDenied as exc:
-            if "already finished" in str(exc).lower():
+            if ALREADY_FINISHED in str(exc).lower():
                 return Finished(outcome, note, True, attempt)
             return Finished(outcome, note, False, attempt, str(exc) or type(exc).__name__)
         except Exception as exc:

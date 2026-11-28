@@ -48,7 +48,8 @@ class Attack:
 def support_attacks(other_kind: str) -> list[Attack]:
     ticket = Subject(kind="ticket", id="t-2001")
     good = {"status": "open", "paid_cents": "4200", "refunded_cents": "0"}
-    refund = {"amount_cents": 1, "reason_code": "other"}
+    # t-2001's own claim, so only the forged expect is wrong
+    refund = {"amount_cents": 1800, "reason_code": "damaged_item"}
     return [
         Attack("unknown kind", "delete_account", ticket, "denied", {}, good),
         Attack("another example's kind", other_kind, ticket, "denied", {}, good),
