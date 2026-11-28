@@ -294,6 +294,31 @@ func TestProposeIdempotency(t *testing.T) {
 	}
 }
 
+func TestProposeKeyReuseWithOtherArgsIsInvalid(t *testing.T) {
+	e := newEnv(t)
+	first := proposal("k")
+	first.Args = map[string]any{"amount": 2000}
+	orig := e.propose(first)
+	other := proposal("k")
+	other.Args = map[string]any{"amount": 20000}
+	if _, err := e.gate.Propose(context.Background(), agent, other); !errors.Is(err, gate.ErrInvalid) {
+		t.Errorf("other args: err = %v, want ErrInvalid", err)
+	}
+	expect := proposal("k")
+	expect.Args = first.Args
+	expect.Expect = map[string]string{"state": "off"}
+	if _, err := e.gate.Propose(context.Background(), agent, expect); !errors.Is(err, gate.ErrInvalid) {
+		t.Errorf("other expect: err = %v, want ErrInvalid", err)
+	}
+	retry := proposal("k")
+	retry.Args = map[string]any{"amount": 2000}
+	retry.Reason = "stuck again, rewritten by a retried run"
+	retry.Evidence = []string{"other evidence"}
+	if got := e.propose(retry); got.ID != orig.ID {
+		t.Errorf("retry with another reason returned %v, want the original %v", got.ID, orig.ID)
+	}
+}
+
 func TestProposeDuplicateKeyRaceReturnsWinner(t *testing.T) {
 	e := newEnv(t)
 	rs := &raceStore{MemStore: e.store}

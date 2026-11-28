@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"go.opentelemetry.io/otel"
@@ -15,6 +16,7 @@ import (
 	"github.com/ljammula/agent-approval-gate/core/api/apitest"
 	"github.com/ljammula/agent-approval-gate/core/api/mcpapi"
 	"github.com/ljammula/agent-approval-gate/core/auth"
+	"github.com/ljammula/agent-approval-gate/core/gate"
 )
 
 func TestRoutesServeTheConsoleAndHealthWithoutATokenButNotTheAPI(t *testing.T) {
@@ -85,4 +87,10 @@ func TestProposeSpanIsAChildOfTheCallersTraceparent(t *testing.T) {
 		}
 	}
 	t.Error("no gate.propose span")
+}
+
+func TestShutdownWaitsForARunningApproval(t *testing.T) {
+	if want := gate.ExecuteTimeout + 10*time.Second; ShutdownTimeout != want {
+		t.Errorf("ShutdownTimeout = %v, want gate.ExecuteTimeout + 10s = %v", ShutdownTimeout, want)
+	}
 }

@@ -41,6 +41,11 @@ type Store interface {
 	// ErrNotFound, ErrNotPending when the row is claimed or finished, and ErrExpired when
 	// !at.Before(ExpiresAt).
 	Claim(ctx context.Context, id uuid.UUID, by, note string, at time.Time) error
+	// Reject records a person's no in one conditional write: status rejected with the decider,
+	// note and time, only when the row is pending, unclaimed and not expired at at. ErrNotPending
+	// when the row is claimed or finished, ErrExpired when !at.Before(ExpiresAt), ErrNotFound
+	// when it does not exist.
+	Reject(ctx context.Context, id uuid.UUID, by, note string, at time.Time) (Intervention, error)
 	// Complete ends a claimed, still pending row; ErrNotPending otherwise.
 	Complete(ctx context.Context, id uuid.UUID, c Completion) (Intervention, error)
 }

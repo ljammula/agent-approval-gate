@@ -89,11 +89,14 @@ func routes(v1, mcp http.Handler) *http.ServeMux {
 	return mux
 }
 
-// Main loads development settings, migrates Postgres, builds the module, and serves it.
-func Main(name string, build func(gate.Clock) (Module, error)) {
+// Main loads development settings, migrates Postgres, builds the module, and serves it. It
+// returns the error that stopped it, so the caller's deferred calls (span flushes) run before
+// it exits.
+func Main(name string, build func(gate.Clock) (Module, error)) error {
 	if err := mainRun(name, build); err != nil {
-		log.Fatalf("%s: %v", name, err)
+		return fmt.Errorf("%s: %w", name, err)
 	}
+	return nil
 }
 
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
@@ -114,6 +117,10 @@ func LoopbackAddr(addr string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+// ShutdownTimeout is how long Serve lets running requests finish: an approval in flight may
+// run a kind's Execute for up to gate.ExecuteTimeout.
+const ShutdownTimeout = gate.ExecuteTimeout + 10*time.Second
+
 func Serve(ctx context.Context, addr string, h http.Handler) error {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -128,7 +135,7 @@ func Serve(ctx context.Context, addr string, h http.Handler) error {
 		return err
 	case <-ctx.Done():
 	}
-	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	shutdown, cancel := context.WithTimeout(context.Background(), ShutdownTimeout)
 	defer cancel()
 	return srv.Shutdown(shutdown)
 }

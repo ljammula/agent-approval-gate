@@ -1,6 +1,7 @@
 package main
 
 import (
+	"log"
 	"os"
 
 	"github.com/ljammula/agent-approval-gate/core/auth"
@@ -11,8 +12,16 @@ import (
 )
 
 func main() {
+	if err := run(); err != nil {
+		log.Print(err)
+		os.Exit(1)
+	}
+}
+
+// run keeps the deferred telemetry flush ahead of the exit in main.
+func run() error {
 	defer telemetry.Start("aag-dev")()
-	app.Main("aag-dev", func(clk gate.Clock) (app.Module, error) { return widgetModule(clk), nil })
+	return app.Main("aag-dev", func(clk gate.Clock) (app.Module, error) { return widgetModule(clk), nil })
 }
 func isLoopbackAddr(addr string) bool { return app.LoopbackAddr(addr) }
 func loadTokens(path string) (*auth.DevTokens, error) {

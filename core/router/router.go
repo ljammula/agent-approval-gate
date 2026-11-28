@@ -99,8 +99,8 @@ func (r *Router) claim(ctx context.Context, c Candidate, now time.Time) (task *T
 }
 
 // Finish records how the agent ended its task. ErrBadOutcome, ErrNoteTooLong,
-// gate.ErrNoPrincipal, ErrNotThisAgent (a person, or the task is another agent's),
-// ErrTaskNotFound, ErrAlreadyFinished.
+// gate.ErrNoPrincipal, ErrNotThisAgent (a person), ErrTaskNotFound (no such task, or it is
+// another agent's: the two look alike, so an agent cannot probe for task ids), ErrAlreadyFinished.
 func (r *Router) Finish(ctx context.Context, by gate.Principal, id uuid.UUID, outcome Outcome, note string) error {
 	if err := RequireAgent(by); err != nil {
 		return err
@@ -116,7 +116,7 @@ func (r *Router) Finish(ctx context.Context, by gate.Principal, id uuid.UUID, ou
 		return err
 	}
 	if info.Agent != by.ID {
-		return ErrNotThisAgent
+		return ErrTaskNotFound
 	}
 	return r.tasks.FinishTask(ctx, id, outcome, gate.Scrub(note), r.clock.Now().UTC())
 }

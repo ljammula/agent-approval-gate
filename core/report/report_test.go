@@ -76,8 +76,8 @@ func TestTheTaskAgentSubmitsOneReport(t *testing.T) {
 func TestOnlyTheTaskAgentSubmitsAndTheTaskMustExist(t *testing.T) {
 	g := newRig(t)
 	ctx := context.Background()
-	if _, err := g.submit(agentB, "T", "B", "e"); !errors.Is(err, router.ErrNotThisAgent) {
-		t.Errorf("another agent = %v, want ErrNotThisAgent", err)
+	if _, err := g.submit(agentB, "T", "B", "e"); !errors.Is(err, router.ErrTaskNotFound) {
+		t.Errorf("another agent = %v, want ErrTaskNotFound", err)
 	}
 	if _, err := g.submit(person, "T", "B", "e"); !errors.Is(err, router.ErrNotThisAgent) {
 		t.Errorf("person = %v, want ErrNotThisAgent", err)

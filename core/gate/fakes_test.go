@@ -2,6 +2,7 @@ package gate_test
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -152,3 +153,18 @@ func (s *raceStore) Create(ctx context.Context, iv gate.Intervention) error {
 }
 
 func newID() uuid.UUID { return uuid.New() }
+
+// flakyStore fails its first completeFails calls to Complete with a plain error.
+type flakyStore struct {
+	*gatetest.MemStore
+	completeFails int
+	completeCalls int
+}
+
+func (s *flakyStore) Complete(ctx context.Context, id uuid.UUID, c gate.Completion) (gate.Intervention, error) {
+	s.completeCalls++
+	if s.completeCalls <= s.completeFails {
+		return gate.Intervention{}, errors.New("connection reset")
+	}
+	return s.MemStore.Complete(ctx, id, c)
+}

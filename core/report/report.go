@@ -26,7 +26,7 @@ func New(tasks Tasks, store Store, clk Clock) *Reports {
 }
 
 // Submit stores the report of the caller's task. gate.ErrNoPrincipal, router.ErrNotThisAgent (a
-// person, or the task is another agent's), router.ErrTaskNotFound, gate.ErrInvalid (out of
+// person), router.ErrTaskNotFound (no such task, or it is another agent's), gate.ErrInvalid (out of
 // bounds). A second report for the task returns the first, unchanged.
 func (r *Reports) Submit(ctx context.Context, by gate.Principal, taskID uuid.UUID, title, body string, evidence []string) (Report, error) {
 	if err := router.RequireAgent(by); err != nil {
@@ -37,7 +37,7 @@ func (r *Reports) Submit(ctx context.Context, by gate.Principal, taskID uuid.UUI
 		return Report{}, err
 	}
 	if info.Agent != by.ID {
-		return Report{}, router.ErrNotThisAgent
+		return Report{}, router.ErrTaskNotFound
 	}
 	if err := check(title, body, evidence); err != nil {
 		return Report{}, err
