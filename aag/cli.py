@@ -4,21 +4,23 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import logging
 import os
 import signal
 import sys
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from aag import api
-from aag.adapters import trace_jsonl
+from aag.adapters import recording, trace_jsonl
 from aag.adapters.clock import SystemClock
 from aag.adapters.mcp_http import McpClient, McpGate, McpTools
 from aag.adapters.scripted import ScriptedModel
 from aag.evals import case as cases
-from aag.evals import runner
+from aag.evals import live, runner
 from aag.ports.model import Model
 from aag.ports.trace import TraceSink
 from aag.runtime import spec as spec_mod
@@ -61,6 +63,10 @@ def parser() -> argparse.ArgumentParser:
     w.add_argument("--trace-dir", type=Path, help="write <run_id>.jsonl files here")
     e = sub.add_parser("eval", help="run an agent directory's eval cases with the scripted model")
     e.add_argument("agent_dir", type=Path, help="a directory with spec.yaml and evals/*.yaml")
+    e.add_argument("--live", action="store_true", help="run the cases a model decides on a live CLI model")
+    e.add_argument("--repeats", type=int, default=5, help="live runs per case (default 5)")
+    e.add_argument("--json", type=Path, dest="json_out", help="write the live runs to this file")
+    e.add_argument("--case", help="run only this case")
     c = sub.add_parser("spec-check", help="load a spec and report the first problem")
     c.add_argument("spec", type=Path)
     return p
@@ -72,6 +78,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "spec-check":
             return spec_check(args.spec)
         if args.command == "eval":
+            if args.live:
+                return asyncio.run(eval_live(args))
             return asyncio.run(eval_dir(args.agent_dir))
         return asyncio.run(work(args))
     except (spec_mod.SpecError, cases.CaseError, ValueError) as exc:
@@ -94,6 +102,46 @@ async def eval_dir(agent_dir: Path) -> int:
     summary = await runner.run(spec, cases.load_dir(agent_dir / "evals"), scripted_model)
     print("\n".join(summary.lines))
     return 0 if summary.passed else 1
+
+
+def example_name(agent_dir: Path) -> str:
+    """`examples/<example>/agents/<agent>` is the example <example>; any other layout, the agent."""
+    parts = agent_dir.resolve().parts
+    return parts[-3] if len(parts) >= 3 and parts[-2] == "agents" else parts[-1]
+
+
+def print_run(run: live.LiveRun) -> None:
+    mark = "ok  " if run.passed else "FAIL"
+    print(f"{mark} {run.case} #{run.repeat + 1} {run.outcome} {run.wall_ms} ms")
+
+
+async def eval_live(args: argparse.Namespace) -> int:
+    """Run the cases a model decides on the CLI model AAG_MODEL names (default claude-cli)."""
+    if args.repeats < 1:
+        raise ValueError("--repeats must be at least 1")
+    setting = os.environ.get("AAG_MODEL") or "claude-cli"
+    model, probe = recording.live_model(setting)
+    spec = spec_mod.load(args.agent_dir / "spec.yaml")
+    selection = live.select(cases.load_dir(args.agent_dir / "evals"), args.case)
+    if args.case and not selection.live and not selection.skipped:
+        raise ValueError(f"no case named {args.case!r}")
+    print(f"live: {', '.join(c.name for c in selection.live) or 'none'}")
+    for name, why in selection.skipped:
+        print(f"not run live: {name} ({why})")
+    runs = await live.run_live(
+        spec, selection, model, probe, repeats=args.repeats, make_clock=SystemClock,
+        on_run=print_run,
+    )  # fmt: skip
+    passed = sum(1 for r in runs if r.passed)
+    print(f"{passed} of {len(runs)} runs passed")
+    if args.json_out:
+        doc = live.document(
+            date=datetime.now(UTC).date().isoformat(), example=example_name(args.agent_dir),
+            agent=spec.name, setting=setting, repeats=args.repeats, selection=selection, runs=runs,
+        )  # fmt: skip
+        args.json_out.parent.mkdir(parents=True, exist_ok=True)
+        args.json_out.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n")
+    return 0 if passed == len(runs) else 1
 
 
 def choose_sink(args: argparse.Namespace) -> FanOut:

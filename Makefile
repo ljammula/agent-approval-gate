@@ -1,6 +1,7 @@
-.PHONY: redteam redteam-dry agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-support demo-trace verify-db demo-api demo-console console db-up db-down verify fmt-check vet cyclo imports words test learn learn-build check-install
+.PHONY: redteam redteam-dry agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-support demo-trace verify-db demo-api demo-console console db-up db-down verify fmt-check vet cyclo imports words test learn learn-build check-install evals-live evals-report evals-report-check
 
 AGENT_DIRS := examples/minimal/agents/widget_reset examples/delivery/agents/order_exceptions examples/support/agents/ticket_triage
+AGENT_DIRS_LIVE := examples/delivery/agents/order_exceptions examples/support/agents/ticket_triage
 
 verify: fmt-check vet cyclo imports words learn console test agents-check
 
@@ -62,7 +63,7 @@ demo-support:
 demo-trace:
 	scripts/demo-trace.sh
 
-agents-check: agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals redteam-dry
+agents-check: agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals evals-report-check redteam-dry
 
 agents-sync:
 	uv sync --locked
@@ -70,8 +71,8 @@ agents-sync:
 agents-lint:
 	uv run --locked ruff check aag
 	uv run --locked ruff format --check aag
-	uv run --locked ruff check examples/minimal redteam
-	uv run --locked ruff format --check examples/minimal redteam
+	uv run --locked ruff check examples/minimal redteam tools/evalsreport
+	uv run --locked ruff format --check examples/minimal redteam tools/evalsreport
 
 agents-types:
 	uv run --locked mypy
@@ -96,6 +97,24 @@ redteam-dry:
 # REPEATS=1. Needs Node and Docker.
 redteam:
 	MODEL="$(MODEL)" REPEATS="$(REPEATS)" CASES="$(CASES)" scripts/redteam.sh
+
+# evals-live runs the cases a model decides on a live model through `claude -p` (never in CI, never an
+# API key) and writes evals/results/<date>-<example>.json; REPEATS runs per case, default 5. Then
+# `make evals-report` rewrites EVALS.md and the README numbers.
+REPEATS ?= 5
+EVAL_DATE := $(shell date -u +%Y-%m-%d)
+evals-live:
+	@rc=0; for dir in $(AGENT_DIRS_LIVE); do \
+		example=$$(echo $$dir | cut -d/ -f2); \
+		uv run --locked python -m aag eval $$dir --live --repeats $(REPEATS) \
+			--json evals/results/$(EVAL_DATE)-$$example.json || rc=$$?; \
+	done; exit $$rc
+
+evals-report:
+	uv run --locked python -m tools.evalsreport
+
+evals-report-check:
+	uv run --locked python -m tools.evalsreport --check
 
 agents-evals:
 	@for dir in $(AGENT_DIRS); do uv run --locked python -m aag eval $$dir || exit $$?; done

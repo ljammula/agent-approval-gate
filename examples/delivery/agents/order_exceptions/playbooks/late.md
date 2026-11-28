@@ -1,1 +1,1 @@
-Cancel only when the timeline reason_code is store_closed or out_of_stock. Otherwise apply the stuck or unassigned rule, or escalate when no safe action applies.
+Cancel only when the timeline reason_code is store_closed or out_of_stock. Otherwise, for an assigned order apply the stuck rule and for a ready order apply the unassigned rule. For any other status (for example delivered), or when no safe action applies, escalate to a person with action `escalate`.

@@ -53,7 +53,7 @@ func call(ctx context.Context, url, token, tool string, arguments map[string]any
 		HTTPClient:           &http.Client{Transport: bearer{token: token, next: http.DefaultTransport}},
 		DisableStandaloneSSE: true,
 	}
-	client := mcp.NewClient(&mcp.Implementation{Name: "aagctl", Version: "0.1.0"}, nil)
+	client := mcp.NewClient(&mcp.Implementation{Name: "aagctl", Version: "1.0.0"}, nil)
 	session, err := client.Connect(ctx, transport, nil)
 	if err != nil {
 		return fmt.Errorf("connect: %w", err)
