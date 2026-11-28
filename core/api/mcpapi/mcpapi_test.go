@@ -153,7 +153,7 @@ func TestAgentClaimsProposesReportsAndFinishes(t *testing.T) {
 	if errText != "" || len(items) != 1 || items[0].(map[string]any)["id"] != iv["id"] {
 		t.Errorf("list_interventions = %v, %q", ledger, errText)
 	}
-	for _, banned := range []string{"reason", "evidence", "decision_note", "outcome"} {
+	for _, banned := range []string{"reason", "evidence", "decision_note", "outcome", "args"} {
 		if _, has := items[0].(map[string]any)[banned]; has {
 			t.Errorf("list_interventions entry has %q, want coded fields only", banned)
 		}

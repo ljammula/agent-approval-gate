@@ -53,8 +53,9 @@ func (g *Gate) carryOut(ctx context.Context, iv Intervention) (Intervention, err
 	return g.complete(ctx, iv.ID, c)
 }
 
-// complete records c, retrying a store error that is not about the row's state. After the
-// last attempt it returns the final error.
+// complete records c, retrying a store error that is not about the row or the completion. An
+// ErrNotPending on a later attempt may mean an earlier one committed and lost its reply: the row
+// is re-read, and one that is no longer pending is the recorded result.
 func (g *Gate) complete(ctx context.Context, id uuid.UUID, c Completion) (Intervention, error) {
 	var (
 		iv  Intervention
@@ -65,11 +66,26 @@ func (g *Gate) complete(ctx context.Context, id uuid.UUID, c Completion) (Interv
 			time.Sleep(g.completeBackoff[min(attempt-1, len(g.completeBackoff)-1)])
 		}
 		iv, err = g.store.Complete(ctx, id, c)
-		if err == nil || errors.Is(err, ErrNotPending) || errors.Is(err, ErrNotFound) {
+		switch {
+		case err == nil, errors.Is(err, ErrNotFound), errors.Is(err, ErrInvalid):
 			return iv, err
+		case errors.Is(err, ErrNotPending):
+			if attempt == 0 {
+				return iv, err
+			}
+			return g.recorded(ctx, id, err)
 		}
 	}
 	return iv, err
+}
+
+// recorded is the row a lost-reply Complete committed, or notPending when the row is still pending.
+func (g *Gate) recorded(ctx context.Context, id uuid.UUID, notPending error) (Intervention, error) {
+	iv, err := g.store.Get(ctx, id)
+	if err != nil || iv.Status == StatusPending {
+		return Intervention{}, notPending
+	}
+	return iv, nil
 }
 
 // needPrincipal rejects a principal without an id: a decision or proposal must name who made it.

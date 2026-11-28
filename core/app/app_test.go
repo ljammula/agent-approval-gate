@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -89,8 +90,48 @@ func TestProposeSpanIsAChildOfTheCallersTraceparent(t *testing.T) {
 	t.Error("no gate.propose span")
 }
 
-func TestShutdownWaitsForARunningApproval(t *testing.T) {
-	if want := gate.ExecuteTimeout + 10*time.Second; ShutdownTimeout != want {
-		t.Errorf("ShutdownTimeout = %v, want gate.ExecuteTimeout + 10s = %v", ShutdownTimeout, want)
+func TestServeLetsARunningRequestFinishAtShutdown(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	started, release := make(chan struct{}), make(chan struct{})
+	h := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		close(started)
+		<-release
+		w.WriteHeader(http.StatusOK)
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	served := make(chan error, 1)
+	go func() { served <- serve(ctx, ln, h, 10*time.Second) }()
+	got := make(chan int, 1)
+	go func() {
+		resp, err := http.Get("http://" + ln.Addr().String())
+		if err != nil {
+			got <- 0
+			return
+		}
+		resp.Body.Close()
+		got <- resp.StatusCode
+	}()
+	<-started
+	cancel()
+	select {
+	case err := <-served:
+		t.Fatalf("serve returned %v while a request was still running", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(release)
+	if code := <-got; code != http.StatusOK {
+		t.Errorf("request status = %d, want 200", code)
+	}
+	if err := <-served; err != nil {
+		t.Errorf("serve = %v, want nil", err)
+	}
+}
+
+func TestShutdownTimeoutCoversExecute(t *testing.T) {
+	if ShutdownTimeout < gate.ExecuteTimeout+10*time.Second {
+		t.Errorf("ShutdownTimeout = %v, want at least gate.ExecuteTimeout + 10s", ShutdownTimeout)
 	}
 }

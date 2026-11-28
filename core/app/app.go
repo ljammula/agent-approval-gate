@@ -126,6 +126,11 @@ func Serve(ctx context.Context, addr string, h http.Handler) error {
 	if err != nil {
 		return err
 	}
+	return serve(ctx, ln, h, ShutdownTimeout)
+}
+
+// serve serves h on ln until ctx ends, then waits up to shutdownTimeout for running requests.
+func serve(ctx context.Context, ln net.Listener, h http.Handler, shutdownTimeout time.Duration) error {
 	log.Printf("aag listening on %s", ln.Addr())
 	srv := &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 	errC := make(chan error, 1)
@@ -135,7 +140,7 @@ func Serve(ctx context.Context, addr string, h http.Handler) error {
 		return err
 	case <-ctx.Done():
 	}
-	shutdown, cancel := context.WithTimeout(context.Background(), ShutdownTimeout)
+	shutdown, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 	return srv.Shutdown(shutdown)
 }

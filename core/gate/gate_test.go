@@ -484,3 +484,20 @@ func TestDeniedOutcomeIsCut(t *testing.T) {
 		t.Errorf("status %q, outcome %d runes; want denied and 1000 runes", iv.Status, len([]rune(iv.Outcome)))
 	}
 }
+
+func TestProposeKeyRaceWinnerWithOtherArgsIsInvalid(t *testing.T) {
+	e := newEnv(t)
+	first := proposal("k")
+	first.Args = map[string]any{"amount": 2000}
+	e.propose(first)
+	ls := &lateKeyStore{MemStore: e.store}
+	g, err := gate.New(ls, e.clock, gate.Config{Actions: []gate.ActionKind{e.reset}, Principals: map[string]gate.Allow{"agent-1": {Actions: []gate.Kind{"reset"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := proposal("k")
+	other.Args = map[string]any{"amount": 20000}
+	if _, err := g.Propose(context.Background(), agent, other); !errors.Is(err, gate.ErrInvalid) {
+		t.Errorf("err = %v, want ErrInvalid (key reused)", err)
+	}
+}

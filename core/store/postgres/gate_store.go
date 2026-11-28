@@ -155,9 +155,10 @@ func (s *GateStore) Reject(ctx context.Context, id uuid.UUID, by, note string, a
 	if by == "" {
 		return gate.Intervention{}, fmt.Errorf("%w: reject needs a decider", gate.ErrInvalid)
 	}
+	at = micro(at)
 	iv, found, err := s.one(ctx, `UPDATE interventions SET status = 'rejected', decided_by = $2, decision_note = $3, decided_at = $4
 WHERE id = $1 AND status = 'pending_approval' AND decided_by = '' AND expires_at > $4
-RETURNING `+columns, id, by, note, micro(at))
+RETURNING `+columns, id, by, note, at)
 	if err != nil {
 		return gate.Intervention{}, err
 	}

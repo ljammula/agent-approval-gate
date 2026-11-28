@@ -13,7 +13,8 @@ type Clock interface{ Now() time.Time }
 // ActionKind is one kind of action the gate can propose and carry out.
 type ActionKind interface {
 	Name() Kind
-	// Check says why p is out of bounds, or "".
+	// Check says why p is out of bounds, or "". It runs at proposal and again at approval on the
+	// stored row, whose Args are JSON-decoded (numbers are float64), so it must accept those.
 	Check(p Proposal) string
 	// Anchor resolves the proposal against the subject; ErrSubjectNotFound if it is absent.
 	Anchor(ctx context.Context, p Proposal) (Proposal, error)

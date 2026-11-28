@@ -28,6 +28,7 @@ services:
     ports: ["127.0.0.1:${AAG_JAEGER_PORT:-}:16686"] # empty: a free port (docker compose port jaeger 16686)
     profiles: [delivery, support]
   delivery-server:
+    stop_grace_period: 150s # app.ShutdownTimeout is 130 s
     build:
       context: ..
       dockerfile: deploy/server.Dockerfile
@@ -66,6 +67,7 @@ services:
       collector: {condition: service_started}
     profiles: [delivery]
   support-server:
+    stop_grace_period: 150s # app.ShutdownTimeout is 130 s
     build:
       context: ..
       dockerfile: deploy/server.Dockerfile

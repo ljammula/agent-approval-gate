@@ -131,10 +131,17 @@ func (g *Gate) existing(ctx context.Context, proposer string, p Proposal) (Inter
 	if err != nil || !found {
 		return Intervention{}, false, err
 	}
-	if iv.Kind != p.Kind || iv.Subject != p.Subject || (iv.Status != StatusDenied && !sameRequest(iv, p)) {
+	if !sameProposal(iv, p, iv.Status == StatusDenied) {
 		return Intervention{}, false, errKeyReused
 	}
 	return iv, true, nil
+}
+
+// sameProposal says whether the stored intervention is a repeat of p: the same kind and subject
+// and, unless kindAndSubjectOnly (a denied row keeps no anchored arguments), the same arguments
+// and expectations.
+func sameProposal(iv Intervention, p Proposal, kindAndSubjectOnly bool) bool {
+	return iv.Kind == p.Kind && iv.Subject == p.Subject && (kindAndSubjectOnly || sameRequest(iv, p))
 }
 
 // sameRequest says whether the stored arguments and expectations are the proposal's. Arguments
@@ -219,6 +226,8 @@ func (g *Gate) create(ctx context.Context, iv Intervention) (Intervention, error
 }
 
 // winner is the intervention that took iv's client key first.
+// It must repeat iv, as existing requires of a retry, or the key was reused. A denied iv holds
+// no anchored arguments, so it is compared on kind and subject only.
 func (g *Gate) winner(ctx context.Context, iv Intervention, cause error) (Intervention, error) {
 	existing, found, err := g.store.ByKey(ctx, iv.ProposedBy, iv.ClientKey)
 	switch {
@@ -226,7 +235,7 @@ func (g *Gate) winner(ctx context.Context, iv Intervention, cause error) (Interv
 		return Intervention{}, err
 	case !found:
 		return Intervention{}, cause
-	case existing.Kind != iv.Kind || existing.Subject != iv.Subject:
+	case !sameProposal(existing, Proposal{Kind: iv.Kind, Subject: iv.Subject, Args: iv.Args, Expect: iv.Expect}, iv.Status == StatusDenied):
 		return Intervention{}, errKeyReused
 	}
 	return existing, nil

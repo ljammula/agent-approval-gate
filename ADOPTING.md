@@ -33,6 +33,11 @@ Each agent in `Agents` must be an agent principal in the token file, or the serv
 | `AAG_DEV_TOKENS` | path of the dev token file (see section 5) |
 | `AAG_ADDR` | listen address, default `127.0.0.1:8090`; a non-loopback address needs `-allow-non-loopback` |
 
+A custom `gate.Store` (`core/gate/ports.go`) keeps the interventions. Each method that changes a
+row is one conditional write, `Reject` included (pending, unclaimed and unexpired, or an error),
+so two callers racing for a row cannot both win. It must pass the contract suite,
+`gatetest.RunStoreContract` (`core/gate/gatetest`), as the memory and Postgres stores do.
+
 ## 2. Writing kinds
 
 A kind is one action an agent may propose. It implements `gate.ActionKind` (`core/gate/ports.go`).

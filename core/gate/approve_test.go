@@ -553,3 +553,42 @@ func TestApproveRefusesWhenKindCheckNowRefuses(t *testing.T) {
 		t.Error("Execute was called")
 	}
 }
+
+func TestApproveAcceptsAResultCommittedByALostReply(t *testing.T) {
+	e := newEnv(t)
+	ls := &lostReplyStore{MemStore: e.store}
+	e = envOver2(t, e, ls)
+	iv := e.pending("k")
+	got, err := e.approve(iv.ID, person, "ok")
+	if err != nil || got.Status != gate.StatusExecuted {
+		t.Fatalf("got %q, %v; want the committed executed row", got.Status, err)
+	}
+	if ls.calls != 2 || e.reset.executions() != 1 {
+		t.Errorf("%d Complete calls, %d executions; want 2 and 1", ls.calls, e.reset.executions())
+	}
+}
+
+func TestApproveDoesNotRetryInvalidComplete(t *testing.T) {
+	e := newEnv(t)
+	is := &invalidStore{MemStore: e.store}
+	e = envOver2(t, e, is)
+	iv := e.pending("k")
+	if _, err := e.approve(iv.ID, person, "ok"); !errors.Is(err, gate.ErrInvalid) || is.calls != 1 {
+		t.Errorf("err = %v after %d calls; want ErrInvalid after 1", err, is.calls)
+	}
+}
+
+// envOver2 is e with its gate rebuilt over st.
+func envOver2(t *testing.T, e *env, st gate.Store) *env {
+	t.Helper()
+	g, err := gate.New(st, e.clock, gate.Config{
+		Actions:    []gate.ActionKind{e.reset},
+		Principals: map[string]gate.Allow{"agent-1": {Actions: []gate.Kind{"reset"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.NoCompleteWait()
+	e.gate = g
+	return e
+}
