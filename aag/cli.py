@@ -125,6 +125,9 @@ async def eval_live(args: argparse.Namespace) -> int:
     selection = live.select(cases.load_dir(args.agent_dir / "evals"), args.case)
     if args.case and not selection.live and not selection.skipped:
         raise ValueError(f"no case named {args.case!r}")
+    if not selection.live:
+        reasons = "; ".join(f"{name}: {why}" for name, why in selection.skipped)
+        raise ValueError(f"no case runs live, every case is not run live ({reasons})")
     print(f"live: {', '.join(c.name for c in selection.live) or 'none'}")
     for name, why in selection.skipped:
         print(f"not run live: {name} ({why})")

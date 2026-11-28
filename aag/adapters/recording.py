@@ -20,10 +20,15 @@ LIVE_KINDS = ("claude-cli", "codex-cli")
 
 @dataclass
 class ClaudeRecorder:
-    """Collects cost and model ids from the envelopes `claude -p` printed since the last take()."""
+    """Collects cost and model ids from the envelopes `claude -p` printed since the last take().
+
+    The cost is None when any call since then reported none, so a partial sum is never passed off as
+    the whole. Runs are taken one at a time; the recorder is not shared between concurrent runs.
+    """
 
     runner: claude_cli.Runner = claude_cli.subprocess_runner
     _cost: float | None = None
+    _unknown_cost: bool = False
     _models: set[str] = field(default_factory=set)
 
     def run(self, argv: list[str], stdin: str, env: dict[str, str], timeout_s: float) -> claude_cli.RunOutput:
@@ -35,19 +40,22 @@ class ClaudeRecorder:
         try:
             envelope = json.loads(stdout)
         except json.JSONDecodeError:
-            return
+            envelope = None
         if not isinstance(envelope, dict):
+            self._unknown_cost = True
             return
         cost = envelope.get("total_cost_usd")
         if isinstance(cost, (int, float)):
             self._cost = (self._cost or 0.0) + float(cost)
+        else:
+            self._unknown_cost = True
         usage = envelope.get("modelUsage")
         if isinstance(usage, dict):
             self._models.update(str(name) for name in usage)
 
     def take(self) -> Usage:
-        usage = Usage(cost_usd=self._cost, models=sorted(self._models))
-        self._cost, self._models = None, set()
+        usage = Usage(cost_usd=None if self._unknown_cost else self._cost, models=sorted(self._models))
+        self._cost, self._unknown_cost, self._models = None, False, set()
         return usage
 
 

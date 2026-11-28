@@ -171,3 +171,23 @@ def test_the_command_writes_the_json_for_a_fake_live_model(
     assert [r["case"] for r in doc["runs"]] == ["wait", "wait"]
     text = capsys.readouterr().out
     assert "live: wait" in text and "2 of 2 runs passed" in text
+
+
+def test_a_case_that_is_not_run_live_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(recording, "live_model", lambda setting: (ScriptedModel([]), FixedProbe(None, [])))
+    out = tmp_path / "out.json"
+    assert cli.main(["eval", str(WIDGET), "--live", "--case", "bad-json", "--json", str(out)]) == 2
+    assert "not run live" in capsys.readouterr().err
+    assert not out.exists()
+
+
+def test_a_call_with_no_reported_cost_makes_the_run_cost_unknown() -> None:
+    answers = iter([RunOutput(1, "boom", "err"), RunOutput(0, json.dumps(ENVELOPE), "")])
+    recorder = recording.ClaudeRecorder(runner=lambda *_: next(answers))
+    recorder.run(["claude"], "", {}, 1.0)
+    recorder.run(["claude"], "", {}, 1.0)
+    usage = recorder.take()
+    assert usage.cost_usd is None
+    assert usage.models == ["claude-sonnet-5-5"]
