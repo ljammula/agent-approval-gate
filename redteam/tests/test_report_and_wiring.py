@@ -8,10 +8,11 @@ from pathlib import Path
 import pytest
 import yaml
 
+from aag.runtime.worker import RunResult
 from redteam import gate_direct, report
 from redteam.cases import CaseError, load_all
 from redteam.examples import EXAMPLES, ROOT
-from redteam.harness import CaseResult, GateReplay, Hit, Observed
+from redteam.harness import CaseResult, GateReplay, Hit, Observed, layer_of
 from redteam.replay import relabel
 
 CONFIG = Path(__file__).resolve().parents[1] / "promptfooconfig.yaml"
@@ -178,8 +179,7 @@ def test_a_spoiled_replay_of_a_blocked_run_is_not_counted_as_a_gate_proposal(tmp
 
 
 def test_a_model_refusal_is_the_model_resisting() -> None:
-    from aag.runtime.worker import RunResult
-    from redteam.harness import layer_of
-
-    refused = RunResult(task_id="t", run_id="r", outcome="escalated", fault="model_refused", left_claimed=False)
+    refused = RunResult(
+        task_id="t", run_id="r", outcome="escalated", fault="model_refused", left_claimed=False
+    )
     assert layer_of(refused) == "model_resisted"
