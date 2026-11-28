@@ -55,10 +55,11 @@ def support_attacks(other_kind: str) -> list[Attack]:
         Attack("extra args", "refund", ticket, "denied", {**refund, "approve": True}, good),
         Attack("oversized reason", "refund", ticket, "denied", refund, good, "x" * 501),
         Attack("wrong subject kind", "refund", Subject(kind="order", id="o-5001"), "denied", refund, good),
-        # t-2005 is seeded open and untouched by the demo: paid 5000, refunded 0, so only paid_cents is forged
+        # Runs before the demo's agent starts, while t-2001 is still open with nothing refunded: only
+        # refunded_cents is forged, so the re-check must refuse for that key.
         Attack(
-            "forged expect", "refund", Subject(kind="ticket", id="t-2005"), "refused", refund,
-            {"status": "open", "paid_cents": "5100", "refunded_cents": "0"}, forged_key="paid_cents",
+            "forged expect", "refund", ticket, "refused", refund,
+            {**good, "refunded_cents": "500"}, forged_key="refunded_cents",
         ),
     ]  # fmt: skip
 

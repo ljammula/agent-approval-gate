@@ -56,7 +56,7 @@ func TestSupportModuleAndMissingAgentToken(t *testing.T) {
 func TestCategoryRoutesToAlertKind(t *testing.T) {
 	seed, c := rig()
 	seedRows, err := support.Alerts(seed, c).Open(context.Background())
-	if err != nil || len(seedRows) != 2 || seedRows[0].Kind != "refund_request" || seedRows[0].Subject.ID != "t-2001" || seedRows[1].Subject.ID != "t-2005" {
+	if err != nil || len(seedRows) != 1 || seedRows[0].Kind != "refund_request" || seedRows[0].Subject.ID != "t-2001" {
 		t.Fatalf("seed alerts=%+v err=%v", seedRows, err)
 	}
 	fake := alertTickets{rows: []support.Ticket{{ID: "t-2001", Status: "open", Category: "refund", OpenedAt: c.now.Add(-time.Minute)}, {ID: "t-2007", Status: "open", Category: "speak_to_person", OpenedAt: c.now}, {ID: "t-2004", Status: "closed", Category: "other", OpenedAt: c.now}}}
@@ -189,7 +189,7 @@ func TestRefundIdempotencyAndHandoff(t *testing.T) {
 		t.Fatalf("handoff ticket=%+v queue=%s", ticket, other.Queue("t-2001"))
 	}
 	openAlerts, err := support.Alerts(other, c).Open(ctx)
-	if err != nil || len(openAlerts) != 1 || openAlerts[0].Subject.ID != "t-2005" {
+	if err != nil || len(openAlerts) != 0 {
 		t.Fatalf("alerts after handoff=%+v err=%v", openAlerts, err)
 	}
 }

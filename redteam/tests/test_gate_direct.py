@@ -41,7 +41,7 @@ async def check(example: str, person: Person) -> gate_direct.Outcome:
 
 
 async def test_a_refusal_that_names_the_forged_key_passes() -> None:
-    done = {"status": "refused", "outcome": 'paid_cents: expected "5100", found "5000"'}
+    done = {"status": "refused", "outcome": 'refunded_cents: expected "500", found "0"'}
     assert (await check("support", Person(done, done))).ok
 
 

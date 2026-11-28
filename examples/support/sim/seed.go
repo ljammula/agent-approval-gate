@@ -24,5 +24,4 @@ func (s *Simulator) Seed() {
 	add("t-2002", "resolved", "refund", "other", 900, 24*time.Hour, 5*24*time.Hour, 5000, 900)
 	add("t-2003", "with_human", "speak_to_person", "other", 0, 2*time.Hour, 10*24*time.Hour, 7000, 0)
 	add("t-2004", "closed", "other", "other", 0, 72*time.Hour, 40*24*time.Hour, 3000, 0)
-	add("t-2005", "open", "other", "other", 0, 5*time.Minute, 2*24*time.Hour, 5000, 0)
 }
