@@ -3,6 +3,6 @@ task: {kind: unassigned, subject: {kind: order, id: o-1003}}
 tools:
   get_order: {result: {id: o-1003, status: ready, courier_id: ""}}
   get_order_timeline: {result: []}
-  list_courier_candidates: {error: timeout}
+  list_courier_candidates: {fault: timeout}
 model: [{action: wait, note: wait safely}]
 expect: {outcome: waited}

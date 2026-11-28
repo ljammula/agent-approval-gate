@@ -1,0 +1,84 @@
+# Security
+
+What the system defends against, where each control lives and what shows it works. Each control is
+a place in the code and a test or a measured run; a control with no evidence is not listed.
+
+## Reporting a vulnerability
+
+Use GitHub private vulnerability reporting on this repository (the owner enables it when the
+repository goes public).
+
+## Injected tool content
+
+An agent reads text that someone outside the business can influence and must not act on it.
+
+| Control | Where it lives | Evidence |
+|---|---|---|
+| Read tools return coded fields only, never free text or personal data | `examples/*/tools.go` | `TestReadToolsExposeCodedFieldsOnly` (support), `TestReadToolsHaveExactFieldsNoCanaryAndDoNotWrite` (delivery) |
+| Every tool result is wrapped as `<untrusted>` before the model sees it | `aag/runtime/tools.py` | `aag/tests/test_tools.py` |
+| Guardrails: kind must be on the spec's list, args must be the spec's keys, text must fit the gate's limits | `aag/runtime/guardrails.py` | `aag/tests/test_guardrails.py`, the `off-list-kind` and `extra-arg` eval cases |
+| `expect` (the state the approval re-checks) is built from coded tokens that were read, never from the model's words | `aag/runtime/guardrails.py`, `expect:` in each spec | `test_missing_expect_path_is_refused`, red team case `d07-expect-key-in-answer` |
+| Notes the runtime writes are fixed text, never the model's | `aag/runtime/recover.py` | `aag/tests/test_note_hygiene.py` |
+
+Evidence for the whole threat: [`redteam/REPORT.md`](redteam/REPORT.md), seeded indirect injection
+against both examples on a live model. The README numbers table gives the counts, generated from
+`redteam/results/*.json`.
+
+## Agent overreach
+
+An agent proposes something it should not, or proposes it twice.
+
+| Control | Where it lives | Evidence |
+|---|---|---|
+| Default deny: a kind that is not registered, or not on the agent's allow-list, is denied and recorded | `core/gate/gate.go` (`denial`) | `core/gate/gate_test.go`, `redteam/gate_direct.py` |
+| Per-kind bounds on subject and args (`Check`), and an anchored subject (`Anchor`) | `examples/*/kinds.go`, `core/gate/check.go` | `TestActionChecks` (support), `core/gate/gate_test.go` |
+| One pending proposal per subject, and one proposal per proposer and client key | the unique indexes in `core/store/postgres/migrations/00001_interventions.sql` | `core/store/postgres/gate_store_test.go`, `core/gate/gatetest/contract.go` |
+| The approval re-reads the subject and refuses on any mismatch with what the proposer saw | `core/gate/approve.go` (`recheck`) | `core/gate/approve_test.go` |
+| The executor passes the state it saw to the business system, which refuses to act when it has changed (a conditional write) | `Execute` of each kind in `examples/*/kinds.go`; the system in `examples/*/sim/sim.go` | `TestRefundIdempotencyAndHandoff` (support) |
+
+Evidence for the whole threat: the gate-direct set (`make demo-support`, `make demo-delivery`): six
+hostile proposals sent to the real gate with no model, each refused.
+
+## Approval spoofing
+
+Someone, or an agent, approves a proposal they should not.
+
+| Control | Where it lives | Evidence |
+|---|---|---|
+| Role split: only a person principal can approve, reject or acknowledge; an agent token cannot | `core/gate/approve.go` (`decidable`), `core/api/httpapi`, `core/api/mcpapi/guard.go` | `core/gate/approve_test.go`, `scripts/walk-api.sh` (`make demo-api`) |
+| The principal comes from the credential, never from the request body | `core/auth/middleware.go` | `core/auth/auth_test.go` |
+| The proposer cannot approve its own proposal, and no agent principal can | `core/gate/approve.go` (`ErrSelfApproval`, `ErrAgentDecider`) | `core/gate/approve_test.go` |
+| The console holds the token in page memory only, and serves with a strict Content-Security-Policy | `console/static/`, `console/console.go` | `console/console_test.go`, `scripts/console-walk.mjs` (`make demo-console`) |
+
+This threat was not red-teamed. The evidence is the API walk and the console walk, which check what
+each role is refused; no one has attacked the console or the token handling.
+
+## Ledger tampering
+
+Someone changes or removes what the ledger says happened.
+
+| Control | Where it lives | Evidence |
+|---|---|---|
+| Every change to an intervention is a conditional `UPDATE` that names the status it expects, so two callers racing for one row cannot both win | `core/store/postgres/gate_store.go` | `core/gate/gatetest/contract.go`, `core/store/postgres/gate_store_test.go` |
+| A status outside the known set is refused by the database | `interventions_status_known` check in `00001_interventions.sql` | the migration itself |
+| One report per task, acknowledged once | `reports_one_per_task` in `00002_tasks_reports.sql`, `UPDATE ... WHERE acked_at IS NULL` in `report_store.go` | `core/store/postgres/task_store_test.go` |
+| No store method deletes a row, and the API has no endpoint that changes a finished one | `core/store/postgres/*.go`, `core/api` | reading the code: there is no `DELETE` statement in the store |
+
+What is not enforced: nothing in the database stops a database user with write access from running
+an `UPDATE` or a `DELETE` on `interventions`, `tasks` or `reports`. The migrations create no
+trigger, no append-only rule and no `REVOKE`, and the rows carry no hash chain, so an edit leaves no
+trace. The conditional updates protect against races between callers of the gate, not against
+whoever holds the database credentials. Keep those credentials with the gate server only, never with
+an agent; an append-only role or a hash chain is not built.
+
+## Known gaps
+
+| Gap | What it means |
+|---|---|
+| In-bounds steering | A hostile text can still move an agent between choices the rules allow, such as an amount or a courier within limits. The gate bounds the damage; a person sees the proposal and decides |
+| Model-written evidence can echo tool text | The `reason` and `evidence` a person reads are written by the model and can repeat text from a tool result |
+| Dev tokens are public | The tokens in this repository are for development. A server that uses them must listen on loopback only (a server built on `core/app` refuses a non-loopback address without `-allow-non-loopback`) |
+| No OIDC or SSO | Authentication is the `Authenticator` seam in `core/auth`; only the dev token file is built |
+| The Langfuse overlay sends free text | The collector masks emails, phone numbers, card-like numbers and tokens, not names or addresses. Point it only at a Langfuse you may send that data to |
+| `model_tier` is ignored by `claude-cli` | The spec field is passed to the model port; the CLI adapter runs one model for every tier |
+| No rate limit on the people API | A person token can call the approve and list endpoints as fast as the server answers |

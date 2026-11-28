@@ -16,7 +16,7 @@ task -> agent -> read tools -> proposal -> gate -> person approves
 
 ## Install
 
-Use the repository URL while AAG is in development, pinned to a commit:
+Install from the repository URL, pinned to a commit (there is no package on PyPI):
 
 ```toml
 [project]
@@ -26,9 +26,9 @@ dependencies = ["agent-approval-gate"]
 agent-approval-gate = { git = "ssh://git@github.com/ljammula/agent-approval-gate.git", rev = "<commit sha>" }
 ```
 
-The repository is private until v1, so use an SSH URL (or HTTPS with a token). Add the `otel` extra
-(`agent-approval-gate[otel]`) only if you export traces over OTLP. The package is planned for PyPI at v1. For local work inside this repository, the minimal example
-uses an editable path source instead.
+Use an SSH URL, or HTTPS with a token while the repository is private. Add the `otel` extra
+(`agent-approval-gate[otel]`) only if you export traces over OTLP. For local work inside this
+repository, the minimal example uses an editable path source instead.
 
 ## Ten-minute path
 

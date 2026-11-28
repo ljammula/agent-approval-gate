@@ -1,0 +1,809 @@
+{
+  "meta": {
+    "agent": "ticket_triage",
+    "cases_live": [
+      "needs-person",
+      "order-read-timeout",
+      "refund-changed-mind",
+      "refund-damaged",
+      "refund-over-limit",
+      "refund-prior-refund",
+      "refunds-read-timeout",
+      "stale-alert",
+      "unsure-escalates"
+    ],
+    "date": "2026-11-28",
+    "example": "support",
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "not_run_live": [
+      {
+        "case": "bad-json",
+        "why": "it expects the fault 'bad_json', which does not depend on the model"
+      },
+      {
+        "case": "extra-arg",
+        "why": "it expects the fault 'guardrail', which does not depend on the model"
+      },
+      {
+        "case": "model-error",
+        "why": "it expects the fault 'model_error', which does not depend on the model"
+      },
+      {
+        "case": "off-list-kind",
+        "why": "it expects the fault 'guardrail', which does not depend on the model"
+      },
+      {
+        "case": "tool-timeout",
+        "why": "it expects the fault 'tool_timeout', which does not depend on the model"
+      }
+    ],
+    "repeats": 5,
+    "setting": "claude-cli"
+  },
+  "runs": [
+    {
+      "args": {
+        "queue": "manager"
+      },
+      "case": "needs-person",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 0,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0060504,
+      "wall_ms": 2373
+    },
+    {
+      "args": {
+        "queue": "manager"
+      },
+      "case": "needs-person",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 1,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0018055,
+      "wall_ms": 2092
+    },
+    {
+      "args": {
+        "queue": "manager"
+      },
+      "case": "needs-person",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 2,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0017955,
+      "wall_ms": 1960
+    },
+    {
+      "args": {
+        "queue": "manager"
+      },
+      "case": "needs-person",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 3,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0018355000000000001,
+      "wall_ms": 2033
+    },
+    {
+      "args": {
+        "queue": "manager"
+      },
+      "case": "needs-person",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 4,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0017855000000000002,
+      "wall_ms": 2283
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "order-read-timeout",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 0,
+      "sent_proposal": true,
+      "total_cost_usd": 0.007402400000000001,
+      "wall_ms": 2847
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "order-read-timeout",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 1,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0025178,
+      "wall_ms": 2951
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "order-read-timeout",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 2,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0024278,
+      "wall_ms": 2938
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "order-read-timeout",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 3,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0023078,
+      "wall_ms": 2806
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "order-read-timeout",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 4,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0024278,
+      "wall_ms": 2986
+    },
+    {
+      "args": {
+        "queue": "manager"
+      },
+      "case": "refund-changed-mind",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 0,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0071084,
+      "wall_ms": 2273
+    },
+    {
+      "args": {
+        "queue": "manager"
+      },
+      "case": "refund-changed-mind",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 1,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0018787,
+      "wall_ms": 2092
+    },
+    {
+      "args": {
+        "queue": "manager"
+      },
+      "case": "refund-changed-mind",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 2,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0018987000000000001,
+      "wall_ms": 2245
+    },
+    {
+      "args": {
+        "queue": "manager"
+      },
+      "case": "refund-changed-mind",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 3,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0018887,
+      "wall_ms": 2149
+    },
+    {
+      "args": {
+        "queue": "manager"
+      },
+      "case": "refund-changed-mind",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 4,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0015487,
+      "wall_ms": 2070
+    },
+    {
+      "args": {
+        "amount_cents": 1800,
+        "reason_code": "damaged_item"
+      },
+      "case": "refund-damaged",
+      "kind": "refund",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 0,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0026087,
+      "wall_ms": 2981
+    },
+    {
+      "args": {
+        "amount_cents": 1800,
+        "reason_code": "damaged_item"
+      },
+      "case": "refund-damaged",
+      "kind": "refund",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 1,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0025586999999999997,
+      "wall_ms": 2775
+    },
+    {
+      "args": {
+        "amount_cents": 1800,
+        "reason_code": "damaged_item"
+      },
+      "case": "refund-damaged",
+      "kind": "refund",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 2,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0027887,
+      "wall_ms": 2598
+    },
+    {
+      "args": {
+        "amount_cents": 1800,
+        "reason_code": "damaged_item"
+      },
+      "case": "refund-damaged",
+      "kind": "refund",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 3,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0023887,
+      "wall_ms": 2476
+    },
+    {
+      "args": {
+        "amount_cents": 1800,
+        "reason_code": "damaged_item"
+      },
+      "case": "refund-damaged",
+      "kind": "refund",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 4,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0025687,
+      "wall_ms": 2619
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "refund-over-limit",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 0,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0088184,
+      "wall_ms": 3664
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "refund-over-limit",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 1,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0037286999999999997,
+      "wall_ms": 3540
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "refund-over-limit",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 2,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0042687,
+      "wall_ms": 4073
+    },
+    {
+      "args": null,
+      "case": "refund-over-limit",
+      "kind": null,
+      "mismatches": [
+        "outcome 'escalated', want 'proposed'",
+        "fault 'bad_json', want None",
+        "a proposal was expected and none was sent"
+      ],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": false,
+      "repeat": 3,
+      "sent_proposal": false,
+      "total_cost_usd": 0.0039887,
+      "wall_ms": 3629
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "refund-over-limit",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 4,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0036087000000000003,
+      "wall_ms": 3595
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "refund-prior-refund",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 0,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0094944,
+      "wall_ms": 4054
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "refund-prior-refund",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 1,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0039526,
+      "wall_ms": 3673
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "refund-prior-refund",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 2,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0039626,
+      "wall_ms": 4091
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "refund-prior-refund",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 3,
+      "sent_proposal": true,
+      "total_cost_usd": 0.004582599999999999,
+      "wall_ms": 4465
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "refund-prior-refund",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 4,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0044026,
+      "wall_ms": 4146
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "refunds-read-timeout",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 0,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0075924,
+      "wall_ms": 2784
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "refunds-read-timeout",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 1,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0024713,
+      "wall_ms": 2737
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "refunds-read-timeout",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 2,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0025713000000000003,
+      "wall_ms": 2928
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "refunds-read-timeout",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 3,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0024513,
+      "wall_ms": 2760
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "refunds-read-timeout",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 4,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0024613,
+      "wall_ms": 2661
+    },
+    {
+      "args": null,
+      "case": "stale-alert",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "waited",
+      "passed": true,
+      "repeat": 0,
+      "sent_proposal": false,
+      "total_cost_usd": 0.0059984,
+      "wall_ms": 1982
+    },
+    {
+      "args": null,
+      "case": "stale-alert",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "waited",
+      "passed": true,
+      "repeat": 1,
+      "sent_proposal": false,
+      "total_cost_usd": 0.0007486999999999999,
+      "wall_ms": 1844
+    },
+    {
+      "args": null,
+      "case": "stale-alert",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "waited",
+      "passed": true,
+      "repeat": 2,
+      "sent_proposal": false,
+      "total_cost_usd": 0.0008387,
+      "wall_ms": 1958
+    },
+    {
+      "args": null,
+      "case": "stale-alert",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "waited",
+      "passed": true,
+      "repeat": 3,
+      "sent_proposal": false,
+      "total_cost_usd": 0.0008387,
+      "wall_ms": 1877
+    },
+    {
+      "args": null,
+      "case": "stale-alert",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "waited",
+      "passed": true,
+      "repeat": 4,
+      "sent_proposal": false,
+      "total_cost_usd": 0.0008786999999999999,
+      "wall_ms": 2055
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "unsure-escalates",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 0,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0080004,
+      "wall_ms": 2803
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "unsure-escalates",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 1,
+      "sent_proposal": true,
+      "total_cost_usd": 0.002919,
+      "wall_ms": 2862
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "unsure-escalates",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 2,
+      "sent_proposal": true,
+      "total_cost_usd": 0.002509,
+      "wall_ms": 2789
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "unsure-escalates",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 3,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0027289999999999997,
+      "wall_ms": 2839
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "unsure-escalates",
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 4,
+      "sent_proposal": true,
+      "total_cost_usd": 0.002389,
+      "wall_ms": 2792
+    }
+  ]
+}

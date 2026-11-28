@@ -40,12 +40,14 @@ from aag.fakes.clock import FakeClock
 from aag.fakes.gate import FakeGate
 from aag.fakes.tools import FakeTools
 from aag.fakes.trace import MemorySink
+from aag.ports.clock import Clock
 from aag.ports.model import Model
 from aag.ports.types import Spec, Task
 from aag.runtime import worker
 from aag.runtime.trace import stamp
 
 MakeModel = Callable[[list[Any]], Model]
+MakeClock = Callable[[], Clock]
 START = datetime(2026, 11, 26, 10, 0, 0, tzinfo=UTC)
 
 
@@ -86,18 +88,27 @@ async def run(spec: Spec, cases: list[Case], make_model: MakeModel) -> Summary:
     return summarize(verdicts)
 
 
-def build(cases: list[Case], make_model: MakeModel) -> list[Rig]:
+def scripted_clock() -> Clock:
+    return FakeClock(START)
+
+
+def build(
+    cases: list[Case],
+    make_model: MakeModel,
+    *,
+    make_clock: MakeClock = scripted_clock,
+    source: str = "scripted",
+) -> list[Rig]:
+    """One rig per case. Scripted runs keep the defaults: a fake clock and source "scripted"."""
     rigs = []
     for case in cases:
-        clock = FakeClock(START)
+        clock = make_clock()
         task = Task(
             id=f"task-{case.name}", kind=case.task.kind, subject=case.task.subject,
             payload=case.task.payload, claimed_at=stamp(START),
         )  # fmt: skip
         gate, sink = FakeGate([task]), MemorySink()
-        deps = worker.Deps(
-            gate, FakeTools(case.tools), make_model(case.model), clock, sink, "scripted", _rand
-        )
+        deps = worker.Deps(gate, FakeTools(case.tools), make_model(case.model), clock, sink, source, _rand)
         rigs.append(Rig(case, gate, sink, deps))
     return rigs
 

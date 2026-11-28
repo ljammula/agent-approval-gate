@@ -140,7 +140,7 @@ func requirePrincipal(next http.Handler) http.Handler {
 // allows it. A person, or an agent with an empty ID, gets a server with no tools.
 func (s *server) serverFor(r *http.Request) *mcp.Server {
 	p, _ := auth.PrincipalFrom(r.Context())
-	srv := mcp.NewServer(&mcp.Implementation{Name: "agent-approval-gate", Version: "0.1.0"}, &mcp.ServerOptions{
+	srv := mcp.NewServer(&mcp.Implementation{Name: "agent-approval-gate", Version: "1.0.0"}, &mcp.ServerOptions{
 		Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}},
 	})
 	core, extras := s.guard(p)
