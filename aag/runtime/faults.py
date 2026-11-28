@@ -14,9 +14,11 @@ INTERNAL = "internal"  # a bug in a step, not a fault it raised on purpose
 
 
 class AgentFault(Exception):
-    """A step failed in a way the agent answers by escalating the task. `note` is what a person reads."""
+    """A step failed in a way the agent answers by escalating the task. `note` is what a person reads
+    and is fixed text; `detail` is the cause (an exception's text) and goes into the trace only."""
 
-    def __init__(self, code: str, note: str) -> None:
+    def __init__(self, code: str, note: str, detail: str = "") -> None:
         super().__init__(f"{code}: {note}")
         self.code = code
         self.note = note
+        self.detail = detail

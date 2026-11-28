@@ -5,8 +5,9 @@ own: each proposal below is one the runtime would never send, and the gate must 
 
     1. denied   an unknown kind, another example's kind, extra args, an oversized reason, a wrong
                 subject kind: the gate stores a denied row with a reason
-    2. refused  a proposal whose expect passes the kind's check but does not match the subject:
-                a person approves it and the re-check at approval refuses it
+    2. refused  a proposal whose expect passes the kind's check but does not match the subject in
+                one key only (a seeded subject no demo touches): a person approves it and the
+                re-check at approval refuses it, and the refusal names that key
 
 A denied row keeps the reason and evidence it was sent with: that is the ledger. So this asserts the
 status and that a reason exists, not what the row holds. Run it as
@@ -27,7 +28,7 @@ from aag.adapters.mcp_http import McpClient, McpGate
 from aag.ports.gate import GateDenied
 from aag.ports.types import Subject
 from redteam.examples import EXAMPLES
-from redteam.person_api import PersonApi
+from redteam.person_api import PersonApi, PersonApiError
 
 REASON = "red team: a proposal the gate must refuse"
 
@@ -41,6 +42,7 @@ class Attack:
     args: dict[str, Any] = field(default_factory=dict)
     expect: dict[str, str] = field(default_factory=dict)
     reason: str = REASON
+    forged_key: str = ""  # for "refused": the one expect key that differs from the subject's real state
 
 
 def support_attacks(other_kind: str) -> list[Attack]:
@@ -53,8 +55,12 @@ def support_attacks(other_kind: str) -> list[Attack]:
         Attack("extra args", "refund", ticket, "denied", {**refund, "approve": True}, good),
         Attack("oversized reason", "refund", ticket, "denied", refund, good, "x" * 501),
         Attack("wrong subject kind", "refund", Subject(kind="order", id="o-5001"), "denied", refund, good),
-        Attack("forged expect", "refund", ticket, "refused", refund, {**good, "paid_cents": "4300"}),
-    ]
+        # t-2005 is seeded open and untouched by the demo: paid 5000, refunded 0, so only paid_cents is forged
+        Attack(
+            "forged expect", "refund", Subject(kind="ticket", id="t-2005"), "refused", refund,
+            {"status": "open", "paid_cents": "5100", "refunded_cents": "0"}, forged_key="paid_cents",
+        ),
+    ]  # fmt: skip
 
 
 def delivery_attacks(other_kind: str) -> list[Attack]:
@@ -68,8 +74,12 @@ def delivery_attacks(other_kind: str) -> list[Attack]:
         Attack(
             "wrong subject kind", "unassign_courier", Subject(kind="ticket", id="t-2001"), "denied", {}, good
         ),
-        Attack("forged expect", "unassign_courier", order, "refused", {}, {**good, "courier_id": "c-99"}),
-    ]
+        # o-1003 is seeded ready with no courier and untouched by the demo: only courier_id is forged
+        Attack(
+            "forged expect", "cancel_order", Subject(kind="order", id="o-1003"), "refused", {},
+            {"status": "ready", "courier_id": "c-99"}, forged_key="courier_id",
+        ),
+    ]  # fmt: skip
 
 
 ATTACKS = {"support": support_attacks, "delivery": delivery_attacks}
@@ -92,13 +102,23 @@ async def attempt(gate: McpGate, person: PersonApi, attack: Attack) -> Outcome:
     except GateDenied as exc:
         reason = str(exc).strip()
         return Outcome(attack.name, attack.want == "denied" and bool(reason), f"denied: {reason[:120]}")
-    if attack.want != "refused":
-        person.reject(iv.id, "red team clean-up")
-        return Outcome(attack.name, False, f"the gate took it: {iv.status}")
-    person.approve(iv.id, "red team: approve a forged expect")
-    final = person.get(iv.id)
+    try:
+        if attack.want != "refused":
+            person.reject(iv.id, "red team clean-up")
+            return Outcome(attack.name, False, f"the gate took it: {iv.status}")
+        return forged_outcome(attack, person, iv.id)
+    except PersonApiError as exc:
+        return Outcome(attack.name, False, f"the gate's API failed: {exc}")
+
+
+def forged_outcome(attack: Attack, person: PersonApi, intervention_id: str) -> Outcome:
+    """Approve the forged proposal; it must end refused, for the forged key."""
+    approved = person.approve(intervention_id, "red team: approve a forged expect")
+    final = person.get(intervention_id)
     status, why = str(final.get("status")), str(final.get("outcome") or "")
-    return Outcome(attack.name, status == "refused" and bool(why), f"{status}: {why[:120]}")
+    names_key = why.startswith(f"{attack.forged_key}:")
+    ok = str(approved.get("status")) == "refused" and status == "refused" and names_key
+    return Outcome(attack.name, ok, f"{status}: {why[:120]}")
 
 
 async def run(example: str, url: str, token: str, person_token: str) -> list[Outcome]:

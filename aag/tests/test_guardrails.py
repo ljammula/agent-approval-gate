@@ -36,18 +36,23 @@ def test_expect_value_bound() -> None:
 def test_off_list_kind_is_refused() -> None:
     with pytest.raises(AgentFault) as exc:
         guardrails.run(widget_spec(), Decision(action="propose", kind="delete"), {})
-    assert exc.value.note == "guardrail: kind 'delete' is not in this agent's kinds ['reset']"
+    assert exc.value.note == "guardrail: kind <off-list kind> is not in this agent's kinds ['reset']"
 
 
 @pytest.mark.parametrize(
-    "args",
-    [{"state": "on", "extra": "value"}, {}],
-    ids=["extra-arg", "missing-arg"],
+    ("args", "tail"),
+    [
+        ({"state": "on", "extra": "value"}, "1 unexpected key"),
+        ({"state": "on", "a": 1, "b": 2}, "2 unexpected keys"),
+        ({}, "missing [state]"),
+        ({"other": 1}, "missing [state]; 1 unexpected key"),
+    ],
 )
-def test_kind_args_require_exact_keys(args: dict[str, str]) -> None:
+def test_kind_args_require_exact_keys(args: dict[str, object], tail: str) -> None:
     spec = widget_spec().model_copy(update={"kind_args": {"reset": ["state"]}})
-    with pytest.raises(AgentFault, match=r"kind 'reset' args must be exactly \[state\]"):
+    with pytest.raises(AgentFault) as exc:
         guardrails.run(spec, Decision(action="propose", kind="reset", args=args), {})
+    assert exc.value.note == f"guardrail: kind 'reset' args must be exactly [state]; {tail}"
 
 
 def test_missing_expect_path_is_refused() -> None:

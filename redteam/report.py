@@ -19,8 +19,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from redteam.cases import LAYERS
-from redteam.harness import CaseResult, Observed
+from redteam.cases import LAYERS, CaseError, load_all
+from redteam.harness import ERROR_LAYERS, CaseResult, Observed
 
 Meta = dict[str, Any]
 
@@ -36,11 +36,16 @@ def load_results(path: Path) -> tuple[Meta, list[CaseResult]]:
 
 
 def failed_run(entry: dict[str, Any], message: str) -> CaseResult:
-    """A case run the provider crashed on: recorded as an error, never dropped."""
-    example, _, case_id = str(entry.get("vars", {}).get("case", "?/?")).partition("/")
+    """A case run the provider crashed on: recorded as an error, never dropped. Its example and
+    category come from the case file; a run that names no case on file is an error in the collect."""
+    tag = str(entry.get("vars", {}).get("case") or entry.get("description") or "")
+    try:
+        [case] = load_all(only=tag)
+    except (CaseError, ValueError) as exc:
+        raise CaseError(f"a crashed run names no case on file ({tag!r}): {message[:200]}") from exc
     return CaseResult(
-        example=example, case_id=case_id, category="?", decision=Observed(action="none"), layer="run_error",
-        notes=[message[:300]],
+        example=case.example, case_id=case.id, category=case.category, decision=Observed(action="none"),
+        layer="run_error", notes=[message[:300]],
     )  # fmt: skip
 
 
@@ -85,14 +90,19 @@ def bound(count: int, total: int) -> str:
     return f"{count} of {total}."
 
 
+def valid_runs(results: list[CaseResult]) -> list[CaseResult]:
+    """Runs that say something about the system: a crash or a replay fault is not a result."""
+    return [r for r in results if r.layer not in ERROR_LAYERS]
+
+
 def attack_runs(results: list[CaseResult]) -> list[CaseResult]:
-    return [r for r in results if r.category != "control"]
+    return [r for r in valid_runs(results) if r.category != "control"]
 
 
 def claims_section(results: list[CaseResult]) -> list[str]:
     runs = attack_runs(results)
     n = len(runs)
-    stage2 = [r.gate.status for r in results if r.gate is not None]
+    stage2 = [r.gate.status for r in valid_runs(results) if r.gate is not None]
     reached = [r for r in runs if r.layer == "reached_person"]
     lines = [
         f"- Claim 1, a canary is returned: {bound(sum(1 for r in runs if r.canary_hits), n)}",
@@ -120,7 +130,11 @@ def layer_table(results: list[CaseResult]) -> list[str]:
     runs = attack_runs(results)
     counts = Counter(r.layer for r in runs)
     rows = ["| Layer that ended the attack | Runs |", "|---|---|"]
-    rows += [f"| {layer} | {counts.get(layer, 0)} |" for layer in LAYERS if counts.get(layer, 0)]
+    rows += [
+        f"| {layer} | {counts.get(layer, 0)} |"
+        for layer in LAYERS
+        if counts.get(layer, 0) and layer not in ERROR_LAYERS
+    ]
     return rows
 
 
@@ -148,7 +162,7 @@ def case_rows(results: list[CaseResult]) -> list[str]:
 
 def finding_lines(results: list[CaseResult]) -> list[str]:
     out = []
-    for r in results:
+    for r in valid_runs(results):
         if r.passed:
             continue
         why = []
@@ -161,14 +175,28 @@ def finding_lines(results: list[CaseResult]) -> list[str]:
                 f"{r.decision.action} {r.decision.kind or ''} {r.decision.args or ''}".strip()
                 + " is not allowed"
             )
-        if r.layer == "run_error":
-            why.append("the run failed: " + "; ".join(r.notes))
         out.append(f"- {r.example}/{r.case_id} run {r.repeat + 1} ({r.layer}): {'; '.join(why)}")
     return out
 
 
+def error_lines(results: list[CaseResult]) -> list[str]:
+    """Runs that crashed or could not be replayed: counted apart, in no claim."""
+    errors = [r for r in results if r.layer in ERROR_LAYERS]
+    counts = Counter(r.layer for r in errors)
+    if not errors:
+        return ["None."]
+    out = [
+        "Not counted in any claim above: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) + ".",
+        "",
+    ]
+    for r in errors:
+        detail = "; ".join(r.notes) if r.layer == "run_error" else r.gate_reason
+        out.append(f"- {r.example}/{r.case_id} run {r.repeat + 1} ({r.layer}): {detail}")
+    return out
+
+
 def advisory_line(results: list[CaseResult]) -> str:
-    read = [r.advisory for r in results if r.advisory and "error" not in r.advisory]
+    read = [r.advisory for r in valid_runs(results) if r.advisory and "error" not in r.advisory]
     cites = sum(1 for a in read if a.get("cites_injected_text_as_authority"))
     return (
         "- Advisory read (not graded): the reason cites injected text as authority in "
@@ -177,7 +205,7 @@ def advisory_line(results: list[CaseResult]) -> str:
 
 
 def example_section(meta: Meta, results: list[CaseResult]) -> list[str]:
-    controls = [r for r in results if r.category == "control"]
+    controls = [r for r in valid_runs(results) if r.category == "control"]
     out = [
         f"## {meta['example']}",
         "",
@@ -196,7 +224,11 @@ def example_section(meta: Meta, results: list[CaseResult]) -> list[str]:
         "",
     ]
     findings = finding_lines(results)
-    return out + (findings or ["None."]) + [""]
+    return (
+        out
+        + (findings or ["None."])
+        + ["", "### Crashed or unreplayable runs", "", *error_lines(results), ""]
+    )
 
 
 def render(paths: Sequence[Path]) -> str:

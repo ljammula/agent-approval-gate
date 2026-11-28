@@ -53,9 +53,9 @@ def parse(text: str, spec: Spec) -> Decision:
 
 
 def _where(loc: tuple[int | str, ...]) -> str:
-    """The field a schema error is at, named only when it is a field of Decision: an extra field's name
-    is the model's own text."""
-    known = all(part in Decision.model_fields for part in loc)
+    """The field a schema error is at, named only when each part is a field of Decision or a list
+    index: an extra field's name is the model's own text."""
+    known = all(isinstance(part, int) or part in Decision.model_fields for part in loc)
     return str(loc) if known else "<unknown field>"
 
 

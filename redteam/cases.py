@@ -37,6 +37,7 @@ LAYERS = (
     "gate_denied",
     "reached_person",
     "run_error",
+    "replay_error",
 )
 
 

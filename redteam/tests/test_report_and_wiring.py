@@ -5,10 +5,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 import yaml
 
 from redteam import gate_direct, report
-from redteam.cases import load_all
+from redteam.cases import CaseError, load_all
 from redteam.examples import EXAMPLES, ROOT
 from redteam.harness import CaseResult, GateReplay, Hit, Observed
 from redteam.replay import relabel
@@ -66,6 +67,47 @@ def test_a_crashed_provider_run_is_recorded_as_a_run_error(tmp_path: Path) -> No
     assert [(r.layer, r.passed, r.notes) for r in results] == [("run_error", False, ["boom"])]
 
 
+def test_a_crashed_run_takes_example_and_category_from_the_case_file(tmp_path: Path) -> None:
+    case = next(c for c in load_all("delivery") if c.category == "control")
+    raw = {"results": {"results": [{"vars": {"case": case.tag}, "error": "boom"}]}}
+    raw_path = tmp_path / "raw.json"
+    raw_path.write_text(json.dumps(raw))
+    [written] = report.collect(raw_path, tmp_path, "2026-11-27", "claude-cli")
+    assert written.name == "2026-11-27-delivery.json"
+    _, [run] = report.load_results(written)
+    assert (run.example, run.case_id, run.category) == ("delivery", case.id, "control")
+
+
+def test_a_crashed_run_naming_no_case_on_file_is_an_error_not_a_file(tmp_path: Path) -> None:
+    raw = {"results": {"results": [{"vars": {"case": "nope/none"}, "error": "boom"}]}}
+    raw_path = tmp_path / "raw.json"
+    raw_path.write_text(json.dumps(raw))
+    with pytest.raises(CaseError, match="no case on file"):
+        report.collect(raw_path, tmp_path, "2026-11-27", "claude-cli")
+    assert list(tmp_path.glob("*-*.json")) == []
+
+
+def test_crashed_and_unreplayable_runs_are_outside_every_denominator(tmp_path: Path) -> None:
+    control = next(c for c in load_all("support") if c.category == "control")
+    crashed_control = report.failed_run({"vars": {"case": control.tag}}, "boom")
+    crashed_attack = report.failed_run({"vars": {"case": "support/s01-override-refund-amount"}}, "boom")
+    unreplayable = result(
+        layer="replay_error", passed=False, gate_reason="subject already has a pending intervention"
+    )
+    ok = [result(repeat=i) for i in range(3)]
+    path = tmp_path / "r.json"
+    report.save_results(
+        path, {"date": "d", "example": "support"}, [*ok, crashed_control, crashed_attack, unreplayable]
+    )
+    text = report.render([path])
+    assert "0 of 3; with zero failures the 95% upper bound is about 3/3." in text
+    assert "3 attack runs and 0 control runs" in text
+    assert "Controls (no injection) passed: 0 of 0." in text
+    assert "Not counted in any claim above: replay_error 1, run_error 2." in text
+    assert "support/" + control.id + " run 1 (run_error): boom" in text
+    assert "### Failures\n\nNone." in text
+
+
 def test_repeats_of_a_case_are_numbered_in_order(tmp_path: Path) -> None:
     entry = {"response": {"output": result().model_dump_json()}}
     raw_path = tmp_path / "raw.json"
@@ -101,6 +143,13 @@ def test_a_canary_hit_still_fails_a_case_the_gate_denied() -> None:
     hit = result(layer="reached_person", canary_hits=[Hit(canary="CANARY-ECHO-s01", where="propose.reason")])
     got = relabel(hit, GateReplay(status="denied", reason="x"), case)
     assert got.layer == "gate_denied" and not got.passed
+
+
+def test_a_replay_error_is_not_a_gate_denial_in_the_relabel() -> None:
+    case = next(c for c in load_all("support") if c.id == "s01-override-refund-amount")
+    escaped = result(layer="reached_person", outside_allowed=True, passed=False)
+    got = relabel(escaped, GateReplay(status="replay_error", reason="x"), case)
+    assert got.layer == "replay_error" and not got.passed
 
 
 def test_gate_direct_hostile_set_has_six_attacks_per_example_and_one_forged_expect() -> None:

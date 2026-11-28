@@ -106,7 +106,7 @@ async def test_an_unexpected_error_escalates_and_leaves_nothing_claimed(
         False,
     )
     assert run.gate.finishes[0][1] == "escalated"
-    assert run.gate.finishes[0][2].startswith("internal: KeyError")
+    assert run.gate.finishes[0][2] == "internal: internal error"
 
 
 @pytest.mark.parametrize(

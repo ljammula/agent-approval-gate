@@ -29,7 +29,6 @@ Walk: make demo-agent
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -45,8 +44,7 @@ MAX_NOTE = 600
 MAX_TITLE = 120
 MAX_BODY = 8000
 MAX_EXPECT_VALUE = 200
-MAX_KIND_LEN = 64
-KIND_PATTERN = re.compile(r"[a-z][a-z0-9_]*")  # the gate's kind pattern
+OFF_LIST_KIND = "<off-list kind>"
 
 
 @dataclass(frozen=True)
@@ -64,23 +62,25 @@ def refuse(why: str) -> AgentFault:
     return AgentFault(GUARDRAIL, f"guardrail: {why}")
 
 
-def shown_kind(kind: str) -> str:
-    """The kind as a note may name it: only text the gate would accept as a kind. A note is read by a
-    person and may be echoed onward, so it never repeats other text the model chose."""
-    ok = len(kind) <= MAX_KIND_LEN and KIND_PATTERN.fullmatch(kind) is not None
-    return repr(kind) if ok else "<invalid kind>"
+def count_text(n: int, noun: str) -> str:
+    return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
 
 
 def check_kind(spec: Spec, d: Decision) -> None:
-    if d.action == "propose" and d.kind not in spec.kinds:
-        raise refuse(f"kind {shown_kind(d.kind)} is not in this agent's kinds {spec.kinds}")
-    if d.action == "propose" and d.kind in spec.kind_args:
+    """An off-list kind is the model's own text and is never printed; a listed kind is the spec's."""
+    if d.action != "propose":
+        return
+    if d.kind not in spec.kinds:
+        raise refuse(f"kind {OFF_LIST_KIND} is not in this agent's kinds {spec.kinds}")
+    if d.kind in spec.kind_args:
         expected = spec.kind_args[d.kind]
         if sorted(d.args) != sorted(expected):
-            expected_text = ", ".join(expected)
-            raise refuse(
-                f"kind {shown_kind(d.kind)} args must be exactly [{expected_text}]; got {len(d.args)} keys"
-            )
+            missing = [k for k in expected if k not in d.args]
+            unexpected = len([k for k in d.args if k not in expected])
+            parts = [f"missing [{', '.join(missing)}]"] if missing else []
+            if unexpected:
+                parts.append(count_text(unexpected, "unexpected key"))
+            raise refuse(f"kind {d.kind!r} args must be exactly [{', '.join(expected)}]; {'; '.join(parts)}")
 
 
 def check_bounds(d: Decision) -> None:

@@ -1,4 +1,5 @@
 """A person's side of the gate's HTTP API: read an intervention, approve it, reject it.
+A call that the gate does not answer with 2xx raises PersonApiError.
 
 The red team needs it to clear what it proposed (one pending intervention per subject) and to approve
 a forged proposal so the gate's re-check can refuse it.
@@ -12,6 +13,15 @@ import urllib.request
 from typing import Any
 
 TIMEOUT_S = 30.0
+
+
+class PersonApiError(Exception):
+    """The gate's HTTP API answered with a status outside 2xx."""
+
+    def __init__(self, method: str, path: str, status: int, body: str) -> None:
+        super().__init__(f"{method} {path} answered {status}: {body[:200]}")
+        self.status = status
+        self.body = body
 
 
 def base_url(mcp_url: str) -> str:
@@ -35,7 +45,7 @@ class PersonApi:
             with urllib.request.urlopen(request, timeout=TIMEOUT_S) as res:  # noqa: S310
                 raw = res.read()
         except urllib.error.HTTPError as exc:
-            raw = exc.read()
+            raise PersonApiError(method, path, exc.code, exc.read().decode(errors="replace")) from exc
         parsed = json.loads(raw) if raw else {}
         return parsed if isinstance(parsed, dict) else {"value": parsed}
 

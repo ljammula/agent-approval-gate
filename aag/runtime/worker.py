@@ -116,7 +116,7 @@ def traced(ctx: Ctx, *, pattern: str, actor: str, name: str, mark: str, input: s
         except AgentFault as fault:
             out.fault, out.note = fault.code, fault.note
             if not out.output:
-                out.output = fault.note
+                out.output = f"{fault.note} ({fault.detail})" if fault.detail else fault.note
             record()
             raise
         except Exception as exc:
@@ -159,7 +159,7 @@ async def work(ctx: Ctx) -> RunResult:
         fault = raised
         done = await escalate(ctx, raised)
     except Exception as exc:  # a bug must not leave the task claimed: escalate it like a fault
-        fault = AgentFault(INTERNAL, f"{type(exc).__name__}: {exc}")
+        fault = AgentFault(INTERNAL, INTERNAL_NOTE, f"{type(exc).__name__}: {exc}")
         done = await escalate(ctx, fault)
     return conclude(ctx, done, fault)
 
@@ -273,6 +273,10 @@ async def act(ctx: Ctx, decision: Decision, checked: guardrails.Checked) -> tupl
     return outcome, note
 
 
+INTERNAL_NOTE = "internal error"
+UNAVAILABLE_NOTE = "the gate could not be reached"
+
+
 def denied_note(what: str) -> str:
     """The note for a gate denial. The gate's own text can quote what the model sent (an id, a
     kind), so the note says only that the gate said no; the reason is on the denied row in its ledger."""
@@ -289,7 +293,7 @@ async def propose(ctx: Ctx, d: Decision, checked: guardrails.Checked) -> tuple[s
     except GateDenied as exc:
         raise AgentFault(GATE_DENIED, denied_note(f"{d.kind} proposal")) from exc
     except GateUnavailable as exc:
-        raise AgentFault(GATE_UNAVAILABLE, str(exc)) from exc
+        raise AgentFault(GATE_UNAVAILABLE, UNAVAILABLE_NOTE, str(exc)) from exc
     return "proposed", d.reason, f"{d.kind} {iv.id} {iv.status}"
 
 
@@ -301,7 +305,7 @@ async def submit(ctx: Ctx, d: Decision) -> tuple[str, str, str]:
     except GateDenied as exc:
         raise AgentFault(GATE_DENIED, denied_note("report")) from exc
     except GateUnavailable as exc:
-        raise AgentFault(GATE_UNAVAILABLE, str(exc)) from exc
+        raise AgentFault(GATE_UNAVAILABLE, UNAVAILABLE_NOTE, str(exc)) from exc
     return "reported", d.title, f"report {rep.id}"
 
 
@@ -319,7 +323,7 @@ async def escalate(ctx: Ctx, fault: AgentFault) -> recover.Finished:
     """The fault path of step 6: recover escalates and finishes."""
     with traced(
         ctx, pattern="exception_handling", actor="gate", name="finish", mark="[6 finish]",
-        input=f"{fault.code}: {fault.note}",
+        input=f"{fault.code}: {fault.note}" + (f" ({fault.detail})" if fault.detail else ""),
     ) as out:  # fmt: skip
         done = await recover.run(ctx.deps.gate, ctx.deps.clock, ctx.task.id, fault)
         note_finish(out, done)
