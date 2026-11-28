@@ -68,9 +68,8 @@ What is not enforced: nothing in the database stops a database user with write a
 an `UPDATE` or a `DELETE` on `interventions`, `tasks` or `reports`. The migrations create no
 trigger, no append-only rule and no `REVOKE`, and the rows carry no hash chain, so an edit leaves no
 trace. The conditional updates protect against races between callers of the gate, not against
-whoever holds the database credentials. Give the application a database role that cannot reach other
-sessions' data, and keep its credentials out of agents; an append-only role or a hash chain is not
-built.
+whoever holds the database credentials. Keep those credentials with the gate server only, never with
+an agent; an append-only role or a hash chain is not built.
 
 ## Known gaps
 
