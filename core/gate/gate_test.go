@@ -501,3 +501,19 @@ func TestProposeKeyRaceWinnerWithOtherArgsIsInvalid(t *testing.T) {
 		t.Errorf("err = %v, want ErrInvalid (key reused)", err)
 	}
 }
+
+func TestProposeKeyRaceLostToADeniedWinnerReturnsIt(t *testing.T) {
+	e := newEnv(t)
+	e.reset.checkWhy = "target is protected"
+	denied := e.propose(proposal("k"))
+	e.reset.checkWhy = ""
+	ls := &lateKeyStore{MemStore: e.store}
+	g, err := gate.New(ls, e.clock, gate.Config{Actions: []gate.ActionKind{e.reset}, Principals: map[string]gate.Allow{"agent-1": {Actions: []gate.Kind{"reset"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := g.Propose(context.Background(), agent, proposal("k"))
+	if err != nil || got.ID != denied.ID || got.Status != gate.StatusDenied {
+		t.Errorf("got %v %q, err %v; want the denied winner %v", got.ID, got.Status, err, denied.ID)
+	}
+}

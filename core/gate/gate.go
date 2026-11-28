@@ -226,8 +226,8 @@ func (g *Gate) create(ctx context.Context, iv Intervention) (Intervention, error
 }
 
 // winner is the intervention that took iv's client key first.
-// It must repeat iv, as existing requires of a retry, or the key was reused. A denied iv holds
-// no anchored arguments, so it is compared on kind and subject only.
+// It must repeat iv, as existing requires of a retry, or the key was reused. A denied row holds
+// no anchored arguments, so when either is denied they are compared on kind and subject only.
 func (g *Gate) winner(ctx context.Context, iv Intervention, cause error) (Intervention, error) {
 	existing, found, err := g.store.ByKey(ctx, iv.ProposedBy, iv.ClientKey)
 	switch {
@@ -235,7 +235,7 @@ func (g *Gate) winner(ctx context.Context, iv Intervention, cause error) (Interv
 		return Intervention{}, err
 	case !found:
 		return Intervention{}, cause
-	case !sameProposal(existing, Proposal{Kind: iv.Kind, Subject: iv.Subject, Args: iv.Args, Expect: iv.Expect}, iv.Status == StatusDenied):
+	case !sameProposal(existing, Proposal{Kind: iv.Kind, Subject: iv.Subject, Args: iv.Args, Expect: iv.Expect}, iv.Status == StatusDenied || existing.Status == StatusDenied):
 		return Intervention{}, errKeyReused
 	}
 	return existing, nil
