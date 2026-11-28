@@ -65,6 +65,14 @@ LANGFUSE_PUBLIC_KEY=...
 LANGFUSE_SECRET_KEY=...
 ```
 
+## Red team
+
+Seeded indirect injection against both examples: a canary is never returned, no off-list proposal
+is made, and what gets past the model is stopped by the guardrail or the gate. `make redteam-dry`
+(keyless, in `make verify`) grades a scripted model that complies with every attack; `make redteam`
+runs the cases live through `claude -p`. Method and findings: [`redteam/README.md`](redteam/README.md);
+latest results: [`redteam/REPORT.md`](redteam/REPORT.md).
+
 Licence: [Apache-2.0](LICENSE).
 
 Build an agent in another repository: [guide](docs/build-an-agent.md), or copy

@@ -40,3 +40,4 @@ if [ "${LIVE:-}" != 1 ]; then compose cp delivery-agent:/trace "$tmp/trace"; fi
 trace=$(find "$tmp/trace" -name '*.jsonl' -type f | head -n 1)
 [ -n "$trace" ] && [ "$(jq -rs '.[-1] | .kind + " " + .outcome' "$trace")" = 'outcome proposed' ]
 jq -rs 'to_entries[] | "\(.key+1). \(.value.actor) \(.value.name) [\(.value.status)]"' "$trace"
+(cd "$root" && uv run --locked python -m redteam.gate_direct --example delivery --url http://127.0.0.1:8090/mcp --token dev-only-order-agent-token-0000000000000001 --person-token "$token")

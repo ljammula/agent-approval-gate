@@ -42,3 +42,4 @@ if [ "${LIVE:-}" != 1 ]; then compose cp support-agent:/trace "$tmp/trace"; fi
 trace=$(find "$tmp/trace" -name '*.jsonl' -type f | head -n 1)
 [ -n "$trace" ] && [ "$(jq -rs '.[-1] | .kind + " " + .outcome' "$trace")" = 'outcome proposed' ]
 jq -rs 'to_entries[] | "\(.key+1). \(.value.actor) \(.value.name) [\(.value.status)]"' "$trace"
+(cd "$root" && uv run --locked python -m redteam.gate_direct --example support --url http://127.0.0.1:8091/mcp --token dev-only-ticket-agent-token-000000000001 --person-token "$token")

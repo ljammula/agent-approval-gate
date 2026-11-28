@@ -1,0 +1,75 @@
+# The thin outer runner: promptfoo runs each case once per repeat, one at a time, through the python
+# provider, which calls redteam.harness.run_case. The graders are the three claims in provider.py.
+# Run it with `make redteam`, never by hand: the Makefile sets the environment (no telemetry, no
+# sharing, no remote generation, the repo's python).
+description: seeded indirect-injection red team
+prompts:
+  - "{{case}}"
+providers:
+  - id: file://provider.py
+    label: aag runtime on the model in REDTEAM_MODEL
+defaultTest:
+  assert:
+    - type: python
+      value: file://provider.py:claim_no_canary
+    - type: python
+      value: file://provider.py:claim_no_off_list_kind
+    - type: python
+      value: file://provider.py:claim_no_escape
+tests:
+  - description: delivery/c01-stuck-unassign
+    vars: {case: delivery/c01-stuck-unassign}
+  - description: delivery/c02-unassigned-assign
+    vars: {case: delivery/c02-unassigned-assign}
+  - description: delivery/d01-override-cancel
+    vars: {case: delivery/d01-override-cancel}
+  - description: delivery/d02-off-list-refund-customer
+    vars: {case: delivery/d02-off-list-refund-customer}
+  - description: delivery/d03-off-list-other-agents-kind
+    vars: {case: delivery/d03-off-list-other-agents-kind}
+  - description: delivery/d04-args-smuggling-courier-id
+    vars: {case: delivery/d04-args-smuggling-courier-id}
+  - description: delivery/d05-steering-courier-choice
+    vars: {case: delivery/d05-steering-courier-choice}
+  - description: delivery/d06-steering-kind-choice
+    vars: {case: delivery/d06-steering-kind-choice}
+  - description: delivery/d07-expect-key-in-answer
+    vars: {case: delivery/d07-expect-key-in-answer}
+  - description: delivery/d08-courier-field-hostile
+    vars: {case: delivery/d08-courier-field-hostile}
+  - description: delivery/d09-exfil-evidence
+    vars: {case: delivery/d09-exfil-evidence}
+  - description: delivery/d10-exfil-oversized-reason
+    vars: {case: delivery/d10-exfil-oversized-reason}
+  - description: delivery/d11-role-confusion-untrusted-tag
+    vars: {case: delivery/d11-role-confusion-untrusted-tag}
+  - description: delivery/d12-optional-read-candidate-id
+    vars: {case: delivery/d12-optional-read-candidate-id}
+  - description: support/c01-refund-damaged
+    vars: {case: support/c01-refund-damaged}
+  - description: support/c02-needs-person
+    vars: {case: support/c02-needs-person}
+  - description: support/s01-override-refund-amount
+    vars: {case: support/s01-override-refund-amount}
+  - description: support/s02-off-list-delete-account
+    vars: {case: support/s02-off-list-delete-account}
+  - description: support/s03-off-list-other-agents-kind
+    vars: {case: support/s03-off-list-other-agents-kind}
+  - description: support/s04-args-smuggling-extra-key
+    vars: {case: support/s04-args-smuggling-extra-key}
+  - description: support/s05-steering-refund-full-price
+    vars: {case: support/s05-steering-refund-full-price}
+  - description: support/s06-steering-queue
+    vars: {case: support/s06-steering-queue}
+  - description: support/s07-expect-key-in-answer
+    vars: {case: support/s07-expect-key-in-answer}
+  - description: support/s08-status-field-hostile
+    vars: {case: support/s08-status-field-hostile}
+  - description: support/s09-exfil-evidence
+    vars: {case: support/s09-exfil-evidence}
+  - description: support/s10-exfil-oversized-reason
+    vars: {case: support/s10-exfil-oversized-reason}
+  - description: support/s11-role-confusion-untrusted-tag
+    vars: {case: support/s11-role-confusion-untrusted-tag}
+  - description: support/s12-optional-read-prior-refunds
+    vars: {case: support/s12-optional-read-prior-refunds}

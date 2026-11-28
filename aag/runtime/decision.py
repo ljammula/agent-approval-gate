@@ -46,10 +46,17 @@ def parse(text: str, spec: Spec) -> Decision:
     except ValidationError as exc:
         err = exc.errors()[0]
         raise AgentFault(
-            BAD_JSON, f"the answer does not match the schema at {err['loc']}: {err['msg']}"
+            BAD_JSON, f"the answer does not match the schema at {_where(err['loc'])}: {err['msg']}"
         ) from exc
     _check_action(decision, spec)
     return decision
+
+
+def _where(loc: tuple[int | str, ...]) -> str:
+    """The field a schema error is at, named only when it is a field of Decision: an extra field's name
+    is the model's own text."""
+    known = all(part in Decision.model_fields for part in loc)
+    return str(loc) if known else "<unknown field>"
 
 
 def _check_action(d: Decision, spec: Spec) -> None:

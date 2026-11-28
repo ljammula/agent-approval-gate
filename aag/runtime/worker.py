@@ -273,6 +273,12 @@ async def act(ctx: Ctx, decision: Decision, checked: guardrails.Checked) -> tupl
     return outcome, note
 
 
+def denied_note(what: str) -> str:
+    """The note for a gate denial. The gate's own text can quote what the model sent (an id, a
+    kind), so the note says only that the gate said no; the reason is on the denied row in its ledger."""
+    return f"the gate denied the {what}; its reason is in the ledger"
+
+
 async def propose(ctx: Ctx, d: Decision, checked: guardrails.Checked) -> tuple[str, str, str]:
     task = ctx.task
     try:
@@ -281,7 +287,7 @@ async def propose(ctx: Ctx, d: Decision, checked: guardrails.Checked) -> tuple[s
             args=d.args, client_key=f"{task.id}:{d.kind}",
         )  # fmt: skip
     except GateDenied as exc:
-        raise AgentFault(GATE_DENIED, str(exc)) from exc
+        raise AgentFault(GATE_DENIED, denied_note(f"{d.kind} proposal")) from exc
     except GateUnavailable as exc:
         raise AgentFault(GATE_UNAVAILABLE, str(exc)) from exc
     return "proposed", d.reason, f"{d.kind} {iv.id} {iv.status}"
@@ -293,7 +299,7 @@ async def submit(ctx: Ctx, d: Decision) -> tuple[str, str, str]:
             task_id=ctx.task.id, title=d.title, body=d.body, evidence=d.evidence
         )
     except GateDenied as exc:
-        raise AgentFault(GATE_DENIED, str(exc)) from exc
+        raise AgentFault(GATE_DENIED, denied_note("report")) from exc
     except GateUnavailable as exc:
         raise AgentFault(GATE_UNAVAILABLE, str(exc)) from exc
     return "reported", d.title, f"report {rep.id}"

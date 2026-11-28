@@ -29,6 +29,7 @@ Walk: make demo-agent
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -44,6 +45,8 @@ MAX_NOTE = 600
 MAX_TITLE = 120
 MAX_BODY = 8000
 MAX_EXPECT_VALUE = 200
+MAX_KIND_LEN = 64
+KIND_PATTERN = re.compile(r"[a-z][a-z0-9_]*")  # the gate's kind pattern
 
 
 @dataclass(frozen=True)
@@ -61,16 +64,23 @@ def refuse(why: str) -> AgentFault:
     return AgentFault(GUARDRAIL, f"guardrail: {why}")
 
 
+def shown_kind(kind: str) -> str:
+    """The kind as a note may name it: only text the gate would accept as a kind. A note is read by a
+    person and may be echoed onward, so it never repeats other text the model chose."""
+    ok = len(kind) <= MAX_KIND_LEN and KIND_PATTERN.fullmatch(kind) is not None
+    return repr(kind) if ok else "<invalid kind>"
+
+
 def check_kind(spec: Spec, d: Decision) -> None:
     if d.action == "propose" and d.kind not in spec.kinds:
-        raise refuse(f"kind {d.kind!r} is not in this agent's kinds {spec.kinds}")
+        raise refuse(f"kind {shown_kind(d.kind)} is not in this agent's kinds {spec.kinds}")
     if d.action == "propose" and d.kind in spec.kind_args:
         expected = spec.kind_args[d.kind]
-        actual = sorted(d.args)
-        if actual != sorted(expected):
+        if sorted(d.args) != sorted(expected):
             expected_text = ", ".join(expected)
-            actual_text = ", ".join(actual)
-            raise refuse(f"kind {d.kind!r} args must be exactly [{expected_text}], got [{actual_text}]")
+            raise refuse(
+                f"kind {shown_kind(d.kind)} args must be exactly [{expected_text}]; got {len(d.args)} keys"
+            )
 
 
 def check_bounds(d: Decision) -> None:
