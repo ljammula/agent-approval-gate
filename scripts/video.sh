@@ -47,12 +47,12 @@ person_token=dev-only-support-person-token-000000000001
 agent_token=dev-only-ticket-agent-token-000000000001
 base=http://127.0.0.1:8091
 refund_reason="damaged item, eligible for a partial refund"
-reject_reason="the customer also asks for a goodwill credit for the wait, which the playbook does not cover"
+reject_reason="second proposal made for this video through the agent API, to show a reject"
 
 echo "capturing the real output of make demo-support"
 make -C "$root" demo-support >"$tmp/demo-support.raw" 2>&1 || { cat "$tmp/demo-support.raw" >&2; fail "make demo-support failed"; }
 # Keep the command's own lines; drop the image build log and the container status lines.
-grep -vE '^#[0-9]+ |^ ?(Container|Network|Volume) |^ aag-support|^[[:space:]]*$' "$tmp/demo-support.raw" >"$tmp/demo-support.txt" || true
+grep -vE '^#[0-9]+ |^ ?(Container|Network|Volume|Image) |^ aag-support|^[[:space:]]*$' "$tmp/demo-support.raw" >"$tmp/demo-support.txt" || true
 [ -s "$tmp/demo-support.txt" ] || fail "make demo-support printed nothing"
 
 echo "generating the static pages"
