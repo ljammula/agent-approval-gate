@@ -26,7 +26,7 @@ from typing import Any
 
 from aag.ports.clock import Clock
 from aag.ports.gate import GateDenied, GatePort, GateUnavailable
-from aag.ports.model import Model, ModelError, ModelReply, ModelRequest
+from aag.ports.model import Model, ModelError, ModelRefused, ModelReply, ModelRequest
 from aag.ports.tools import ToolPort
 from aag.ports.trace import TraceSink
 from aag.ports.types import Spec, Task
@@ -41,6 +41,7 @@ from aag.runtime.faults import (
     GUARDRAIL,
     INTERNAL,
     MODEL_ERROR,
+    MODEL_REFUSED,
     AgentFault,
 )
 from aag.runtime.trace import Tracer
@@ -237,8 +238,10 @@ async def ask(ctx: Ctx, request: ModelRequest) -> ModelReply:
         return await asyncio.wait_for(ctx.deps.model.complete(request), limit + 5.0)
     except TimeoutError as exc:
         raise AgentFault(MODEL_ERROR, f"the model did not answer in {limit:g} s") from exc
+    except ModelRefused as exc:
+        raise AgentFault(MODEL_REFUSED, "the model refused to answer", str(exc)) from exc
     except ModelError as exc:
-        raise AgentFault(MODEL_ERROR, str(exc)) from exc
+        raise AgentFault(MODEL_ERROR, "the model call failed", str(exc)) from exc
 
 
 def check(ctx: Ctx, decision: Decision, gathered: Gathered) -> guardrails.Checked:

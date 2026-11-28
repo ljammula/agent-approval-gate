@@ -12,7 +12,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from aag.ports.model import ModelError, ModelReply, ModelRequest
+from aag.ports.model import ModelError, ModelRefused, ModelReply, ModelRequest
 
 STRIPPED_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
 DEFAULT_MODEL = "sonnet"
@@ -71,6 +71,8 @@ class ClaudeCli:
         return self._reply(result)
 
     def _reply(self, result: RunOutput) -> ModelReply:
+        if refused(result.stdout):
+            raise ModelRefused("the model refused to answer")
         if result.returncode != 0:
             detail = (result.stderr or result.stdout).strip()[:500]
             raise ModelError(f"claude exited {result.returncode}: {detail}")
@@ -88,3 +90,12 @@ class ClaudeCli:
             input_tokens=int(usage.get("input_tokens") or 0),
             output_tokens=int(usage.get("output_tokens") or 0),
         )
+
+
+def refused(stdout: str) -> bool:
+    """Whether claude's JSON envelope reports that the model refused (stop_reason "refusal")."""
+    try:
+        envelope = json.loads(stdout)
+    except json.JSONDecodeError:
+        return False
+    return isinstance(envelope, dict) and envelope.get("stop_reason") == "refusal"

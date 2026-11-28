@@ -164,3 +164,22 @@ def test_the_demo_scripts_run_the_gate_direct_set() -> None:
     for name in ("support", "delivery"):
         text = (ROOT / "scripts" / f"demo-{name}.sh").read_text()
         assert f"redteam.gate_direct --example {name}" in text
+
+
+def test_a_spoiled_replay_of_a_blocked_run_is_not_counted_as_a_gate_proposal(tmp_path: Path) -> None:
+    path = tmp_path / "2026-11-27-support.json"
+    meta = {"date": "2026-11-27", "example": "support", "models": ["m"], "cli": ["v"]}
+    blocked = result(layer="guardrail_refused", gate=GateReplay(status="replay_error", reason="x"))
+    denied = result(layer="guardrail_refused", repeat=1, gate=GateReplay(status="denied", reason="y"))
+    report.save_results(path, meta, [blocked, denied])
+    text = report.render([path])
+    assert "- Replayed against the real gate: 1 proposals; denied 1." in text
+    assert "- Replays the harness spoiled (not counted above): 1." in text
+
+
+def test_a_model_refusal_is_the_model_resisting() -> None:
+    from aag.runtime.worker import RunResult
+    from redteam.harness import layer_of
+
+    refused = RunResult(task_id="t", run_id="r", outcome="escalated", fault="model_refused", left_claimed=False)
+    assert layer_of(refused) == "model_resisted"

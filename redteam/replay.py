@@ -149,11 +149,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = p.parse_args(argv)
     example = EXAMPLES[args.example]
     meta, results = load_results(args.results)
-    if args.url:
-        done = asyncio.run(replay_all(example, results, args.url))
-    else:
-        with stack(example):
-            done = asyncio.run(replay_all(example, results, example.url))
+    try:
+        if args.url:
+            done = asyncio.run(replay_all(example, results, args.url))
+        else:
+            with stack(example):
+                done = asyncio.run(replay_all(example, results, example.url))
+    except ReplayAborted as exc:
+        print(f"replay {args.example} aborted, results file left as it was: {exc}", file=sys.stderr)
+        return 1
     save_results(args.results, meta, done)
     seen = [r.gate.status for r in done if r.gate is not None]
     print(

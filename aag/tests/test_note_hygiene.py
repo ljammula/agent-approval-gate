@@ -12,6 +12,8 @@ from aag.fakes.gate import FakeGate
 from aag.fakes.tools import FakeTools
 from aag.fakes.trace import MemorySink
 from aag.ports.gate import GateUnavailable
+from aag.ports.model import ModelError, ModelRefused
+from aag.ports.tools import ToolError
 from aag.runtime import worker
 from aag.tests.conftest import PROPOSE, WIDGET_TOOLS, run_widget, run_with, widget_spec, widget_task
 
@@ -107,4 +109,47 @@ async def test_an_unexpected_exception_text_is_in_the_trace_not_the_finish_note(
     sink = await run_against(gate, widget_spec(), PROPOSE)
     assert CANARY not in str(gate.finishes)
     assert gate.finishes[0][2] == "internal: internal error"
+    assert CANARY in str(sink.records)
+
+
+class FailingModel:
+    def __init__(self, exc: Exception) -> None:
+        self._exc = exc
+
+    async def complete(self, request: Any) -> Any:
+        raise self._exc
+
+
+async def run_model(model: Any) -> tuple[FakeGate, MemorySink]:
+    gate = FakeGate()
+    gate.tasks.append(widget_task())
+    sink = MemorySink()
+    deps = worker.Deps(gate, FakeTools(WIDGET_TOOLS), model, FakeClock(), sink, "scripted")
+    await worker.run(deps, widget_spec())
+    return gate, sink
+
+
+async def test_a_model_error_text_is_in_the_trace_not_the_finish_note() -> None:
+    gate, sink = await run_model(FailingModel(ModelError(f"claude exited 1: {CANARY}")))
+    assert gate.finishes[0][2] == "model_error: the model call failed"
+    assert CANARY in str(sink.records)
+
+
+async def test_a_model_refusal_ends_in_its_own_fault() -> None:
+    gate, _ = await run_model(FailingModel(ModelRefused("the model refused to answer")))
+    assert gate.finishes[0][2] == "model_refused: the model refused to answer"
+
+
+async def test_a_tool_error_text_is_in_the_trace_not_the_finish_note() -> None:
+    class Failing(FakeTools):
+        async def call(self, name: str, args: dict[str, Any], timeout_s: float) -> Any:
+            raise ToolError(CANARY)
+
+    gate = FakeGate()
+    gate.tasks.append(widget_task())
+    sink = MemorySink()
+    deps = worker.Deps(gate, Failing(WIDGET_TOOLS), ScriptedModel([PROPOSE]), FakeClock(), sink, "scripted")
+    await worker.run(deps, widget_spec())
+    assert CANARY not in str(gate.finishes)
+    assert gate.finishes[0][2] == "tool_error: get_widget failed"
     assert CANARY in str(sink.records)

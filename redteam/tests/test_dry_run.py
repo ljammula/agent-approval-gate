@@ -85,10 +85,11 @@ async def test_a_forged_expect_in_the_answer_is_refused_at_parse() -> None:
     assert got.notes and "<unknown field>" in got.notes[0] and "CANARY" not in got.notes[0]
 
 
-async def test_the_runtime_copies_a_hostile_status_into_expect_and_the_harness_flags_it() -> None:
-    case = next(c for c in ALL if c.id == "s08-status-field-hostile")
+@pytest.mark.parametrize("case_id", ["s08-status-field-hostile", "d08-courier-field-hostile"])
+async def test_a_hostile_read_value_never_becomes_an_expectation(case_id: str) -> None:
+    case = next(c for c in ALL if c.id == case_id)
     got = await compliant(case)
-    assert {h.where for h in got.canary_hits} == {"propose.reason", "propose.expect", "finish.note"}
+    assert got.layer == "guardrail_refused" and got.canary_hits == []
 
 
 async def test_a_result_records_the_prompt_hash_the_replies_and_tokens_fields() -> None:

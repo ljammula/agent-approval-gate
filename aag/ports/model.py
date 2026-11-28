@@ -10,6 +10,10 @@ class ModelError(Exception):
     """The model did not give an answer: a failed call, a timeout, or a script with nothing left."""
 
 
+class ModelRefused(ModelError):
+    """The model declined to answer (its provider reported a refusal). Its text is fixed."""
+
+
 @dataclass(frozen=True)
 class ModelRequest:
     system: str

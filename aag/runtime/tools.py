@@ -62,7 +62,7 @@ async def call_with_limit(port: ToolPort, spec: Spec, name: str, args: dict[str,
     except ToolTimeout as exc:
         raise AgentFault(TOOL_TIMEOUT, f"{name} did not answer in {limit:g} s") from exc
     except ToolError as exc:
-        raise AgentFault(TOOL_ERROR, f"{name} failed: {exc}") from exc
+        raise AgentFault(TOOL_ERROR, f"{name} failed", str(exc)) from exc
 
 
 def wrap(value: Any, *, untrusted: bool) -> ToolResult:

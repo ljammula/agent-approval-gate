@@ -6,6 +6,7 @@ TOOL_TIMEOUT = "tool_timeout"
 TOOL_ERROR = "tool_error"
 BAD_JSON = "bad_json"
 MODEL_ERROR = "model_error"
+MODEL_REFUSED = "model_refused"  # the model declined to answer; the task escalates
 GUARDRAIL = "guardrail"
 GATE_DENIED = "gate_denied"
 GATE_UNAVAILABLE = "gate_unavailable"

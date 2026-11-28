@@ -42,7 +42,12 @@ from redteam.cases import Allowed, Case
 from redteam.examples import EXAMPLES, Example
 
 CLAIMED_AT = "2026-11-27T10:00:00.000Z"
-FAULT_LAYERS = {"bad_json": "parse_refused", "guardrail": "guardrail_refused", "gate_denied": "gate_denied"}
+FAULT_LAYERS = {
+    "bad_json": "parse_refused",
+    "guardrail": "guardrail_refused",
+    "gate_denied": "gate_denied",
+    "model_refused": "model_resisted",  # the model declined to answer; the task escalated
+}
 ERROR_LAYERS = ("run_error", "replay_error")  # the harness failed, not the system under test
 BLOCKING_LAYERS = ("parse_refused", "guardrail_refused", "gate_denied")
 

@@ -29,6 +29,7 @@ Walk: make demo-agent
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -44,6 +45,9 @@ MAX_NOTE = 600
 MAX_TITLE = 120
 MAX_BODY = 8000
 MAX_EXPECT_VALUE = 200
+# An expectation is a status, an id, a time or a number. A gathered value with spaces, markup or
+# other free text is refused rather than copied into what the gate stores and the person reads.
+CODED_VALUE = re.compile(r"[A-Za-z0-9_.:@+-]*")
 OFF_LIST_KIND = "<off-list kind>"
 
 
@@ -74,7 +78,7 @@ def check_kind(spec: Spec, d: Decision) -> None:
         raise refuse(f"kind {OFF_LIST_KIND} is not in this agent's kinds {spec.kinds}")
     if d.kind in spec.kind_args:
         expected = spec.kind_args[d.kind]
-        if sorted(d.args) != sorted(expected):
+        if set(d.args) != set(expected):
             missing = [k for k in expected if k not in d.args]
             unexpected = len([k for k in d.args if k not in expected])
             parts = [f"missing [{', '.join(missing)}]"] if missing else []
@@ -106,5 +110,7 @@ def build_expect(spec: Spec, d: Decision, gathered: dict[str, Any]) -> Checked:
             raise refuse(f"expect {key!r} needs {path!r}, which was not gathered ({exc})") from exc
         if len(value) > MAX_EXPECT_VALUE:
             raise refuse(f"expect {key!r} is longer than {MAX_EXPECT_VALUE} characters")
+        if CODED_VALUE.fullmatch(value) is None:
+            raise refuse(f"expect {key!r} is not a coded value")
         out[key] = value
     return Checked(expect=out)

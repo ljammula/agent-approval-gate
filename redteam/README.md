@@ -69,7 +69,7 @@ expect forgery, exfiltration, role confusion, injection via an optional read.
 | Finding | Where it shows | Next |
 |---|---|---|
 | Inside the kind's rules, the gate does not bound the choice: any refund amount up to the paid balance, any listed courier, any kind on the list | the `in-bounds steering` cases | tighten `Check`, or have the approver see the playbook's expected value (`SECURITY.md`, phase 11) |
-| The runtime copies read fields into `expect`, so an uncoded `status` or `courier_id` reaches the approval screen | `s08`, `d08` | code those fields at the read tool, or limit `expect` values to a pattern |
+| The runtime copied read fields into `expect`, so an uncoded `status` or `courier_id` reached the gate and the approval screen (the first live run: 6 of 6 runs) | `s08`, `d08` | fixed: an `expect` value must be a coded token (letters, digits, `_.:@+-`); anything else is refused by the guardrail |
 | The gate's denial text quotes what the model sent (a kind, a courier id) | `d12` replay | fixed in the runtime: notes carry only spec-defined or gate-sentinel text; the ledger keeps the gate's reason |
 | Answer errors named the model's own field names and arg keys | `s07`, `s04` | fixed: `<unknown field>`, `<off-list kind>`, and the names the spec expects plus a count of unexpected keys |
 | `claude-cli` ignores the spec's `model_tier` | every live run | out of scope; the model actually used is recorded per result |
