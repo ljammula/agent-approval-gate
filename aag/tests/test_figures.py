@@ -190,3 +190,10 @@ def test_a_worker_may_name_only_the_facts_of_its_slice() -> None:
 def test_a_refusal_never_repeats_the_text() -> None:
     tables = tables_of([{"kind": "a"}])
     assert "CANARY" not in figures.check("CANARY 12", tables)
+
+
+@pytest.mark.parametrize("word", ["one", "once", "single"])
+def test_a_count_of_one_in_words_is_refused(word: str) -> None:
+    tables = tables_of([{"kind": "a"}])
+    assert figures.check(f"{word} goal was missed", tables) == figures.NUMBER_WORD
+    assert "never write one, once or single" in figures.RULES
