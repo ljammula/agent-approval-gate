@@ -42,6 +42,7 @@ async def test_a_repeated_read_replaces_the_earlier_text_in_the_prompt() -> None
     run = await investigated(changed)
     decide = run.model.requests[-1].prompt
     assert decide.count("Feed state:") == 1
+    assert "The widget as it is now:" in decide  # a section the loop does not own is left alone
     assert read_names(run).count("get_feed") == 2
 
 
@@ -56,10 +57,10 @@ async def test_step_cap_escalates() -> None:
 
 
 async def test_a_plan_longer_than_the_reads_left_is_a_step_cap_before_any_read() -> None:
-    run = await investigated([{"next": ["get_feed", "get_mount", "get_feed"]}], investigating(max_steps=2))
+    run = await investigated([{"next": ["get_feed", "get_mount"]}], investigating(max_steps=1))
     assert run.result is not None and run.result.fault == "step_cap"
     assert read_names(run) == ["get_widget"]
-    assert run.gate.finishes[0][2] == "step_cap: investigate: step cap of 2 reached"
+    assert run.gate.finishes[0][2] == "step_cap: investigate: step cap of 1 reached"
 
 
 async def test_token_cap_fires_before_step_cap() -> None:
@@ -84,7 +85,9 @@ async def test_a_failed_read_is_fatal(fault: str) -> None:
 async def test_a_task_kind_the_loop_does_not_list_is_not_investigated() -> None:
     spec = investigating()
     assert spec.investigate is not None
-    other = spec.model_copy(update={"investigate": spec.investigate.model_copy(update={"on": ["elsewhere"]})})
+    other = spec.model_copy(
+        update={"investigate": spec.investigate.model_copy(update={"kinds": ["elsewhere"]})}
+    )
     run = await run_with(other, widget_task(), [PROPOSE], TOOLS)
     assert [r.step for r in run.model.requests] == ["decide"]
 

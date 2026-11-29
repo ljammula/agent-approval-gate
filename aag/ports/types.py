@@ -177,7 +177,7 @@ class Investigate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    on: list[str] = Field(min_length=1)  # the task kinds that investigate
+    kinds: list[str] = Field(min_length=1)  # the task kinds that investigate
     plan: Literal["validate_before_run", "none"] = "validate_before_run"
     max_steps: int = Field(ge=1, le=6)  # reads in all, over every round
     tools: list[InvestigateTool] = Field(min_length=1)

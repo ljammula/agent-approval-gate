@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 from typing import Any
 
@@ -11,29 +10,12 @@ from pydantic import ValidationError
 
 from aag.ports.tools import GATE_WRITE_TOOLS
 from aag.ports.types import Spec
+from aag.runtime.memory import LABEL as MEMORY_LABEL
 from aag.runtime.paths import lookup
 
 # What a gather argument may read from the task: `task.<path>`.
 TASK_ROOTS = ("kind", "subject.kind", "subject.id", "payload", "priority")
 TASK_PREFIX = "task."
-
-
-BOOL_TAG = "tag:yaml.org,2002:bool"
-
-
-class _SpecLoader(yaml.SafeLoader):
-    """YAML 1.1 reads the key `on` as true. A spec uses it as a plain key (`investigate.on`), so here
-    only true and false are booleans, and `on`, `off`, `yes` and `no` stay strings."""
-
-    yaml_implicit_resolvers = {  # noqa: RUF012 (the class attribute PyYAML reads)
-        first: [(tag, rx) for tag, rx in rules if tag != BOOL_TAG]
-        for first, rules in yaml.SafeLoader.yaml_implicit_resolvers.items()
-    }
-
-
-_SpecLoader.add_implicit_resolver(
-    BOOL_TAG, re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$"), list("tTfF")
-)
 
 
 class SpecError(Exception):
@@ -46,7 +28,7 @@ class SpecError(Exception):
 
 def load(path: Path) -> Spec:
     try:
-        raw = yaml.load(path.read_text(), Loader=_SpecLoader)  # noqa: S506 (a SafeLoader subclass)
+        raw = yaml.safe_load(path.read_text())
     except (OSError, yaml.YAMLError) as exc:
         raise SpecError("file", f"cannot read {path}: {exc}") from exc
     if not isinstance(raw, dict):
@@ -176,9 +158,9 @@ def _check_investigate(spec: Spec) -> None:
     loop = spec.investigate
     if loop is None:
         return
-    for kind in loop.on:
+    for kind in loop.kinds:
         if kind not in spec.owns:
-            raise SpecError("investigate.on", f"{kind!r} is not in owns")
+            raise SpecError("investigate.kinds", f"{kind!r} is not in owns")
     gathered = {step.into for step in spec.gather}
     other_tools = {step.tool for step in spec.gather}
     other_tools |= {spec.chain.tool} if spec.chain else set()
@@ -188,6 +170,10 @@ def _check_investigate(spec: Spec) -> None:
         | ({spec.chain.into} if spec.chain else set())
         | ({spec.retrieve.into} if spec.retrieve else set())
     )
+    labels = {step.label for step in spec.gather}
+    labels |= {spec.chain.label} if spec.chain else set()
+    labels |= {spec.retrieve.label} if spec.retrieve else set()
+    labels |= {MEMORY_LABEL} if spec.memory == "ledger" else set()
     seen_tools: set[str] = set()
     for i, item in enumerate(loop.tools):
         where = f"investigate.tools[{i}]"
@@ -201,10 +187,15 @@ def _check_investigate(spec: Spec) -> None:
             raise SpecError(f"{where}.tool", f"{item.tool!r} is also read by gather, chain or retrieve")
         if item.tool in seen_tools:
             raise SpecError(f"{where}.tool", f"{item.tool!r} is listed twice")
+        if item.label in labels:
+            raise SpecError(
+                f"{where}.label", f"{item.label!r} is already the label of another part of the prompt"
+            )
         if item.into in taken:
             raise SpecError(f"{where}.into", f"{item.into!r} is used twice")
         seen_tools.add(item.tool)
         taken.add(item.into)
+        labels.add(item.label)
         _check_investigate_args(where, item.args, gathered)
 
 

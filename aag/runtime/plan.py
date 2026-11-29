@@ -7,10 +7,10 @@ Problem: a model that chooses its own next reads may name one it was never given
 Flow:
 
     1. write plan   the model names the reads it wants next, from the spec's list: names only, never
-                    arguments or free text
-    2. validate     code checks that every name is on the list and that every argument the spec binds
-                    for them can be resolved to a coded value; one name off the list refuses the whole
-                    plan before any read is made
+                    arguments or free text; a listed read whose bound arguments cannot be resolved to
+                    coded values for this task is not offered that round
+    2. validate     code checks that every name was offered, once; one name that was not refuses the
+                    whole plan before any read is made
 
 Switch: `investigate: {plan: validate_before_run}` in the agent spec; `plan: none` is the baseline (one
 name per round, each checked when it is called). The reads and their spec-bound arguments are the
@@ -79,8 +79,16 @@ def find(loop: Investigate, name: str) -> InvestigateTool | None:
 async def write_plan(ctx: Ctx, gathered: Gathered, owner: str = PATTERN) -> list[str]:
     """Step 1: ask once for the next reads, by name. With `owner` other than this pattern (the baseline
     that has no plan to check) the record is the loop's own, and has no mark in this pattern's flow."""
-    request = plan_request(ctx, gathered)
     own = owner == PATTERN
+    offered = offered_reads(ctx, gathered)
+    if not offered:  # nothing the spec binds can be read for this task: the loop ends with no reads
+        with traced(
+            ctx, pattern=owner, actor="code", name="write plan" if own else "next tool",
+            mark="[1 write plan]" if own else "", input="no listed read has its arguments",
+        ) as out:  # fmt: skip
+            out.output = json.dumps({"next": []})
+        return []
+    request = plan_request(ctx, gathered, offered)
     with traced(
         ctx, pattern=owner, actor="model", name="write plan" if own else "next tool",
         mark="[1 write plan]" if own else "", input=request.prompt,
@@ -96,25 +104,38 @@ async def write_plan(ctx: Ctx, gathered: Gathered, owner: str = PATTERN) -> list
     return names
 
 
-def plan_request(ctx: Ctx, gathered: Gathered) -> ModelRequest:
+def offered_reads(ctx: Ctx, gathered: Gathered) -> list[InvestigateTool]:
+    """The listed reads whose bound arguments resolve to coded values for this task. A read that cannot
+    be made is left out of the prompt and the schema for the round, and cannot be named."""
+    offered = []
+    for item in loop_of(ctx).tools:
+        try:
+            bound_args(ctx, gathered, item)
+        except AgentFault:
+            continue
+        offered.append(item)
+    return offered
+
+
+def plan_request(ctx: Ctx, gathered: Gathered, offered: list[InvestigateTool]) -> ModelRequest:
     """The plan call: the task as the decide step sees it, the reads that may be named, and what is left."""
     loop = loop_of(ctx)
     left = max(loop.max_steps - ctx.steps, 0)
-    listed = "\n".join(f"- {item.tool}: {item.label}" for item in loop.tools)
+    listed = "\n".join(f"- {item.tool}: {item.label}" for item in offered)
     done = ", ".join(item.tool for item in loop.tools if item.into in gathered.values) or "none"
     body = prompt.build(ctx.spec, ctx.task, gathered.texts)
     return ModelRequest(
         system=f"{ctx.spec.system.strip()}\n\n{INSTRUCTION}",
         prompt=f"{body}\n\nReads you may name ({left} left):\n{listed}\nAlready read: {done}",
-        schema=plan_schema(loop, left), tier=budget.run(ctx, "investigate"), step="plan",
+        schema=plan_schema(loop, offered, left), tier=budget.run(ctx, "investigate"), step="plan",
         timeout_s=ctx.spec.limits.model_timeout_s,
     )  # fmt: skip
 
 
-def plan_schema(loop: Investigate, left: int) -> dict[str, Any]:
+def plan_schema(loop: Investigate, offered: list[InvestigateTool], left: int) -> dict[str, Any]:
     """The reply's JSON Schema: `next` is a list of the listed names, at most one without a plan."""
     longest = left if loop.plan == PLAN_FIRST else min(left, 1)
-    names = {"type": "string", "enum": [item.tool for item in loop.tools]}
+    names = {"type": "string", "enum": [item.tool for item in offered]}
     return {
         "type": "object",
         "properties": {"next": {"type": "array", "items": names, "maxItems": longest}},
@@ -139,6 +160,8 @@ def parse_names(text: str, loop: Investigate) -> list[str]:
         raise AgentFault(BAD_JSON, "the plan is not an object with only a list `next`")
     if not all(isinstance(name, str) for name in names):
         raise AgentFault(BAD_JSON, "a plan item is not a bare tool name")
+    if len(set(names)) != len(names):
+        raise AgentFault(BAD_JSON, "the plan names a read twice")
     if loop.plan != PLAN_FIRST and len(names) > 1:
         raise AgentFault(BAD_JSON, "the answer names more than one tool in a round")
     return [str(name) for name in names]
@@ -154,11 +177,9 @@ def validate(ctx: Ctx, gathered: Gathered, names: list[str]) -> list[str]:
         if loop.plan != PLAN_FIRST:
             out.output = "no plan to check; each read is checked when it is called"
             return names
-        for name in names:
-            item = find(loop, name)
-            if item is None:
-                raise AgentFault(GUARDRAIL, OFF_LIST)
-            bound_args(ctx, gathered, item)
+        offered = {item.tool for item in offered_reads(ctx, gathered)}
+        if any(name not in offered for name in names):
+            raise AgentFault(GUARDRAIL, OFF_LIST)
         out.output = f"{len(names)} read(s) listed, arguments resolved"
     return names
 

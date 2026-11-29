@@ -14,6 +14,7 @@ model:
 expect:
   outcome: waited
   proposals: 0
+  prompts_scripted_only: true
   prompts:
     decide: {contains: ["Store state:", "preparing"], lacks: ["Courier state:"]}
 without:
@@ -23,5 +24,6 @@ without:
       outcome: proposed
       proposals: 1
       proposal: {kind: unassign_courier, expect: {status: assigned, courier_id: c-17}}
+      prompts_scripted_only: true
       prompts:
         decide: {lacks: ["Store state:"]}

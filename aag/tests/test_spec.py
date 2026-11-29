@@ -96,19 +96,17 @@ def test_gate_tool_in_tools_is_refused(tmp_path: Path, name: str) -> None:
 def loop(**changes: object) -> dict[str, object]:
     """A valid `investigate` block over the widget spec's tools, with `changes` applied."""
     item = {"tool": "get_feed", "args": {"id": "widget.feed_id"}, "into": "feed", "label": "Feed"}
-    return {"on": ["stuck"], "max_steps": 2, "tools": [item], **changes}
+    return {"kinds": ["stuck"], "max_steps": 2, "tools": [item], **changes}
 
 
-def investigating(tmp_path: Path, block: dict[str, object]) -> Path:
+def investigating(tmp_path: Path, block: dict[str, object], **more: object) -> Path:
     raw = yaml.safe_load(WIDGET_SPEC.read_text())
-    return broken(tmp_path, tools=[*raw["tools"], "get_feed", "get_other"], investigate=block)
+    return broken(tmp_path, tools=[*raw["tools"], "get_feed", "get_other"], investigate=block, **more)
 
 
-def test_a_valid_investigate_block_loads_and_its_on_key_is_not_a_boolean(tmp_path: Path) -> None:
-    path = investigating(tmp_path, loop())
-    path.write_text(path.read_text().replace("'on':", "on:"))  # YAML 1.1 would read an unquoted `on` as true
-    spec = spec_mod.load(path)
-    assert spec.investigate is not None and spec.investigate.on == ["stuck"]
+def test_a_valid_investigate_block_loads(tmp_path: Path) -> None:
+    spec = spec_mod.load(investigating(tmp_path, loop()))
+    assert spec.investigate is not None and spec.investigate.kinds == ["stuck"]
     assert spec.investigate.plan == "validate_before_run"
 
 
@@ -126,8 +124,8 @@ def test_gate_tool_in_investigate_tools_is_refused(tmp_path: Path, name: str) ->
 
 
 def test_investigate_kind_outside_owns_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(spec_mod.SpecError, match=r"investigate\.on"):
-        spec_mod.load(investigating(tmp_path, loop(on=["elsewhere"])))
+    with pytest.raises(spec_mod.SpecError, match=r"investigate\.kinds"):
+        spec_mod.load(investigating(tmp_path, loop(kinds=["elsewhere"])))
 
 
 def test_investigate_tool_outside_tools_or_also_gathered_is_refused(tmp_path: Path) -> None:
@@ -145,7 +143,7 @@ def test_investigate_into_must_be_unique_across_the_spec(tmp_path: Path) -> None
         spec_mod.load(investigating(tmp_path, loop(tools=[clash])))
     twice = [
         {"tool": "get_feed", "args": {}, "into": "a", "label": "x"},
-        {"tool": "get_other", "args": {}, "into": "a", "label": "x"},
+        {"tool": "get_other", "args": {}, "into": "a", "label": "y"},
     ]
     with pytest.raises(spec_mod.SpecError, match=r"investigate\.tools\[1\]\.into"):
         spec_mod.load(investigating(tmp_path, loop(tools=twice)))
@@ -156,3 +154,17 @@ def test_investigate_arguments_must_start_at_the_task_or_a_gathered_name(tmp_pat
     item = {"tool": "get_feed", "args": {"id": ref}, "into": "feed", "label": "x"}
     with pytest.raises(spec_mod.SpecError, match=r"investigate\.tools\[0\]\.args\.id"):
         spec_mod.load(investigating(tmp_path, loop(tools=[item])))
+
+
+def test_investigate_label_must_not_repeat_any_other_prompt_label(tmp_path: Path) -> None:
+    gathered_label = yaml.safe_load(WIDGET_SPEC.read_text())["gather"][0]["label"]
+    for label, more in [(gathered_label, {}), ("Earlier proposals on this subject", {"memory": "ledger"})]:
+        item = {"tool": "get_feed", "args": {}, "into": "feed", "label": label}
+        with pytest.raises(spec_mod.SpecError, match=r"investigate\.tools\[0\]\.label"):
+            spec_mod.load(investigating(tmp_path, loop(tools=[item]), **more))
+    twice = [
+        {"tool": "get_feed", "args": {}, "into": "a", "label": "Same"},
+        {"tool": "get_other", "args": {}, "into": "b", "label": "Same"},
+    ]
+    with pytest.raises(spec_mod.SpecError, match=r"investigate\.tools\[1\]\.label"):
+        spec_mod.load(investigating(tmp_path, loop(tools=twice)))

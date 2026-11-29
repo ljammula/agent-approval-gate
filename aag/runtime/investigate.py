@@ -57,7 +57,7 @@ class Read:
 def applies(ctx: Ctx) -> bool:
     """Whether this task investigates: the spec has `investigate` and lists the task's kind."""
     loop = ctx.spec.investigate
-    return loop is not None and ctx.task.kind in loop.on
+    return loop is not None and ctx.task.kind in loop.kinds
 
 
 async def run(ctx: Ctx, gathered: Gathered) -> None:
@@ -117,8 +117,10 @@ def observe(ctx: Ctx, gathered: Gathered, reads: list[Read]) -> None:
         ctx, pattern=PATTERN, actor="code", name="observe", mark="[3 observe]",
         input=", ".join(item.into for item in reads),
     ) as out:  # fmt: skip
+        owned = {tool.label for tool in loop.tools}  # the loader keeps these apart from every other label
         for item in reads:
             gathered.values[item.into] = item.result.value
-            gathered.texts[:] = [t for t in gathered.texts if t[0] != item.label]
+            if item.label in owned:  # always so; the loader keeps loop labels apart from all others
+                gathered.texts[:] = [t for t in gathered.texts if t[0] != item.label]
             gathered.texts.append((item.label, item.result.text))
         out.output = f"{len(reads)} result(s) added; {ctx.steps} of {loop.max_steps} reads used"

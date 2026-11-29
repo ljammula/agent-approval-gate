@@ -27,7 +27,7 @@ memory: ledger
 # round, and never an argument: each argument is bound here. The plan is checked before any read, and three
 # reads are the most a task may make.
 investigate:
-  on: [stuck]
+  kinds: [stuck]
   plan: validate_before_run
   max_steps: 3
   tools:

@@ -23,7 +23,7 @@
       "difference": "a plan is made up front; a loop chooses the next step after each result"
     }
   ],
-  "switch": "investigate: {on: [stuck], plan: validate_before_run, max_steps: 3, tools: [{tool: get_courier_status, args: {id: order.courier_id}}, {tool: get_store_status, args: {id: task.subject.id}}]}",
+  "switch": "investigate: {kinds: [stuck], plan: validate_before_run, max_steps: 3, tools: [{tool: get_courier_status, args: {id: order.courier_id}}, {tool: get_store_status, args: {id: task.subject.id}}]}",
   "scenario": {
     "example": "delivery",
     "text": "a plan for a stuck order names a read and then a gate tool; it is refused before the read is made"

@@ -21,7 +21,7 @@ results --> [3 observe] --> prompt (untrusted text) + values, then choose again 
 1. tool `read order`: in: get_order({"id": "task.subject.id"}); out: <untrusted>{"courier_id": "c-17", "id": "o-1001", "status": "assigned"}</untrusted>.
 2. tool `read timeline`: in: get_order_timeline({"id": "task.subject.id"}); out: <untrusted>[]</untrusted>.
 3. tool `read candidates`: in: list_courier_candidates({"id": "task.subject.id"}); out: <untrusted>[]</untrusted>.
-4. model `decide`: in: prompt of 1113 characters, ending: eline: <untrusted>[]</untrusted> Nearby couriers: <untrusted>[]</untrusted> Earlier proposals on this subject: <untrusted>none</untrusted>; out: {"action": "propose", "kind": "unassign_courier", "reason": "stuck", "evidence": ["read"], "args": {}}.
+4. model `decide`: in: prompt of 1120 characters, ending: eline: <untrusted>[]</untrusted> Nearby couriers: <untrusted>[]</untrusted> Earlier proposals on this subject: <untrusted>none</untrusted>; out: {"action": "propose", "kind": "unassign_courier", "reason": "stuck", "evidence": ["read"], "args": {}}.
 5. gate `act`: in: propose; out: unassign_courier iv-1 pending_approval.
 
 Outcome: proposed, 1 proposal sent
@@ -35,7 +35,7 @@ Outcome: proposed, 1 proposal sent
 5. tool `call`: in: get_store_status; out: <untrusted>{"id": "o-1001", "prep_state": "preparing", "store_state": "open"}</untrusted>. read 1 of 3
 6. code `observe`: in: store; out: 1 result(s) added; 1 of 3 reads used.
 7. code `choose`: in: []; out: done.
-8. model `decide`: in: prompt of 1217 characters, ending: subject: <untrusted>none</untrusted> Store state: <untrusted>{"id": "o-1001", "prep_state": "preparing", "store_state": "open"}</untrusted>; out: {"action": "wait", "note": "the store is still preparing the order"}.
+8. model `decide`: in: prompt of 1224 characters, ending: subject: <untrusted>none</untrusted> Store state: <untrusted>{"id": "o-1001", "prep_state": "preparing", "store_state": "open"}</untrusted>; out: {"action": "wait", "note": "the store is still preparing the order"}.
 9. gate `act`: in: wait; out: wait: nothing sent to the gate.
 
 Outcome: waited, 0 proposals sent
@@ -54,7 +54,7 @@ tasks with a fixed set of steps (use gather or a chain), or a read whose argumen
 
 ## In this repo
 
-Spec switch: `investigate: {on: [stuck], plan: validate_before_run, max_steps: 3, tools: [get_courier_status, get_store_status]}`
+Spec switch: `investigate: {kinds: [stuck], plan: validate_before_run, max_steps: 3, tools: [get_courier_status, get_store_status]}`
 
 Scenario (delivery): a stuck order: the model reads the store state, finds it is still preparing, and waits
 

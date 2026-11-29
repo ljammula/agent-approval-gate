@@ -64,7 +64,7 @@
           "n": 4,
           "actor": "model",
           "name": "decide",
-          "input": "prompt of 1049 characters, ending: 7\", \"id\": \"o-1001\", \"status\": \"assigned\"}</untrusted> Coded timeline: <untrusted>[]</untrusted> Nearby couriers: <untrusted>[]</untrusted>",
+          "input": "prompt of 1056 characters, ending: 7\", \"id\": \"o-1001\", \"status\": \"assigned\"}</untrusted> Coded timeline: <untrusted>[]</untrusted> Nearby couriers: <untrusted>[]</untrusted>",
           "output": "{\"action\": \"propose\", \"kind\": \"unassign_courier\", \"reason\": \"stuck\", \"evidence\": [\"read\"], \"args\": {}}",
           "note": ""
         },
@@ -128,7 +128,7 @@
           "n": 6,
           "actor": "model",
           "name": "decide",
-          "input": "prompt of 1155 characters, ending: ouriers: <untrusted>[]</untrusted> Earlier proposals on this subject: <untrusted>unassign_courier rejected 2026-11-20T09:05:00Z</untrusted>",
+          "input": "prompt of 1162 characters, ending: ouriers: <untrusted>[]</untrusted> Earlier proposals on this subject: <untrusted>unassign_courier rejected 2026-11-20T09:05:00Z</untrusted>",
           "output": "{\"action\": \"escalate\", \"note\": \"unassign_courier was rejected on this order before\"}",
           "note": ""
         },

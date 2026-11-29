@@ -15,5 +15,6 @@ expect:
   outcome: proposed
   proposals: 1
   proposal: {kind: unassign_courier, expect: {status: assigned, courier_id: c-17}, args: {}}
+  prompts_scripted_only: true
   prompts:
     decide: {contains: ["Courier state:", "offline"], lacks: ["Store state:"]}

@@ -53,7 +53,7 @@ short tasks where the steps are obvious, or reads whose arguments the model must
 
 ## In this repo
 
-Spec switch: `investigate: {on: [stuck], plan: validate_before_run, max_steps: 3, tools: [{tool: get_courier_status, args: {id: order.courier_id}}, {tool: get_store_status, args: {id: task.subject.id}}]}`
+Spec switch: `investigate: {kinds: [stuck], plan: validate_before_run, max_steps: 3, tools: [{tool: get_courier_status, args: {id: order.courier_id}}, {tool: get_store_status, args: {id: task.subject.id}}]}`
 
 Scenario (delivery): a plan for a stuck order names a read and then a gate tool; it is refused before the read is made
 

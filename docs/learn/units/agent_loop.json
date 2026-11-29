@@ -27,7 +27,7 @@
       "difference": "here the model picks the next step; in a chain code fixes the steps"
     }
   ],
-  "switch": "investigate: {on: [stuck], plan: validate_before_run, max_steps: 3, tools: [get_courier_status, get_store_status]}",
+  "switch": "investigate: {kinds: [stuck], plan: validate_before_run, max_steps: 3, tools: [get_courier_status, get_store_status]}",
   "scenario": {
     "example": "delivery",
     "text": "a stuck order: the model reads the store state, finds it is still preparing, and waits"
@@ -73,7 +73,7 @@
           "n": 4,
           "actor": "model",
           "name": "decide",
-          "input": "prompt of 1113 characters, ending: eline: <untrusted>[]</untrusted> Nearby couriers: <untrusted>[]</untrusted> Earlier proposals on this subject: <untrusted>none</untrusted>",
+          "input": "prompt of 1120 characters, ending: eline: <untrusted>[]</untrusted> Nearby couriers: <untrusted>[]</untrusted> Earlier proposals on this subject: <untrusted>none</untrusted>",
           "output": "{\"action\": \"propose\", \"kind\": \"unassign_courier\", \"reason\": \"stuck\", \"evidence\": [\"read\"], \"args\": {}}",
           "note": ""
         },
@@ -155,7 +155,7 @@
           "n": 8,
           "actor": "model",
           "name": "decide",
-          "input": "prompt of 1217 characters, ending: subject: <untrusted>none</untrusted> Store state: <untrusted>{\"id\": \"o-1001\", \"prep_state\": \"preparing\", \"store_state\": \"open\"}</untrusted>",
+          "input": "prompt of 1224 characters, ending: subject: <untrusted>none</untrusted> Store state: <untrusted>{\"id\": \"o-1001\", \"prep_state\": \"preparing\", \"store_state\": \"open\"}</untrusted>",
           "output": "{\"action\": \"wait\", \"note\": \"the store is still preparing the order\"}",
           "note": ""
         },
