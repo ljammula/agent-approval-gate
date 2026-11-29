@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from aag.ports.types import Figures
-from aag.runtime.decision import Decision
+from aag.runtime.decision import CodeEscalation, Decision
 from aag.runtime.paths import lookup
 
 ALLOWED_BY = ("kind", "status", "reason", "goal")  # the fields a table may group by; never an id
@@ -242,7 +242,7 @@ def period_of(payload: Any) -> str:
 def stop(tables: Tables | None) -> Decision | None:
     """A source that was cut at its cap would make every count low: escalate, with no model call."""
     if tables is not None and tables.full:
-        return Decision(action="escalate", note=FULL_NOTE)
+        return CodeEscalation(action="escalate", fixed_note=FULL_NOTE)
     return None
 
 

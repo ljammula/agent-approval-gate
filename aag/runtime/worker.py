@@ -275,7 +275,7 @@ async def propose(ctx: Ctx, d: Decision, checked: guardrails.Checked) -> tuple[s
                 kind=d.kind, subject=task.subject, reason=d.reason, evidence=d.evidence,
                 expect=checked.expect, args=d.args, client_key=f"{task.id}:{d.kind}",
             )  # fmt: skip
-            return "proposed", d.reason, f"{d.kind} {iv.id} {iv.status}"
+            return "proposed", f"proposed {d.kind}", f"{d.kind} {iv.id} {iv.status}"
         except GateDenied as exc:
             raise AgentFault(GATE_DENIED, denied_note(f"{d.kind} proposal")) from exc
         except GateUnavailable as exc:
@@ -294,7 +294,7 @@ async def submit(ctx: Ctx, d: Decision) -> tuple[str, str, str]:
         raise AgentFault(GATE_DENIED, denied_note("report")) from exc
     except GateUnavailable as exc:
         raise AgentFault(GATE_UNAVAILABLE, UNAVAILABLE_NOTE, str(exc)) from exc
-    return "reported", d.title, f"report {rep.id}"
+    return "reported", "reported", f"report {rep.id}"
 
 
 async def finish(ctx: Ctx, outcome: str, note: str) -> recover.Finished:

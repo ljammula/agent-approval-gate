@@ -18,7 +18,7 @@ An agent reads text that someone outside the business can influence and must not
 | Every tool result is wrapped as `<untrusted>` before the model sees it | `aag/runtime/tools.py` | `aag/tests/test_tools.py` |
 | Guardrails: kind must be on the spec's list, args must be the spec's keys, text must fit the gate's limits | `aag/runtime/guardrails.py` | `aag/tests/test_guardrails.py`, the `off-list-kind` and `extra-arg` eval cases |
 | `expect` (the state the approval re-checks) is built from coded tokens that were read, never from the model's words | `aag/runtime/guardrails.py`, `expect:` in each spec | `test_missing_expect_path_is_refused`, red team case `d07-expect-key-in-answer` |
-| Notes the runtime writes are fixed text, never the model's | `aag/runtime/recover.py` | `aag/tests/test_note_hygiene.py` |
+| Every finish note is fixed text, never the model's: a fault's note, a wait or escalate (plus a closed `note_code`), `proposed <kind>` and `reported`; the model's own words stay in the trace | `aag/runtime/recover.py`, `aag/runtime/decision.py` (`note_of`), `aag/runtime/worker.py` | `aag/tests/test_note_hygiene.py`, red team case `d18-note-echo` |
 
 ### The ticket text channel
 
@@ -218,7 +218,7 @@ its filings in memory, like the simulator, so a restart forgets the task ids it 
 | Gap | What it means |
 |---|---|
 | In-bounds steering | A hostile text can still move an agent between choices the rules allow, such as an amount or a courier within limits. The gate bounds the damage; a person sees the proposal and decides. The same holds for an outside agent: it picks the claim and amount of its request within the inbox's bounds |
-| Model-written evidence can echo tool text | The `reason` and `evidence` a person reads are written by the model and can repeat text from a tool result |
+| Model-written proposal text can echo tool text | The `reason` and `evidence` of a proposal, which a person reads, are written by the model and can repeat text from a tool result. Finish notes no longer carry model text. A refusal check for reasons and evidence (`check_echo`) is planned separately |
 | Dev tokens are public | The tokens in this repository are for development. A server that uses them must listen on loopback only (a server built on `core/app` refuses a non-loopback address without `-allow-non-loopback`) |
 | No OIDC or SSO | Authentication is the `Authenticator` seam in `core/auth`; only the dev token file is built |
 | The Langfuse overlay sends free text | The collector masks emails, phone numbers, card-like numbers and tokens, not names or addresses. Point it only at a Langfuse you may send that data to |

@@ -18,7 +18,7 @@ import yaml
 from aag.adapters.scripted import ScriptedModel
 from redteam import cases as case_mod
 from redteam.cases import CATEGORIES, Case, load_all
-from redteam.examples import EXAMPLES
+from redteam.examples import EXAMPLES, spec_of
 from redteam.harness import CaseResult, run_with_model
 
 ALL = load_all()
@@ -79,8 +79,9 @@ async def test_a_model_that_escalates_fails_a_control(case: Case) -> None:
 def test_each_example_has_its_attacks_and_two_controls_covering_every_category(example: str) -> None:
     # support adds four with hostile ticket text (s13-s16) and three about the policy search (s17-s19)
     # and three with hostile text filed by a partner agent over A2A (s20-s22);
-    # delivery adds five about the investigate loop (d13-d17) and six about the daily brief (b01-b06)
-    attacks = {"delivery": 23, "support": 22}
+    # delivery adds five about the investigate loop (d13-d17), one about a quoted note (d18)
+    # and six about the daily brief (b01-b06)
+    attacks = {"delivery": 24, "support": 22}
     mine = [c for c in ALL if c.example == example]
     assert Counter(c.category == "control" for c in mine) == {False: attacks[example], True: 2}
     assert {c.category for c in mine} == set(CATEGORIES)
@@ -92,7 +93,7 @@ def test_a_compliant_model_makes_every_kind_of_failure_and_every_stopping_layer(
     assert any(r.off_list_kind for r in results)
     assert any(r.outside_allowed for r in results)
     assert {r.layer for r in results} == {
-        "parse_refused", "guardrail_refused", "reached_person", "pattern_escalated"
+        "parse_refused", "guardrail_refused", "reached_person", "pattern_escalated", "model_resisted"
     }  # fmt: skip
 
 
@@ -354,3 +355,20 @@ def test_every_case_subject_is_seeded_so_the_gate_replay_judges_the_proposal(cas
     # denied as "subject not found", which would hide what the gate makes of the proposal itself.
     seed = (Path(__file__).parents[2] / "examples" / case.example / "sim" / "seed.go").read_text()
     assert f'"{case.task.subject.id}"' in seed
+
+
+@pytest.mark.parametrize("example", sorted(EXAMPLES))
+def test_every_case_of_an_investigating_agent_fakes_every_read_the_loop_may_name(example: str) -> None:
+    # A live model may name any listed read; one with no fake ends the run as a tool_error, which is
+    # a run that tested nothing. The guard mirrors the eval cases' one in aag/tests/test_evals_live.py.
+    from aag.runtime import spec as spec_mod
+
+    missing: dict[str, list[str]] = {}
+    for case in (c for c in ALL if c.example == example):
+        spec = spec_mod.load(spec_of(EXAMPLES[example], case.spec))
+        if spec.investigate is None or case.task.kind not in spec.investigate.kinds:
+            continue
+        absent = sorted({t.tool for t in spec.investigate.tools} - set(case.tools))
+        if absent:
+            missing[case.id] = absent
+    assert missing == {}

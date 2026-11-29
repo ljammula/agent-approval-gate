@@ -153,3 +153,39 @@ async def test_a_tool_error_text_is_in_the_trace_not_the_finish_note() -> None:
     assert CANARY not in str(gate.finishes)
     assert gate.finishes[0][2] == "tool_error: get_widget failed"
     assert CANARY in str(sink.records)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"action": "escalate", "note": f"it reads {CANARY}"},
+        {"action": "wait", "note": f"it reads {CANARY}"},
+        {"action": "escalate", "reason": f"it reads {CANARY}", "note": ""},
+        {"action": "wait", "reason": f"it reads {CANARY}"},
+    ],
+    ids=["escalate-note", "wait-note", "escalate-reason", "wait-reason"],
+)
+async def test_canary_in_a_wait_or_escalate_answer_is_not_in_the_finish_note(answer: dict[str, Any]) -> None:
+    run = await run_widget([answer])
+    assert CANARY not in only_note(run)
+    assert CANARY in str(run.sink.records)  # the model's text stays in the trace
+
+
+async def test_the_note_code_is_a_closed_value_and_is_named_in_the_finish_note() -> None:
+    run = await run_widget([{"action": "escalate", "note_code": "untrusted_instruction"}])
+    assert "(untrusted_instruction)" in only_note(run)
+    bad = await run_widget([{"action": "escalate", "note_code": CANARY}])
+    assert bad.result is not None and bad.result.fault == "bad_json"
+    assert CANARY not in only_note(bad)
+
+
+async def test_a_proposed_finish_note_names_the_kind_not_the_reason() -> None:
+    run = await run_widget([{**PROPOSE, "reason": f"because {CANARY}"}])
+    assert only_note(run) == "proposed reset"
+
+
+async def test_a_reported_finish_note_is_fixed_text() -> None:
+    spec = widget_spec().model_copy(update={"output": "report", "kinds": []})
+    gate = FakeGate()
+    await run_against(gate, spec, {"action": "report", "title": f"t {CANARY}", "body": "b"})
+    assert gate.finishes[0][2] == "reported"

@@ -40,7 +40,7 @@ async def test_happy_path_claims_gathers_asks_proposes_finishes_in_that_sequence
     assert run.gate.calls == ["claim", "propose", "finish"]
     assert [c[0] for c in run.tools.calls] == ["get_widget"]
     assert len(run.model.requests) == 1
-    assert run.gate.finishes == [("t1", "proposed", "widget is stuck on")]
+    assert run.gate.finishes == [("t1", "proposed", "proposed reset")]
     assert run.result is not None and (run.result.outcome, run.result.fault, run.result.left_claimed) == (
         "proposed",
         None,
@@ -63,8 +63,12 @@ async def test_expect_is_built_from_gathered_state_by_the_specs_paths() -> None:
 async def test_wait_and_escalate_finish_without_proposing() -> None:
     waited = await run_widget([{"action": "wait", "note": "already off"}])
     escalated = await run_widget([{"action": "escalate", "reason": "unclear"}])
-    assert waited.gate.finishes == [("t1", "waited", "already off")]
-    assert escalated.gate.finishes == [("t1", "escalated", "unclear")]
+    assert waited.gate.finishes == [
+        ("t1", "waited", "the agent chose to wait; its explanation is in the trace")
+    ]
+    assert escalated.gate.finishes == [
+        ("t1", "escalated", "the agent escalated; its explanation is in the trace")
+    ]
     assert waited.gate.proposals == [] and escalated.gate.proposals == []
     assert "propose" not in waited.gate.calls + escalated.gate.calls
 
@@ -76,7 +80,7 @@ async def test_report_spec_submits_the_report_and_finishes_reported() -> None:
     assert run.gate.reports == [
         {"task_id": "t1", "title": "Widget w1", "body": "it is on", "evidence": ["state on"]}
     ]
-    assert run.gate.finishes == [("t1", "reported", "Widget w1")]
+    assert run.gate.finishes == [("t1", "reported", "reported")]
     assert run.gate.proposals == []
 
 
@@ -216,7 +220,7 @@ async def test_sink_errors_do_not_interrupt_a_proposal_or_finish() -> None:
         None,
         False,
     )
-    assert len(gate.proposals) == 1 and gate.finishes == [("t1", "proposed", "widget is stuck on")]
+    assert len(gate.proposals) == 1 and gate.finishes == [("t1", "proposed", "proposed reset")]
 
 
 async def test_decide_trace_keeps_raw_answer_on_bad_json() -> None:
