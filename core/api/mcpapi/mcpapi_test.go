@@ -153,6 +153,11 @@ func TestAgentClaimsProposesReportsAndFinishes(t *testing.T) {
 	if errText != "" || len(items) != 1 || items[0].(map[string]any)["id"] != iv["id"] {
 		t.Errorf("list_interventions = %v, %q", ledger, errText)
 	}
+	for _, banned := range []string{"reason", "evidence", "decision_note", "outcome", "args"} {
+		if _, has := items[0].(map[string]any)[banned]; has {
+			t.Errorf("list_interventions entry has %q, want coded fields only", banned)
+		}
+	}
 	empty, _ := invoke(t, s, "list_interventions", map[string]any{"subject_kind": "widget", "subject_id": "w9"})
 	if got, _ := empty["interventions"].([]any); len(got) != 0 {
 		t.Errorf("ledger of another subject = %v, want empty", empty)

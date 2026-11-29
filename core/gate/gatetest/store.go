@@ -201,6 +201,28 @@ func (s *MemStore) Claim(_ context.Context, id uuid.UUID, by, note string, at ti
 	return nil
 }
 
+func (s *MemStore) Reject(_ context.Context, id uuid.UUID, by, note string, at time.Time) (gate.Intervention, error) {
+	if by == "" {
+		return gate.Intervention{}, fmt.Errorf("%w: reject needs a decider", gate.ErrInvalid)
+	}
+	at = micro(at)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := s.find(id)
+	if i < 0 {
+		return gate.Intervention{}, gate.ErrNotFound
+	}
+	r := &s.rows[i]
+	switch {
+	case r.Status != gate.StatusPending || r.DecidedBy != "":
+		return gate.Intervention{}, gate.ErrNotPending
+	case !at.Before(r.ExpiresAt):
+		return gate.Intervention{}, gate.ErrExpired
+	}
+	r.Status, r.DecidedBy, r.DecisionNote, r.DecidedAt = gate.StatusRejected, by, note, &at
+	return clone(*r), nil
+}
+
 func (s *MemStore) Complete(_ context.Context, id uuid.UUID, c gate.Completion) (gate.Intervention, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

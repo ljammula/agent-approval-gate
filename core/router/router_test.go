@@ -100,8 +100,8 @@ func TestWhoMayClaimAndFinish(t *testing.T) {
 		t.Errorf("person named like the agent = %v, want ErrNotThisAgent", err)
 	}
 	task := g.claim(t, agentA)
-	if err := g.r.Finish(ctx, agentB, task.ID, router.OutcomeWaited, ""); !errors.Is(err, router.ErrNotThisAgent) {
-		t.Errorf("another agent finishing = %v, want ErrNotThisAgent", err)
+	if err := g.r.Finish(ctx, agentB, task.ID, router.OutcomeWaited, ""); !errors.Is(err, router.ErrTaskNotFound) {
+		t.Errorf("another agent finishing = %v, want ErrTaskNotFound", err)
 	}
 	if err := g.r.Finish(ctx, person, task.ID, router.OutcomeWaited, ""); !errors.Is(err, router.ErrNotThisAgent) {
 		t.Errorf("person finishing = %v, want ErrNotThisAgent", err)

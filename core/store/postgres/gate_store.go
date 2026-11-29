@@ -148,11 +148,34 @@ WHERE id = $1 AND status = 'pending_approval' AND decided_by = '' AND expires_at
 	if err != nil || tag.RowsAffected() == 1 {
 		return err
 	}
-	iv, err := s.Get(ctx, id)
-	if err != nil {
-		return err
+	return s.whyNotDecidable(ctx, id, at)
+}
+
+func (s *GateStore) Reject(ctx context.Context, id uuid.UUID, by, note string, at time.Time) (gate.Intervention, error) {
+	if by == "" {
+		return gate.Intervention{}, fmt.Errorf("%w: reject needs a decider", gate.ErrInvalid)
 	}
-	if iv.Status == gate.StatusPending && iv.DecidedBy == "" && !at.Before(iv.ExpiresAt) {
+	at = micro(at)
+	iv, found, err := s.one(ctx, `UPDATE interventions SET status = 'rejected', decided_by = $2, decision_note = $3, decided_at = $4
+WHERE id = $1 AND status = 'pending_approval' AND decided_by = '' AND expires_at > $4
+RETURNING `+columns, id, by, note, at)
+	if err != nil {
+		return gate.Intervention{}, err
+	}
+	if found {
+		return iv, nil
+	}
+	return gate.Intervention{}, s.whyNotDecidable(ctx, id, at)
+}
+
+// whyNotDecidable says why a conditional decision on id did not apply: ErrNotFound, ErrExpired
+// (a pending, unclaimed row at or past its expiry) or ErrNotPending.
+func (s *GateStore) whyNotDecidable(ctx context.Context, id uuid.UUID, at time.Time) error {
+	iv, err := s.Get(ctx, id)
+	switch {
+	case err != nil:
+		return err
+	case iv.Status == gate.StatusPending && iv.DecidedBy == "" && !at.Before(iv.ExpiresAt):
 		return gate.ErrExpired
 	}
 	return gate.ErrNotPending

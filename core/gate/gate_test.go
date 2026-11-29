@@ -294,6 +294,31 @@ func TestProposeIdempotency(t *testing.T) {
 	}
 }
 
+func TestProposeKeyReuseWithOtherArgsIsInvalid(t *testing.T) {
+	e := newEnv(t)
+	first := proposal("k")
+	first.Args = map[string]any{"amount": 2000}
+	orig := e.propose(first)
+	other := proposal("k")
+	other.Args = map[string]any{"amount": 20000}
+	if _, err := e.gate.Propose(context.Background(), agent, other); !errors.Is(err, gate.ErrInvalid) {
+		t.Errorf("other args: err = %v, want ErrInvalid", err)
+	}
+	expect := proposal("k")
+	expect.Args = first.Args
+	expect.Expect = map[string]string{"state": "off"}
+	if _, err := e.gate.Propose(context.Background(), agent, expect); !errors.Is(err, gate.ErrInvalid) {
+		t.Errorf("other expect: err = %v, want ErrInvalid", err)
+	}
+	retry := proposal("k")
+	retry.Args = map[string]any{"amount": 2000}
+	retry.Reason = "stuck again, rewritten by a retried run"
+	retry.Evidence = []string{"other evidence"}
+	if got := e.propose(retry); got.ID != orig.ID {
+		t.Errorf("retry with another reason returned %v, want the original %v", got.ID, orig.ID)
+	}
+}
+
 func TestProposeDuplicateKeyRaceReturnsWinner(t *testing.T) {
 	e := newEnv(t)
 	rs := &raceStore{MemStore: e.store}
@@ -457,5 +482,38 @@ func TestDeniedOutcomeIsCut(t *testing.T) {
 	iv := e.propose(proposal("k"))
 	if iv.Status != gate.StatusDenied || iv.Outcome != strings.Repeat("é", 1000) {
 		t.Errorf("status %q, outcome %d runes; want denied and 1000 runes", iv.Status, len([]rune(iv.Outcome)))
+	}
+}
+
+func TestProposeKeyRaceWinnerWithOtherArgsIsInvalid(t *testing.T) {
+	e := newEnv(t)
+	first := proposal("k")
+	first.Args = map[string]any{"amount": 2000}
+	e.propose(first)
+	ls := &lateKeyStore{MemStore: e.store}
+	g, err := gate.New(ls, e.clock, gate.Config{Actions: []gate.ActionKind{e.reset}, Principals: map[string]gate.Allow{"agent-1": {Actions: []gate.Kind{"reset"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := proposal("k")
+	other.Args = map[string]any{"amount": 20000}
+	if _, err := g.Propose(context.Background(), agent, other); !errors.Is(err, gate.ErrInvalid) {
+		t.Errorf("err = %v, want ErrInvalid (key reused)", err)
+	}
+}
+
+func TestProposeKeyRaceLostToADeniedWinnerReturnsIt(t *testing.T) {
+	e := newEnv(t)
+	e.reset.checkWhy = "target is protected"
+	denied := e.propose(proposal("k"))
+	e.reset.checkWhy = ""
+	ls := &lateKeyStore{MemStore: e.store}
+	g, err := gate.New(ls, e.clock, gate.Config{Actions: []gate.ActionKind{e.reset}, Principals: map[string]gate.Allow{"agent-1": {Actions: []gate.Kind{"reset"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := g.Propose(context.Background(), agent, proposal("k"))
+	if err != nil || got.ID != denied.ID || got.Status != gate.StatusDenied {
+		t.Errorf("got %v %q, err %v; want the denied winner %v", got.ID, got.Status, err, denied.ID)
 	}
 }

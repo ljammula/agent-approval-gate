@@ -81,4 +81,5 @@ an agent; an append-only role or a hash chain is not built.
 | No OIDC or SSO | Authentication is the `Authenticator` seam in `core/auth`; only the dev token file is built |
 | The Langfuse overlay sends free text | The collector masks emails, phone numbers, card-like numbers and tokens, not names or addresses. Point it only at a Langfuse you may send that data to |
 | `model_tier` is ignored by `claude-cli` | The spec field is passed to the model port; the CLI adapter runs one model for every tier |
+| A process exit during `Execute` | The action may have run with no result recorded. The row stays claimed and pending, and `ExpireDue` fails it as interrupted once the grace passes; check the subject. Shutdown waits `gate.ExecuteTimeout` plus 10 s for running approvals |
 | No rate limit on the people API | A person token can call the approve and list endpoints as fast as the server answers |

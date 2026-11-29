@@ -472,3 +472,123 @@ func TestExecuteTimeoutIsShorterThanGrace(t *testing.T) {
 		t.Errorf("ExecuteTimeout = %v, want 2m", gate.ExecuteTimeout)
 	}
 }
+
+// flakyEnv is newEnv with its gate over a store whose Complete fails fails times.
+func flakyEnv(t *testing.T, fails int) (*env, *flakyStore) {
+	e := newEnv(t)
+	fs := &flakyStore{MemStore: e.store, completeFails: fails}
+	g, err := gate.New(fs, e.clock, gate.Config{
+		Actions:    []gate.ActionKind{e.reset},
+		Principals: map[string]gate.Allow{"agent-1": {Actions: []gate.Kind{"reset"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.NoCompleteWait()
+	e.gate = g
+	return e, fs
+}
+
+func TestApproveRetriesCompleteAfterStoreError(t *testing.T) {
+	e, fs := flakyEnv(t, 1)
+	iv := e.pending("k")
+	got, err := e.approve(iv.ID, person, "ok")
+	if err != nil || got.Status != gate.StatusExecuted {
+		t.Fatalf("got %q, %v; want executed", got.Status, err)
+	}
+	stored, _ := e.store.Get(context.Background(), iv.ID)
+	if stored.Status != gate.StatusExecuted || e.reset.executions() != 1 || fs.completeCalls != 2 {
+		t.Errorf("stored %q, %d executions, %d Complete calls; want executed, 1, 2", stored.Status, e.reset.executions(), fs.completeCalls)
+	}
+}
+
+func TestApproveGivesUpAfterThreeCompleteAttempts(t *testing.T) {
+	e, fs := flakyEnv(t, 10)
+	iv := e.pending("k")
+	if _, err := e.approve(iv.ID, person, "ok"); err == nil {
+		t.Fatal("want the store error")
+	}
+	if fs.completeCalls != 3 || e.reset.executions() != 1 {
+		t.Errorf("%d Complete calls, %d executions; want 3 and 1", fs.completeCalls, e.reset.executions())
+	}
+}
+
+func TestRejectDoesNotDependOnComplete(t *testing.T) {
+	e, fs := flakyEnv(t, 10)
+	iv := e.pending("k")
+	got, err := e.gate.Reject(context.Background(), iv.ID, person, "no")
+	if err != nil || got.Status != gate.StatusRejected || fs.completeCalls != 0 {
+		t.Errorf("got %q, %v after %d Complete calls; want rejected with none", got.Status, err, fs.completeCalls)
+	}
+}
+
+func TestApproveRefusesWhenAllowListNoLongerPermits(t *testing.T) {
+	e := newEnv(t)
+	iv := e.pending("k")
+	g, err := gate.New(e.store, e.clock, gate.Config{
+		Actions:    []gate.ActionKind{e.reset},
+		Principals: map[string]gate.Allow{"agent-1": {Actions: nil}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := g.Approve(context.Background(), iv.ID, person, "ok")
+	if err != nil || got.Status != gate.StatusRefused || !strings.Contains(got.Outcome, "not allowed") {
+		t.Errorf("got %q %q, %v; want refused, not allowed", got.Status, got.Outcome, err)
+	}
+	if e.reset.executions() != 0 {
+		t.Error("Execute was called")
+	}
+}
+
+func TestApproveRefusesWhenKindCheckNowRefuses(t *testing.T) {
+	e := newEnv(t)
+	iv := e.pending("k")
+	e.reset.checkWhy = "amount over the new cap"
+	got, err := e.approve(iv.ID, person, "ok")
+	if err != nil || got.Status != gate.StatusRefused || got.Outcome != "amount over the new cap" {
+		t.Errorf("got %q %q, %v; want refused with the check's reason", got.Status, got.Outcome, err)
+	}
+	if e.reset.executions() != 0 {
+		t.Error("Execute was called")
+	}
+}
+
+func TestApproveAcceptsAResultCommittedByALostReply(t *testing.T) {
+	e := newEnv(t)
+	ls := &lostReplyStore{MemStore: e.store}
+	e = envOver2(t, e, ls)
+	iv := e.pending("k")
+	got, err := e.approve(iv.ID, person, "ok")
+	if err != nil || got.Status != gate.StatusExecuted {
+		t.Fatalf("got %q, %v; want the committed executed row", got.Status, err)
+	}
+	if ls.calls != 2 || e.reset.executions() != 1 {
+		t.Errorf("%d Complete calls, %d executions; want 2 and 1", ls.calls, e.reset.executions())
+	}
+}
+
+func TestApproveDoesNotRetryInvalidComplete(t *testing.T) {
+	e := newEnv(t)
+	is := &invalidStore{MemStore: e.store}
+	e = envOver2(t, e, is)
+	iv := e.pending("k")
+	if _, err := e.approve(iv.ID, person, "ok"); !errors.Is(err, gate.ErrInvalid) || is.calls != 1 {
+		t.Errorf("err = %v after %d calls; want ErrInvalid after 1", err, is.calls)
+	}
+}
+
+// envOver2 is e with its gate rebuilt over st.
+func envOver2(t *testing.T, e *env, st gate.Store) *env {
+	t.Helper()
+	g, err := gate.New(st, e.clock, gate.Config{
+		Actions:    []gate.ActionKind{e.reset},
+		Principals: map[string]gate.Allow{"agent-1": {Actions: []gate.Kind{"reset"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.NoCompleteWait()
+	e.gate = g
+	return e
+}

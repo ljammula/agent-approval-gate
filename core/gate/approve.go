@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/attribute"
@@ -37,9 +38,10 @@ func (g *Gate) approve(ctx context.Context, id uuid.UUID, by Principal, note str
 	return g.carryOut(ctx, iv)
 }
 
-// carryOut runs a claimed intervention and records the result, even when the request was
-// canceled. A crash between the claim and the record leaves the row claimed and pending, which
-// ExpireDue fails as interrupted.
+// carryOut runs a claimed intervention and records the result. A canceled request does not stop
+// the record, but a process exit during Execute does: it leaves the row claimed and pending, and
+// ExpireDue fails it as interrupted. A failed Complete is retried, so a store hiccup after the
+// action ran does not mark it interrupted.
 func (g *Gate) carryOut(ctx context.Context, iv Intervention) (Intervention, error) {
 	ctx = context.WithoutCancel(ctx)
 	execCtx, cancel := context.WithTimeout(ctx, ExecuteTimeout)
@@ -48,7 +50,42 @@ func (g *Gate) carryOut(ctx context.Context, iv Intervention) (Intervention, err
 	// The outcome carries error text from the kind and the systems it calls: make it storable.
 	outcome = Cut(Scrub(outcome), MaxOutcomeLen)
 	c := Completion{Status: status, Outcome: outcome, At: g.clock.Now().UTC(), Args: args}
-	return g.store.Complete(ctx, iv.ID, c)
+	return g.complete(ctx, iv.ID, c)
+}
+
+// complete records c, retrying a store error that is not about the row or the completion. An
+// ErrNotPending on a later attempt may mean an earlier one committed and lost its reply: the row
+// is re-read, and one that is no longer pending is the recorded result.
+func (g *Gate) complete(ctx context.Context, id uuid.UUID, c Completion) (Intervention, error) {
+	var (
+		iv  Intervention
+		err error
+	)
+	for attempt := 0; attempt < completeAttempts; attempt++ {
+		if attempt > 0 {
+			time.Sleep(g.completeBackoff[min(attempt-1, len(g.completeBackoff)-1)])
+		}
+		iv, err = g.store.Complete(ctx, id, c)
+		switch {
+		case err == nil, errors.Is(err, ErrNotFound), errors.Is(err, ErrInvalid):
+			return iv, err
+		case errors.Is(err, ErrNotPending):
+			if attempt == 0 {
+				return iv, err
+			}
+			return g.recorded(ctx, id, err)
+		}
+	}
+	return iv, err
+}
+
+// recorded is the row a lost-reply Complete committed, or notPending when the row is still pending.
+func (g *Gate) recorded(ctx context.Context, id uuid.UUID, notPending error) (Intervention, error) {
+	iv, err := g.store.Get(ctx, id)
+	if err != nil || iv.Status == StatusPending {
+		return Intervention{}, notPending
+	}
+	return iv, nil
 }
 
 // needPrincipal rejects a principal without an id: a decision or proposal must name who made it.
@@ -101,6 +138,9 @@ func (g *Gate) execute(ctx context.Context, iv Intervention) (Status, string, ma
 	if !ok {
 		return StatusRefused, fmt.Sprintf("unknown action kind %q", iv.Kind), nil
 	}
+	if why := g.stillPermitted(kind, iv); why != "" {
+		return StatusRefused, why, nil
+	}
 	seen, status, outcome := g.recheck(ctx, kind, iv)
 	if status != "" {
 		return status, outcome, nil
@@ -113,6 +153,19 @@ func (g *Gate) execute(ctx context.Context, iv Intervention) (Status, string, ma
 		return status, outcome, nil
 	}
 	return status, outcome, iv.Args
+}
+
+// stillPermitted re-applies, at approval, the proposer's allow-list and the kind's own check, which
+// may have changed since the proposal. It says why the action is no longer permitted, or "". The
+// bounds, duplicate and rate checks are not repeated: the row itself would fail them.
+func (g *Gate) stillPermitted(kind ActionKind, iv Intervention) string {
+	if why := g.notAllowed(iv.ProposedBy, iv.Kind); why != "" {
+		return why
+	}
+	return kind.Check(Proposal{
+		Kind: iv.Kind, Subject: iv.Subject, Reason: iv.Reason, Evidence: iv.Evidence,
+		Expect: iv.Expect, Args: iv.Args, ClientKey: iv.ClientKey,
+	})
 }
 
 // recheck reads the subject and compares it with what the proposer saw. A status other than ""

@@ -2,6 +2,7 @@ package gate_test
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -152,3 +153,66 @@ func (s *raceStore) Create(ctx context.Context, iv gate.Intervention) error {
 }
 
 func newID() uuid.UUID { return uuid.New() }
+
+// flakyStore fails its first completeFails calls to Complete with a plain error.
+type flakyStore struct {
+	*gatetest.MemStore
+	completeFails int
+	completeCalls int
+}
+
+func (s *flakyStore) Complete(ctx context.Context, id uuid.UUID, c gate.Completion) (gate.Intervention, error) {
+	s.completeCalls++
+	if s.completeCalls <= s.completeFails {
+		return gate.Intervention{}, errors.New("connection reset")
+	}
+	return s.MemStore.Complete(ctx, id, c)
+}
+
+// lostReplyStore applies its first Complete and then reports a plain error, as a dropped
+// connection after the commit would.
+type lostReplyStore struct {
+	*gatetest.MemStore
+	calls int
+}
+
+func (s *lostReplyStore) Complete(ctx context.Context, id uuid.UUID, c gate.Completion) (gate.Intervention, error) {
+	s.calls++
+	iv, err := s.MemStore.Complete(ctx, id, c)
+	if s.calls == 1 && err == nil {
+		return gate.Intervention{}, errors.New("connection reset after commit")
+	}
+	return iv, err
+}
+
+// lateKeyStore hides the client key from the first ByKey and then loses the race on Create, as a
+// concurrent proposal that commits in between would.
+type lateKeyStore struct {
+	*gatetest.MemStore
+	byKeyCalls int
+}
+
+func (s *lateKeyStore) ByKey(ctx context.Context, by, key string) (gate.Intervention, bool, error) {
+	s.byKeyCalls++
+	if s.byKeyCalls == 1 {
+		return gate.Intervention{}, false, nil
+	}
+	return s.MemStore.ByKey(ctx, by, key)
+}
+
+func (s *lateKeyStore) Create(context.Context, gate.Intervention) error { return gate.ErrDuplicateKey }
+
+// invalidStore fails every Complete with ErrInvalid.
+type invalidStore struct {
+	*gatetest.MemStore
+	calls int
+}
+
+func (s *invalidStore) Complete(context.Context, uuid.UUID, gate.Completion) (gate.Intervention, error) {
+	s.calls++
+	return gate.Intervention{}, gate.ErrInvalid
+}
+
+func (s *lateKeyStore) PendingFor(context.Context, gate.Subject) (gate.Intervention, bool, error) {
+	return gate.Intervention{}, false, nil
+}

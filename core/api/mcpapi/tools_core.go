@@ -105,7 +105,7 @@ func (s *server) addCoreTools(srv *mcp.Server, p gate.Principal) {
 			if err != nil {
 				return nil, nil, s.toolError("list_interventions", err)
 			}
-			return nil, map[string]any{"interventions": wire.Interventions(ivs)}, nil
+			return nil, map[string]any{"interventions": ledgerEntries(ivs)}, nil
 		})
 }
 

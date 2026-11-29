@@ -1,7 +1,9 @@
 package gate
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -31,7 +33,12 @@ type Gate struct {
 	kinds map[Kind]ActionKind
 	allow map[string]Allow
 	ttl   time.Duration
+	// completeBackoff are the waits before the second and third attempt to record a result.
+	completeBackoff []time.Duration
 }
+
+// completeAttempts is how many times carryOut tries to record a result.
+const completeAttempts = 3
 
 // New builds a gate. It fails on two action kinds of one name, or an Allow naming an unknown kind.
 func New(store Store, clk Clock, cfg Config) (*Gate, error) {
@@ -56,7 +63,8 @@ func New(store Store, clk Clock, cfg Config) (*Gate, error) {
 	if ttl == 0 {
 		ttl = DefaultTTL
 	}
-	return &Gate{store: store, clock: clk, kinds: kinds, allow: maps.Clone(cfg.Principals), ttl: ttl}, nil
+	return &Gate{store: store, clock: clk, kinds: kinds, allow: maps.Clone(cfg.Principals), ttl: ttl,
+		completeBackoff: []time.Duration{100 * time.Millisecond, 400 * time.Millisecond}}, nil
 }
 
 // Propose records a proposal from an agent. It returns the intervention the store now holds:
@@ -114,16 +122,45 @@ func (g *Gate) admit(ctx context.Context, iv Intervention) (Intervention, error)
 }
 
 // existing is the intervention the proposer already made under the proposal's client key. A key
-// that names another kind or subject is invalid: a retry repeats a proposal, it does not change it.
+// that names another kind, subject, arguments or expectations is invalid: a retry repeats a
+// proposal, it does not change it. The reason and evidence are not compared, since a retried model
+// run rewrites them. A denied row keeps no anchored arguments, so it is compared on kind and
+// subject only.
 func (g *Gate) existing(ctx context.Context, proposer string, p Proposal) (Intervention, bool, error) {
 	iv, found, err := g.store.ByKey(ctx, proposer, p.ClientKey)
 	if err != nil || !found {
 		return Intervention{}, false, err
 	}
-	if iv.Kind != p.Kind || iv.Subject != p.Subject {
+	if !sameProposal(iv, p, iv.Status == StatusDenied) {
 		return Intervention{}, false, errKeyReused
 	}
 	return iv, true, nil
+}
+
+// sameProposal says whether the stored intervention is a repeat of p: the same kind and subject
+// and, unless kindAndSubjectOnly (a denied row keeps no anchored arguments), the same arguments
+// and expectations.
+func sameProposal(iv Intervention, p Proposal, kindAndSubjectOnly bool) bool {
+	return iv.Kind == p.Kind && iv.Subject == p.Subject && (kindAndSubjectOnly || sameRequest(iv, p))
+}
+
+// sameRequest says whether the stored arguments and expectations are the proposal's. Arguments
+// are compared as JSON, which sorts map keys and reads a stored number as the proposal's.
+func sameRequest(iv Intervention, p Proposal) bool {
+	stored, errStored := json.Marshal(iv.Args)
+	proposed, errProposed := json.Marshal(p.Args)
+	if errStored != nil || errProposed != nil {
+		return false
+	}
+	return bytes.Equal(normalizeEmpty(stored), normalizeEmpty(proposed)) && maps.Equal(iv.Expect, p.Expect)
+}
+
+// normalizeEmpty reads a nil map ("null") as an empty one ("{}").
+func normalizeEmpty(raw []byte) []byte {
+	if string(raw) == "null" {
+		return []byte("{}")
+	}
+	return raw
 }
 
 var errKeyReused = invalid("client key already used for another proposal")
@@ -142,16 +179,24 @@ func (g *Gate) newIntervention(proposer string, p Proposal) Intervention {
 // proposer may not propose, bounds, and the kind's own check.
 func (g *Gate) denial(proposer string, p Proposal) string {
 	kind, known := g.kinds[p.Kind]
-	switch {
-	case !known:
+	if !known {
 		return fmt.Sprintf("unknown action kind %q", p.Kind)
-	case !slices.Contains(g.allow[proposer].Actions, p.Kind):
-		return fmt.Sprintf("action kind %q not allowed for this agent", p.Kind)
+	}
+	if why := g.notAllowed(proposer, p.Kind); why != "" {
+		return why
 	}
 	if why := bounds(p); why != "" {
 		return why
 	}
 	return kind.Check(p)
+}
+
+// notAllowed says why the proposer may not propose kind, or "".
+func (g *Gate) notAllowed(proposer string, kind Kind) string {
+	if !slices.Contains(g.allow[proposer].Actions, kind) {
+		return fmt.Sprintf("action kind %q not allowed for this agent", kind)
+	}
+	return ""
 }
 
 // storeDenied keeps a refused proposal so the history shows it. Its text is scrubbed and cut to
@@ -181,6 +226,8 @@ func (g *Gate) create(ctx context.Context, iv Intervention) (Intervention, error
 }
 
 // winner is the intervention that took iv's client key first.
+// It must repeat iv, as existing requires of a retry, or the key was reused. A denied row holds
+// no anchored arguments, so when either is denied they are compared on kind and subject only.
 func (g *Gate) winner(ctx context.Context, iv Intervention, cause error) (Intervention, error) {
 	existing, found, err := g.store.ByKey(ctx, iv.ProposedBy, iv.ClientKey)
 	switch {
@@ -188,7 +235,7 @@ func (g *Gate) winner(ctx context.Context, iv Intervention, cause error) (Interv
 		return Intervention{}, err
 	case !found:
 		return Intervention{}, cause
-	case existing.Kind != iv.Kind || existing.Subject != iv.Subject:
+	case !sameProposal(existing, Proposal{Kind: iv.Kind, Subject: iv.Subject, Args: iv.Args, Expect: iv.Expect}, iv.Status == StatusDenied || existing.Status == StatusDenied):
 		return Intervention{}, errKeyReused
 	}
 	return existing, nil
@@ -234,10 +281,7 @@ func (g *Gate) reject(ctx context.Context, id uuid.UUID, by Principal, note stri
 		return Intervention{}, err
 	}
 	now := g.clock.Now().UTC()
-	if err := g.store.Claim(ctx, iv.ID, by.ID, note, now); err != nil {
-		return Intervention{}, err
-	}
-	return g.store.Complete(ctx, iv.ID, Completion{Status: StatusRejected, At: now})
+	return g.store.Reject(ctx, iv.ID, by.ID, note, now)
 }
 
 // checkNote rejects a note that is too long or not valid text.

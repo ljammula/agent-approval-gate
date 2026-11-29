@@ -3,6 +3,7 @@ package gatetest
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -29,6 +30,8 @@ func RunStoreContract(t *testing.T, newStore func(t *testing.T) gate.Store) {
 		{"claim once under concurrency", contractClaimOnce},
 		{"claim rejects empty decider", contractClaimNeedsDecider},
 		{"claim at or after expiry", contractClaimExpiry},
+		{"reject", contractReject},
+		{"reject races claim", contractRejectRacesClaim},
 		{"complete", contractComplete},
 		{"expire due", contractExpireDue},
 		{"list sequence and filters", contractListFilters},
@@ -386,5 +389,57 @@ func contractRoundTrip(t *testing.T, s gate.Store) {
 	got, _ = s.Get(ctx, plain.ID)
 	if got.Args != nil {
 		t.Errorf("Args = %#v; want nil", got.Args)
+	}
+}
+
+func contractReject(t *testing.T, s gate.Store) {
+	ctx := context.Background()
+	iv := row("a1", "k1", "w1", 0)
+	mustCreate(t, s, iv)
+	at := epoch.Add(time.Minute)
+	got, err := s.Reject(ctx, iv.ID, "p1", "no", at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != gate.StatusRejected || got.DecidedBy != "p1" || got.DecisionNote != "no" || got.DecidedAt == nil || !got.DecidedAt.Equal(at) || got.ExecutedAt != nil {
+		t.Errorf("rejected row = %+v", got)
+	}
+	if _, err := s.Reject(ctx, iv.ID, "p2", "again", at); !errors.Is(err, gate.ErrNotPending) {
+		t.Errorf("second Reject = %v, want ErrNotPending", err)
+	}
+	if _, err := s.Reject(ctx, uuid.New(), "p1", "", at); !errors.Is(err, gate.ErrNotFound) {
+		t.Errorf("Reject unknown = %v, want ErrNotFound", err)
+	}
+	claimed := row("a1", "k2", "w2", 0)
+	mustCreate(t, s, claimed)
+	_ = s.Claim(ctx, claimed.ID, "p1", "", epoch)
+	if _, err := s.Reject(ctx, claimed.ID, "p2", "x", at); !errors.Is(err, gate.ErrNotPending) {
+		t.Errorf("Reject of a claimed row = %v, want ErrNotPending", err)
+	}
+	late := row("a1", "k3", "w3", 0)
+	mustCreate(t, s, late)
+	if _, err := s.Reject(ctx, late.ID, "p1", "x", late.ExpiresAt); !errors.Is(err, gate.ErrExpired) {
+		t.Errorf("Reject at expiry = %v, want ErrExpired", err)
+	}
+}
+
+func contractRejectRacesClaim(t *testing.T, s gate.Store) {
+	ctx := context.Background()
+	for i := 0; i < 20; i++ {
+		iv := row("a1", fmt.Sprintf("k%d", i), fmt.Sprintf("w%d", i), 0)
+		mustCreate(t, s, iv)
+		var claimErr, rejectErr error
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() { defer wg.Done(); claimErr = s.Claim(ctx, iv.ID, "p1", "", epoch) }()
+		go func() { defer wg.Done(); _, rejectErr = s.Reject(ctx, iv.ID, "p2", "no", epoch) }()
+		wg.Wait()
+		if (claimErr == nil) == (rejectErr == nil) {
+			t.Fatalf("round %d: claim %v, reject %v; want exactly one to win", i, claimErr, rejectErr)
+		}
+		got, _ := s.Get(ctx, iv.ID)
+		if rejectErr == nil && got.Status != gate.StatusRejected || claimErr == nil && got.DecidedBy != "p1" {
+			t.Errorf("round %d: row = %+v does not match the winner", i, got)
+		}
 	}
 }
