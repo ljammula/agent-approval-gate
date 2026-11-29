@@ -116,3 +116,9 @@ def test_check_passes_with_no_results_and_fails_when_a_file_is_stale(tmp_path: P
 
 def test_the_committed_files_match_the_committed_results() -> None:
     assert main.main(["--check"]) == 0
+
+
+def test_redteam_counts_skip_the_intermediate_promptfoo_file(tmp_path: Path) -> None:
+    # `make redteam` leaves promptfoo's raw output (no `meta`) beside the dated results.
+    (tmp_path / "promptfoo-raw.json").write_text(json.dumps({"evalId": "x", "results": []}))
+    assert load.redteam_counts(tmp_path) is None

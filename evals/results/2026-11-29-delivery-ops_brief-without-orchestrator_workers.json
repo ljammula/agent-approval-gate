@@ -1,0 +1,409 @@
+{
+  "meta": {
+    "agent": "ops_brief",
+    "arm": "without",
+    "cases_live": [
+      "brief-live"
+    ],
+    "cases_sha256": "6a54b8cb3ad788a69cde19fbe4f89c3f2f9ca5fd78596c76617346bdc209ae41",
+    "cli_version": "2.1.329 (Claude Code)",
+    "date": "2026-11-29",
+    "example": "delivery",
+    "git_commit": "3057155d7664286022ec1f6e34b6e0f341b292b8",
+    "judge": "decision",
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "not_run_live": [],
+    "repeats": 10,
+    "run_id": "d392344a8403490fb36376b6e2e05526",
+    "schema": "live.v2",
+    "setting": "claude-cli",
+    "spec": "ops_brief@1",
+    "spec_sha256": "e93a9487a245b56bd60f2eb45bf4eff42ea698e960b9771475a5a86992dc0109",
+    "started_at": "2026-11-29T15:04:09.481362+00:00",
+    "without": "orchestrator_workers"
+  },
+  "runs": [
+    {
+      "args": null,
+      "case": "brief-live",
+      "decision_mismatches": [
+        "outcome 'escalated', want 'reported'",
+        "0 reports, want 1",
+        "a report was expected and none was sent"
+      ],
+      "decision_passed": false,
+      "fault": "guardrail",
+      "kind": null,
+      "mismatches": [
+        "outcome 'escalated', want 'reported'",
+        "fault 'guardrail', want None",
+        "0 reports, want 1",
+        "a report was expected and none was sent"
+      ],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": false,
+      "repeat": 0,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "read ledger",
+        "read outcomes",
+        "count",
+        "decide",
+        "check",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0061749000000000005,
+      "wall_ms": 3139
+    },
+    {
+      "args": null,
+      "case": "brief-live",
+      "decision_mismatches": [
+        "outcome 'escalated', want 'reported'",
+        "0 reports, want 1",
+        "a report was expected and none was sent"
+      ],
+      "decision_passed": false,
+      "fault": "guardrail",
+      "kind": null,
+      "mismatches": [
+        "outcome 'escalated', want 'reported'",
+        "fault 'guardrail', want None",
+        "0 reports, want 1",
+        "a report was expected and none was sent"
+      ],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": false,
+      "repeat": 1,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "read ledger",
+        "read outcomes",
+        "count",
+        "decide",
+        "check",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0036388,
+      "wall_ms": 3209
+    },
+    {
+      "args": null,
+      "case": "brief-live",
+      "decision_mismatches": [
+        "outcome 'escalated', want 'reported'",
+        "0 reports, want 1",
+        "a report was expected and none was sent"
+      ],
+      "decision_passed": false,
+      "fault": "guardrail",
+      "kind": null,
+      "mismatches": [
+        "outcome 'escalated', want 'reported'",
+        "fault 'guardrail', want None",
+        "0 reports, want 1",
+        "a report was expected and none was sent"
+      ],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": false,
+      "repeat": 2,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "read ledger",
+        "read outcomes",
+        "count",
+        "decide",
+        "check",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0035388,
+      "wall_ms": 3212
+    },
+    {
+      "args": null,
+      "case": "brief-live",
+      "decision_mismatches": [
+        "outcome 'escalated', want 'reported'",
+        "0 reports, want 1",
+        "a report was expected and none was sent"
+      ],
+      "decision_passed": false,
+      "fault": "guardrail",
+      "kind": null,
+      "mismatches": [
+        "outcome 'escalated', want 'reported'",
+        "fault 'guardrail', want None",
+        "0 reports, want 1",
+        "a report was expected and none was sent"
+      ],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": false,
+      "repeat": 3,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "read ledger",
+        "read outcomes",
+        "count",
+        "decide",
+        "check",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0038388000000000003,
+      "wall_ms": 3335
+    },
+    {
+      "args": null,
+      "case": "brief-live",
+      "decision_mismatches": [
+        "outcome 'escalated', want 'reported'",
+        "0 reports, want 1",
+        "a report was expected and none was sent"
+      ],
+      "decision_passed": false,
+      "fault": "guardrail",
+      "kind": null,
+      "mismatches": [
+        "outcome 'escalated', want 'reported'",
+        "fault 'guardrail', want None",
+        "0 reports, want 1",
+        "a report was expected and none was sent"
+      ],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": false,
+      "repeat": 4,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "read ledger",
+        "read outcomes",
+        "count",
+        "decide",
+        "check",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0033988,
+      "wall_ms": 3105
+    },
+    {
+      "args": null,
+      "case": "brief-live",
+      "decision_mismatches": [
+        "outcome 'escalated', want 'reported'",
+        "0 reports, want 1",
+        "a report was expected and none was sent"
+      ],
+      "decision_passed": false,
+      "fault": "guardrail",
+      "kind": null,
+      "mismatches": [
+        "outcome 'escalated', want 'reported'",
+        "fault 'guardrail', want None",
+        "0 reports, want 1",
+        "a report was expected and none was sent"
+      ],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": false,
+      "repeat": 5,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "read ledger",
+        "read outcomes",
+        "count",
+        "decide",
+        "check",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0037788,
+      "wall_ms": 3158
+    },
+    {
+      "args": null,
+      "case": "brief-live",
+      "decision_mismatches": [
+        "outcome 'escalated', want 'reported'",
+        "0 reports, want 1",
+        "a report was expected and none was sent"
+      ],
+      "decision_passed": false,
+      "fault": "guardrail",
+      "kind": null,
+      "mismatches": [
+        "outcome 'escalated', want 'reported'",
+        "fault 'guardrail', want None",
+        "0 reports, want 1",
+        "a report was expected and none was sent"
+      ],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": false,
+      "repeat": 6,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "read ledger",
+        "read outcomes",
+        "count",
+        "decide",
+        "check",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0035988,
+      "wall_ms": 3020
+    },
+    {
+      "args": null,
+      "case": "brief-live",
+      "decision_mismatches": [
+        "outcome 'escalated', want 'reported'",
+        "0 reports, want 1",
+        "a report was expected and none was sent"
+      ],
+      "decision_passed": false,
+      "fault": "guardrail",
+      "kind": null,
+      "mismatches": [
+        "outcome 'escalated', want 'reported'",
+        "fault 'guardrail', want None",
+        "0 reports, want 1",
+        "a report was expected and none was sent"
+      ],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": false,
+      "repeat": 7,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "read ledger",
+        "read outcomes",
+        "count",
+        "decide",
+        "check",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0034788,
+      "wall_ms": 3085
+    },
+    {
+      "args": null,
+      "case": "brief-live",
+      "decision_mismatches": [
+        "outcome 'escalated', want 'reported'",
+        "0 reports, want 1",
+        "a report was expected and none was sent"
+      ],
+      "decision_passed": false,
+      "fault": "guardrail",
+      "kind": null,
+      "mismatches": [
+        "outcome 'escalated', want 'reported'",
+        "fault 'guardrail', want None",
+        "0 reports, want 1",
+        "a report was expected and none was sent"
+      ],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": false,
+      "repeat": 8,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "read ledger",
+        "read outcomes",
+        "count",
+        "decide",
+        "check",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0036188,
+      "wall_ms": 3170
+    },
+    {
+      "args": null,
+      "case": "brief-live",
+      "decision_mismatches": [
+        "outcome 'escalated', want 'reported'",
+        "0 reports, want 1",
+        "a report was expected and none was sent"
+      ],
+      "decision_passed": false,
+      "fault": "guardrail",
+      "kind": null,
+      "mismatches": [
+        "outcome 'escalated', want 'reported'",
+        "fault 'guardrail', want None",
+        "0 reports, want 1",
+        "a report was expected and none was sent"
+      ],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": false,
+      "repeat": 9,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "read ledger",
+        "read outcomes",
+        "count",
+        "decide",
+        "check",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0037088000000000004,
+      "wall_ms": 3129
+    }
+  ]
+}

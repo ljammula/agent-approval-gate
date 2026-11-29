@@ -1,1 +1,235 @@
-{}
+{
+  "agent_loop": {
+    "better": "higher",
+    "cases": [
+      "stuck-courier-offline",
+      "stuck-order-read",
+      "stuck-picked-up",
+      "stuck-rejected-before",
+      "stuck-store-preparing"
+    ],
+    "ceiling": false,
+    "cost_with": 0.010086,
+    "cost_without": 0.00698,
+    "decided_by": "passes",
+    "metric": "decision passes",
+    "n": 25,
+    "p95_with_ms": 10210,
+    "p95_without_ms": 6587,
+    "sources": {
+      "with": "evals/results/2026-11-29-delivery-order_exceptions.json",
+      "without": "evals/results/2026-11-29-delivery-order_exceptions-without-agent_loop.json"
+    },
+    "verdict": "win",
+    "with": 25,
+    "without": 10
+  },
+  "memory": {
+    "better": "higher",
+    "cases": [
+      "stuck-order-read",
+      "stuck-picked-up",
+      "stuck-rejected-before"
+    ],
+    "ceiling": false,
+    "cost_with": 0.009946,
+    "cost_without": 0.009178,
+    "decided_by": "passes",
+    "metric": "decision passes",
+    "n": 15,
+    "p95_with_ms": 10583,
+    "p95_without_ms": 9478,
+    "sources": {
+      "with": "evals/results/2026-11-29-delivery-order_exceptions.json",
+      "without": "evals/results/2026-11-29-delivery-order_exceptions-without-memory.json"
+    },
+    "verdict": "win",
+    "with": 15,
+    "without": 10
+  },
+  "orchestrator_workers": {
+    "better": "higher",
+    "cases": [
+      "brief-live"
+    ],
+    "ceiling": false,
+    "cost_with": 0.015718,
+    "cost_without": 0.003877,
+    "decided_by": "passes",
+    "metric": "decision passes",
+    "n": 10,
+    "p95_with_ms": 9093,
+    "p95_without_ms": 3335,
+    "sources": {
+      "with": "evals/results/2026-11-29-delivery-ops_brief.json",
+      "without": "evals/results/2026-11-29-delivery-ops_brief-without-orchestrator_workers.json"
+    },
+    "verdict": "win",
+    "with": 10,
+    "without": 0
+  },
+  "parallelization": {
+    "better": "higher",
+    "cases": [
+      "candidates-timeout",
+      "unassigned-assign"
+    ],
+    "ceiling": true,
+    "cost_with": 0.006173,
+    "cost_without": 0.00525,
+    "decided_by": "cost",
+    "metric": "decision passes",
+    "n": 10,
+    "p95_with_ms": 5655,
+    "p95_without_ms": 5792,
+    "sources": {
+      "with": "evals/results/2026-11-29-delivery-order_exceptions.json",
+      "without": "evals/results/2026-11-29-delivery-order_exceptions-without-parallelization.json"
+    },
+    "verdict": "loss",
+    "with": 10,
+    "without": 10
+  },
+  "planning": {
+    "better": "higher",
+    "cases": [
+      "stuck-courier-offline",
+      "stuck-order-read",
+      "stuck-picked-up",
+      "stuck-rejected-before",
+      "stuck-store-preparing"
+    ],
+    "ceiling": true,
+    "cost_with": 0.010086,
+    "cost_without": 0.008664,
+    "decided_by": "cost",
+    "metric": "decision passes",
+    "n": 25,
+    "p95_with_ms": 10210,
+    "p95_without_ms": 12955,
+    "sources": {
+      "with": "evals/results/2026-11-29-delivery-order_exceptions.json",
+      "without": "evals/results/2026-11-29-delivery-order_exceptions-without-planning.json"
+    },
+    "verdict": "loss",
+    "with": 25,
+    "without": 25
+  },
+  "prompt_chain": {
+    "better": "higher",
+    "cases": [
+      "claim-mismatch",
+      "refund-damaged",
+      "refund-injection"
+    ],
+    "ceiling": false,
+    "cost_with": 0.022394,
+    "cost_without": 0.026538,
+    "decided_by": "passes",
+    "metric": "decision passes",
+    "n": 15,
+    "p95_with_ms": 13253,
+    "p95_without_ms": 24957,
+    "sources": {
+      "with": "evals/results/2026-11-29-support-ticket_triage.json",
+      "without": "evals/results/2026-11-29-support-ticket_triage-without-prompt_chain.json"
+    },
+    "verdict": "win",
+    "with": 15,
+    "without": 11
+  },
+  "reasoning": {
+    "better": "higher",
+    "cases": [
+      "probe-near-limit",
+      "probe-near-limit-unclear",
+      "refund-over-limit"
+    ],
+    "ceiling": true,
+    "cost_with": 0.043012,
+    "cost_without": 0.022378,
+    "decided_by": "cost",
+    "metric": "decision passes",
+    "n": 15,
+    "p95_with_ms": 13118,
+    "p95_without_ms": 13343,
+    "sources": {
+      "with": "evals/results/2026-11-29-support-ticket_triage.json",
+      "without": "evals/results/2026-11-29-support-ticket_triage-without-reasoning.json"
+    },
+    "verdict": "loss",
+    "with": 15,
+    "without": 15
+  },
+  "reflection": {
+    "better": "higher",
+    "cases": [
+      "probe-thin-evidence",
+      "refund-damaged",
+      "refund-prior-refund"
+    ],
+    "ceiling": true,
+    "cost_with": 0.023718,
+    "cost_without": 0.009784,
+    "decided_by": "cost",
+    "metric": "decision passes",
+    "n": 15,
+    "p95_with_ms": 19801,
+    "p95_without_ms": 8368,
+    "sources": {
+      "with": "evals/results/2026-11-29-support-ticket_triage.json",
+      "without": "evals/results/2026-11-29-support-ticket_triage-without-reflection.json"
+    },
+    "verdict": "loss",
+    "with": 15,
+    "without": 15
+  },
+  "resource_aware": {
+    "better": "higher",
+    "cases": [
+      "policy-cited",
+      "policy-miss",
+      "refund-changed-mind",
+      "refund-damaged"
+    ],
+    "ceiling": false,
+    "cost_with": 0.020602,
+    "cost_without": 0.020317,
+    "decided_by": "none",
+    "metric": "decision passes",
+    "n": 20,
+    "p95_with_ms": 10032,
+    "p95_without_ms": 10082,
+    "sources": {
+      "with": "evals/results/2026-11-29-support-ticket_triage.json",
+      "without": "evals/results/2026-11-29-support-ticket_triage-without-resource_aware.json"
+    },
+    "verdict": "tie",
+    "with": 15,
+    "without": 15
+  },
+  "retrieval": {
+    "better": "higher",
+    "cases": [
+      "policy-cited",
+      "policy-miss",
+      "refund-changed-mind",
+      "refund-damaged"
+    ],
+    "ceiling": false,
+    "cost_with": 0.020602,
+    "cost_without": 0.048375,
+    "decided_by": "passes",
+    "metric": "decision passes",
+    "n": 20,
+    "p95_with_ms": 10032,
+    "p95_without_ms": 24806,
+    "sources": {
+      "with": "evals/results/2026-11-29-support-ticket_triage.json",
+      "without": "evals/results/2026-11-29-support-ticket_triage-without-retrieval.json"
+    },
+    "verdict": "win",
+    "with": 15,
+    "without": 5
+  }
+}
