@@ -93,7 +93,8 @@ class Chain(BaseModel):
     match: dict[str, str] = Field(default_factory=dict)  # claim field -> dotted path into the gathered values
 
 
-MODEL_STEPS = ("extract", "decide", "evaluate", "optimize", "investigate")  # the steps that call the model
+# The steps that call the model.
+MODEL_STEPS = ("extract", "decide", "evaluate", "optimize", "investigate", "orchestrate")
 
 
 class Reflect(BaseModel):
@@ -183,6 +184,32 @@ class Investigate(BaseModel):
     tools: list[InvestigateTool] = Field(min_length=1)
 
 
+class FigureSlice(BaseModel):
+    """One count table: the rows of a gathered list, counted by the coded fields in `by`."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    source: str = Field(alias="from")  # dotted path into the gathered values, to a list of records
+    by: list[str] = Field(min_length=1, max_length=4)
+
+
+class Figures(BaseModel):
+    """Grounded figures: code counts the gathered records into tables with fact ids, and the model's
+    prose may name a count only through a `{<slice>.F<n>}` placeholder that code fills."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    slices: dict[str, FigureSlice] = Field(min_length=1, max_length=6)
+
+
+class Orchestrate(BaseModel):
+    """Orchestrator-workers: the model names which slices get a worker, code caps the fan-out."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    max_workers: int = Field(ge=1, le=3)
+
+
 class Limits(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -217,6 +244,8 @@ class Spec(BaseModel):
     vote: Vote | None = None
     budget: Budget | None = None
     investigate: Investigate | None = None
+    figures: Figures | None = None
+    orchestrate: Orchestrate | None = None
     limits: Limits = Field(default_factory=Limits)
     # Filled by the loader from the playbook files; never written in the YAML.
     playbook_text: dict[str, str] = Field(default_factory=dict, exclude=True)

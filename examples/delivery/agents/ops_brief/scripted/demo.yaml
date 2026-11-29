@@ -1,0 +1,8 @@
+# What `make demo-brief` answers: the ledger holds only the denials of the brief token's own attacks, so
+# decisions is the one slice with facts. A period with nothing in it needs no answers at all.
+answers:
+  - workers: [decisions]
+  - lines:
+      - text: Denied decisions led the period ({decisions.F1} in the largest group).
+  - summary:
+      - Denied decisions led the period ({decisions.F1} in the largest group).

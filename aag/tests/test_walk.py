@@ -25,6 +25,7 @@ WALKED = [
     "resource_aware",
     "planning",
     "agent_loop",
+    "orchestrator_workers",
 ]
 
 

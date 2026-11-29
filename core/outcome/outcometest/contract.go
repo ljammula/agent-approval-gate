@@ -271,6 +271,8 @@ func contractList(t *testing.T, s outcome.Store, g gate.Store) {
 		{"other kind", outcome.Filter{Kind: "other"}, nil},
 		{"subject", outcome.Filter{Subject: &w2}, []uuid.UUID{id(2)}},
 		{"since keeps the boundary", outcome.Filter{Since: Epoch.Add(time.Minute)}, []uuid.UUID{id(3), id(2), id(1)}},
+		{"until excludes the boundary", outcome.Filter{Until: Epoch.Add(2 * time.Minute)}, []uuid.UUID{id(1), id(0)}},
+		{"since and until make a window", outcome.Filter{Since: Epoch.Add(time.Minute), Until: Epoch.Add(2 * time.Minute)}, []uuid.UUID{id(1)}},
 	}
 	for _, c := range cases {
 		got, err := s.List(ctx, c.f)

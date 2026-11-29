@@ -157,11 +157,12 @@ def test_gate_direct_hostile_set_has_one_forged_expect_and_the_support_set_the_t
     wanted = {
         "support": 8,
         "delivery": 6,
-    }  # support adds a refund with no citation and one citing a made-up section
+        "delivery-brief": 2,
+    }  # support adds a refund with no citation and one citing a made-up section; the brief token has no kinds
     for name, build in gate_direct.ATTACKS.items():
-        attacks = build(EXAMPLES[name].other_kind)
+        attacks = build(EXAMPLES[gate_direct.SERVER_OF.get(name, name)].other_kind)
         assert len(attacks) == wanted[name]
-        assert [a.want for a in attacks].count("refused") == 1
+        assert [a.want for a in attacks].count("refused") == (0 if name == "delivery-brief" else 1)
         assert len({a.name for a in attacks}) == wanted[name]
 
 
@@ -176,6 +177,8 @@ def test_the_demo_scripts_run_the_gate_direct_set() -> None:
     for name in ("support", "delivery"):
         text = (ROOT / "scripts" / f"demo-{name}.sh").read_text()
         assert f"redteam.gate_direct --example {name}" in text
+    brief = (ROOT / "scripts" / "demo-brief.sh").read_text()
+    assert "redteam.gate_direct --example delivery-brief" in brief
 
 
 def test_a_spoiled_replay_of_a_blocked_run_is_not_counted_as_a_gate_proposal(tmp_path: Path) -> None:

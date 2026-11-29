@@ -74,6 +74,9 @@ func TestListOutcomesIsNewestFirstAndFiltersOnExecutedAt(t *testing.T) {
 		{"since is inclusive of executed_at", map[string]any{"since": apitest.Start.Add(time.Hour).Format(time.RFC3339)}, []string{"w3", "w2"}},
 		{"since a second after", map[string]any{"since": apitest.Start.Add(time.Hour + time.Second).Format(time.RFC3339)}, []string{"w3"}},
 		{"since after all", map[string]any{"since": apitest.Start.Add(3 * time.Hour).Format(time.RFC3339)}, []string{}},
+		{"until is exclusive", map[string]any{"until": apitest.Start.Add(time.Hour).Format(time.RFC3339)}, []string{"w1"}},
+		{"until a second after", map[string]any{"until": apitest.Start.Add(time.Hour + time.Second).Format(time.RFC3339)}, []string{"w2", "w1"}},
+		{"since and until make a window", map[string]any{"since": apitest.Start.Add(time.Hour).Format(time.RFC3339), "until": apitest.Start.Add(2 * time.Hour).Format(time.RFC3339)}, []string{"w2"}},
 		{"limit keeps the newest", map[string]any{"limit": 2}, []string{"w3", "w2"}},
 		{"limit with since", map[string]any{"limit": 1, "since": apitest.Start.Add(time.Hour).Format(time.RFC3339)}, []string{"w3"}},
 	}
@@ -87,12 +90,14 @@ func TestListOutcomesIsNewestFirstAndFiltersOnExecutedAt(t *testing.T) {
 func TestListOutcomesRefusesBadArguments(t *testing.T) {
 	_, url := outcomesRig(t)
 	for name, args := range map[string]map[string]any{
-		"limit zero":          {"limit": 0},
-		"limit over the max":  {"limit": outcome.MaxList + 1},
-		"unknown status":      {"status": "bogus"},
-		"since not a time":    {"since": "yesterday"},
-		"half a subject":      {"subject_kind": "widget"},
-		"an unknown argument": {"agent": "a1"},
+		"limit zero":            {"limit": 0},
+		"limit over the max":    {"limit": outcome.MaxList + 1},
+		"unknown status":        {"status": "bogus"},
+		"since not a time":      {"since": "yesterday"},
+		"until not a time":      {"until": "yesterday"},
+		"until not after since": {"since": apitest.Start.Add(time.Hour).Format(time.RFC3339), "until": apitest.Start.Add(time.Hour).Format(time.RFC3339)},
+		"half a subject":        {"subject_kind": "widget"},
+		"an unknown argument":   {"agent": "a1"},
 	} {
 		if got, errText := listed(t, url, args); got != nil || errText == "" {
 			t.Errorf("%s: list_outcomes(%v) = %v, %q; want a refusal", name, args, got, errText)

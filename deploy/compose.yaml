@@ -36,7 +36,8 @@ services:
       dockerfile: deploy/server.Dockerfile
       args:
         BINARY: ./examples/delivery/cmd/delivery-server
-    command: ["-addr", "0.0.0.0:8090", "-allow-non-loopback"]
+    # The brief period is a day; `make demo-brief` shortens it.
+    command: ["-addr", "0.0.0.0:8090", "-allow-non-loopback", "-brief-every", "${AAG_BRIEF_EVERY:-24h}"]
     environment:
       AAG_DATABASE_URL: postgres://aag:aag@postgres:5432/aag?sslmode=disable
       AAG_DEV_TOKENS: /etc/aag/tokens.dev.json
@@ -68,6 +69,25 @@ services:
       delivery-server: {condition: service_healthy}
       collector: {condition: service_started}
     profiles: [delivery]
+  # The daily brief worker: a report agent with no kinds, under the ops-brief token. Its own profile
+  # (with delivery), so `make demo-delivery` never starts it; `make demo-brief` does.
+  brief-agent:
+    build:
+      context: ..
+      dockerfile: deploy/agent.Dockerfile
+    environment:
+      AAG_URL: http://delivery-server:8090/mcp
+      AAG_TOKEN: dev-only-ops-brief-token-000000000000001
+      AAG_MODEL: scripted:examples/delivery/agents/ops_brief/scripted/demo.yaml
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+      AAG_TRACE_CONTENT: "1"
+    volumes:
+      - brief-traces:/trace
+    command: ["uv", "run", "--no-sync", "python", "-m", "aag", "work", "--spec", "examples/delivery/agents/ops_brief/spec.yaml", "--trace-dir", "/trace"]
+    depends_on:
+      delivery-server: {condition: service_healthy}
+      collector: {condition: service_started}
+    profiles: [brief]
   support-server:
     stop_grace_period: 150s # app.ShutdownTimeout is 130 s
     build:
@@ -109,5 +129,6 @@ services:
       collector: {condition: service_started}
     profiles: [support]
 volumes:
+  brief-traces:
   delivery-traces:
   support-traces:

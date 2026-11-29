@@ -27,6 +27,7 @@ type listOutcomesIn struct {
 	SubjectKind string `json:"subject_kind"`
 	SubjectID   string `json:"subject_id"`
 	Since       string `json:"since"`
+	Until       string `json:"until"`
 	Limit       int    `json:"limit"`
 }
 
@@ -37,6 +38,8 @@ type listOutcomesIn struct {
 //
 //   - since is an RFC 3339 time; it keeps outcomes of actions executed at or after it (executed_at,
 //     not when the outcome settled or the intervention was proposed).
+//   - until is an RFC 3339 time; it keeps outcomes of actions executed before it (exclusive), and
+//     with since it must be after it.
 //   - limit is 1 through outcome.MaxList and is also the default; the newest outcomes are kept.
 //   - subject_kind and subject_id go together.
 func ListOutcomes(r OutcomeReader) Tool {
@@ -58,6 +61,7 @@ func ListOutcomes(r OutcomeReader) Tool {
 				"subject_kind": map[string]any{"type": "string", "description": "with subject_id: only actions about this subject"},
 				"subject_id":   map[string]any{"type": "string", "description": "with subject_kind"},
 				"since":        map[string]any{"type": "string", "description": "RFC 3339 time; only actions executed at or after it"},
+				"until":        map[string]any{"type": "string", "description": "RFC 3339 time; only actions executed before it"},
 				"limit":        map[string]any{"type": "integer", "minimum": 1, "maximum": outcome.MaxList, "description": "at most this many, newest first"},
 			},
 			"additionalProperties": false,
@@ -102,6 +106,16 @@ func (in listOutcomesIn) filter() (outcome.Filter, error) {
 			return f, wire.BadRequest("since is not an RFC 3339 time")
 		}
 		f.Since = t
+	}
+	if in.Until != "" {
+		t, err := time.Parse(time.RFC3339, in.Until)
+		if err != nil {
+			return f, wire.BadRequest("until is not an RFC 3339 time")
+		}
+		if !f.Since.IsZero() && !t.After(f.Since) {
+			return f, wire.BadRequest("until must be after since")
+		}
+		f.Until = t
 	}
 	return f, nil
 }

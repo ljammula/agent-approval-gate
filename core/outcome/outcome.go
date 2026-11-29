@@ -122,5 +122,6 @@ type Filter struct {
 	Kind    gate.Kind     // empty: any
 	Subject *gate.Subject // nil: any
 	Since   time.Time     // zero: any; keeps outcomes of actions executed at or after it
+	Until   time.Time     // zero: any; keeps outcomes of actions executed before it
 	Limit   int           // outside 1..MaxList: MaxList
 }

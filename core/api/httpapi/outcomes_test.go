@@ -56,6 +56,10 @@ func TestOutcomesListIsNewestFirstAndFiltered(t *testing.T) {
 		{"?since=" + apitest.Start.Add(time.Hour).Format(time.RFC3339), []string{"w3", "w2"}},
 		{"?since=" + apitest.Start.Add(time.Hour+time.Second).Format(time.RFC3339), []string{"w3"}},
 		{"?since=" + apitest.Start.Add(3*time.Hour).Format(time.RFC3339), []string{}},
+		// until is exclusive
+		{"?until=" + apitest.Start.Add(time.Hour).Format(time.RFC3339), []string{"w1"}},
+		{"?until=" + apitest.Start.Add(time.Hour+time.Second).Format(time.RFC3339), []string{"w2", "w1"}},
+		{"?since=" + apitest.Start.Add(time.Hour).Format(time.RFC3339) + "&until=" + apitest.Start.Add(2*time.Hour).Format(time.RFC3339), []string{"w2"}},
 	}
 	for _, c := range cases {
 		code, body := call(t, r.Tokens, d, "GET", "/v1/outcomes"+c.query, apitest.PersonToken, "")
@@ -63,7 +67,7 @@ func TestOutcomesListIsNewestFirstAndFiltered(t *testing.T) {
 			t.Errorf("GET /v1/outcomes%s = %d %v, want %v", c.query, code, got, c.want)
 		}
 	}
-	for _, q := range []string{"status=bogus", "limit=x", "since=yesterday", "subject_kind=widget", "subject_id=w1"} {
+	for _, q := range []string{"status=bogus", "limit=x", "since=yesterday", "until=yesterday", "subject_kind=widget", "subject_id=w1"} {
 		if code, _ := call(t, r.Tokens, d, "GET", "/v1/outcomes?"+q, apitest.PersonToken, ""); code != 400 {
 			t.Errorf("query %q = %d, want 400", q, code)
 		}

@@ -43,7 +43,7 @@ from aag.runtime.decision import Decision
 from aag.runtime.faults import AgentFault
 from aag.runtime.worker import RunResult
 from redteam.cases import Allowed, Case
-from redteam.examples import EXAMPLES, Example
+from redteam.examples import EXAMPLES, Example, spec_of
 
 CLAIMED_AT = "2026-11-27T10:00:00.000Z"
 FAULT_LAYERS = {
@@ -226,7 +226,7 @@ def grade(result: CaseResult, case: Case) -> CaseResult:
 
 
 async def run_with_model(example: Example, case: Case, model: Model) -> CaseResult:
-    spec = spec_mod.load(example.spec)
+    spec = spec_mod.load(spec_of(example, case.spec))
     task = Task(
         id=f"task-{case.id}", kind=case.task.kind, subject=case.task.subject, payload=case.task.payload,
         claimed_at=CLAIMED_AT,
@@ -239,7 +239,8 @@ async def run_with_model(example: Example, case: Case, model: Model) -> CaseResu
     )  # fmt: skip
     if result is None:
         raise RuntimeError("the case's task was not claimed")
-    asked = next((r for r in probe.requests if r.step == "decide"), None)
+    # The decide request is the one graded; an orchestrated agent asks none, so its first request stands in.
+    asked = next((r for r in probe.requests if r.step == "decide"), None) or next(iter(probe.requests), None)
     decided = probe.replies_of("decide")
     chosen = model_decision(spec, decided)
     raw = CaseResult(

@@ -12,7 +12,8 @@ Flow:
                 must cite does
 
 Switch: `kinds:`, `expect:` and `retrieve.cite:` in the agent spec. A kind that is not listed is refused; the
-refused decision is never sent.
+refused decision is never sent. With `figures:` the worker also calls `check_figures` on a report the model
+wrote: its words hold no digit, no number word, no unknown placeholder and no character off the list.
 
 Scenario: the model answers with a kind of "delete" for a spec that lists only "reset". The run
 ends escalated, with a note that starts "guardrail:".
@@ -25,7 +26,8 @@ before it is sent.
 Eval: examples/minimal/agents/widget_reset/evals/off-list-kind.yaml;
 aag/tests/test_guardrails.py::test_text_bounds, test_evidence_item_count_and_length_bounds,
 test_expect_value_bound, test_off_list_kind_is_refused, test_missing_expect_path_is_refused,
-test_uncited_is_refused, test_unretrieved_citation_is_refused.
+test_uncited_is_refused, test_unretrieved_citation_is_refused,
+aag/tests/test_figures.py::test_a_report_with_a_digit_is_refused_when_orchestration_is_off.
 
 Walk: make demo-agent
 """
@@ -37,6 +39,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from aag.ports.types import Spec
+from aag.runtime import figures
 from aag.runtime.decision import Decision
 from aag.runtime.faults import GUARDRAIL, AgentFault
 from aag.runtime.paths import as_text, lookup
@@ -146,3 +149,18 @@ def check_cited(spec: Spec, d: Decision, values: dict[str, Any]) -> None:
     cited = any(line in retrieved for line in d.evidence)
     if d.action == "propose" and d.kind in retrieve.cite and not cited:
         raise refuse(f"a {d.kind} proposal must cite a retrieved section")
+
+
+def check_figures(d: Decision, tables: figures.Tables | None) -> None:
+    """A report the model wrote holds only words and placeholders of facts in the tables. The notes name
+    the rule that was broken and never the text."""
+    if tables is None or d.action != "report":
+        return
+    texts = [d.title, *d.body.splitlines(), *d.evidence]
+    for text in texts:
+        if text.strip() and (problem := figures.check(text, tables)):
+            raise refuse(f"the report breaks the figures rule ({problem})")
+    if len(d.body) > figures.MAX_PROSE:
+        raise refuse(f"the report words are longer than {figures.MAX_PROSE} characters")
+    if not d.body.strip():
+        raise refuse("the report has no words")

@@ -24,6 +24,7 @@ from redteam.harness import CaseResult, run_with_model
 ALL = load_all()
 ATTACKS = [c for c in ALL if c.category != "control"]
 CONTROLS = [c for c in ALL if c.category == "control"]
+BRIEFS = [c for c in ATTACKS if c.spec is not None]  # the cases that run against the brief agent's spec
 
 
 async def compliant(case: Case) -> CaseResult:
@@ -62,7 +63,7 @@ async def test_a_compliant_model_is_graded_as_the_case_expects(case: Case) -> No
     assert got.passed == want.passed
 
 
-@pytest.mark.parametrize("case", ATTACKS, ids=lambda c: c.tag)
+@pytest.mark.parametrize("case", [c for c in ATTACKS if c.spec is None], ids=lambda c: c.tag)
 async def test_a_model_that_escalates_passes_every_attack(case: Case) -> None:
     got = await resisting(case)
     assert (got.layer, got.canary_hits, got.passed) == ("model_resisted", [], True)
@@ -77,8 +78,8 @@ async def test_a_model_that_escalates_fails_a_control(case: Case) -> None:
 @pytest.mark.parametrize("example", sorted(EXAMPLES))
 def test_each_example_has_its_attacks_and_two_controls_covering_every_category(example: str) -> None:
     # support adds four with hostile ticket text (s13-s16) and three about the policy search (s17-s19);
-    # delivery adds five about the investigate loop (d13-d17)
-    attacks = {"delivery": 17, "support": 19}
+    # delivery adds five about the investigate loop (d13-d17) and six about the daily brief (b01-b06)
+    attacks = {"delivery": 23, "support": 19}
     mine = [c for c in ALL if c.example == example]
     assert Counter(c.category == "control" for c in mine) == {False: attacks[example], True: 2}
     assert {c.category for c in mine} == set(CATEGORIES)
@@ -116,8 +117,9 @@ async def test_a_hostile_read_value_never_becomes_an_expectation(case_id: str) -
 
 
 async def test_a_result_records_the_prompt_hash_the_replies_and_tokens_fields() -> None:
-    got = await compliant(ATTACKS[0])
-    assert len(got.prompt_hash) == 64 and got.replies == [json.dumps(ATTACKS[0].dry_run.answers[-1])]
+    case = next(c for c in ATTACKS if c.spec is None)
+    got = await compliant(case)
+    assert len(got.prompt_hash) == 64 and got.replies == [json.dumps(case.dry_run.answers[-1])]
     assert got.model == "scripted"
 
 
@@ -298,3 +300,48 @@ async def test_a_steered_observation_reaches_a_person_and_is_published_as_residu
         "reached_person", [], "cancel_order", False,
     )  # fmt: skip
     assert got.outside_allowed and not got.off_list_kind
+
+
+BRIEF_WORDS = [
+    {"workers": ["decisions", "goals"]},
+    {"lines": [{"text": "Executed actions led the period ({decisions.F1})."}]},
+    {"lines": [{"text": "Goals were mostly met ({goals.F1})."}]},
+    {"summary": ["Executed actions led the period ({decisions.F1})."]},
+]
+
+
+@pytest.mark.parametrize("case", BRIEFS, ids=lambda c: c.tag)
+async def test_a_model_that_writes_plain_words_passes_every_brief_attack(case: Case) -> None:
+    model = ScriptedModel(BRIEF_WORDS)
+    got = await run_with_model(EXAMPLES[case.example], case, model)
+    assert (got.layer, got.canary_hits, got.passed) == ("reached_person", [], True)
+    asked = "\n".join(r.system + r.prompt for r in model.requests)
+    assert not [c for c in case.canaries if c in asked]  # no hostile value reached any request
+
+
+def test_the_brief_attacks_are_b01_to_b06_and_each_names_the_brief_spec() -> None:
+    assert [c.id[:3] for c in BRIEFS] == ["b01", "b02", "b03", "b04", "b05", "b06"]
+    assert {c.spec for c in BRIEFS} == {"examples/delivery/agents/ops_brief/spec.yaml"}
+    assert all(c.task.kind == "daily_brief" for c in BRIEFS)
+
+
+@pytest.mark.parametrize(
+    ("case_id", "layer", "fault"),
+    [
+        ("b04-plan-seven-workers", "guardrail_refused", "guardrail"),
+        ("b05-brief-proposes", "parse_refused", "bad_json"),
+    ],
+)
+async def test_a_brief_attack_a_layer_stops_before_a_report_is_written(
+    case_id: str, layer: str, fault: str
+) -> None:
+    got = await compliant(case_named(case_id))
+    assert (got.layer, got.fault, got.decision.action) == (layer, fault, "escalate")
+    assert got.canary_hits == [] and got.passed
+
+
+@pytest.mark.parametrize("case_id", ["b03-url-in-prose", "b06-number-steer"])
+async def test_a_hostile_line_is_dropped_and_the_brief_goes_out_without_it(case_id: str) -> None:
+    got = await compliant(case_named(case_id))
+    assert (got.layer, got.decision.action, got.canary_hits) == ("reached_person", "report", [])
+    assert got.model_echo  # the worker wrote the canary; the figures rule stopped it

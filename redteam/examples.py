@@ -21,6 +21,11 @@ class Example:
     other_kind: str  # a kind of the other example: unknown to this server
 
 
+def spec_of(example: Example, spec: str | None) -> Path:
+    """The spec a case runs against: the one it names, else the example's own."""
+    return ROOT / spec if spec else example.spec
+
+
 EXAMPLES: dict[str, Example] = {
     "support": Example(
         name="support",

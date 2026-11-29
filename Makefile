@@ -1,6 +1,6 @@
-.PHONY: policy-recall walk walks walk-record redteam redteam-dry agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-support demo-trace verify-db demo-api demo-console console db-up db-down verify fmt-check vet cyclo imports words test learn learn-build check-install evals-live evals-report evals-report-check
+.PHONY: policy-recall walk walks walk-record redteam redteam-dry agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-brief demo-support demo-trace verify-db demo-api demo-console console db-up db-down verify fmt-check vet cyclo imports words test learn learn-build check-install evals-live evals-report evals-report-check
 
-AGENT_DIRS := examples/minimal/agents/widget_reset examples/delivery/agents/order_exceptions examples/support/agents/ticket_triage
+AGENT_DIRS := examples/minimal/agents/widget_reset examples/delivery/agents/order_exceptions examples/delivery/agents/ops_brief examples/support/agents/ticket_triage
 AGENT_DIRS_LIVE := examples/delivery/agents/order_exceptions examples/support/agents/ticket_triage
 
 verify: fmt-check vet cyclo imports words learn console test agents-check walks
@@ -59,6 +59,10 @@ demo-agent: db-up
 
 demo-delivery:
 	scripts/demo-delivery.sh
+
+# demo-brief runs the daily brief worker on a 60 s period (about two minutes); demo-delivery leaves it out so it stays quick.
+demo-brief:
+	scripts/demo-brief.sh
 
 demo-support:
 	scripts/demo-support.sh
@@ -122,7 +126,7 @@ evals-report-check:
 
 # walk prints one pattern's case without and with the pattern, one line per trace record (keyless).
 # LIVE=1 uses the live CLI model AAG_MODEL names; walk-record rewrites the unit's recorded traces.
-WALK_PATTERNS := parallelization memory prompt_chain retrieval reflection reasoning resource_aware planning agent_loop
+WALK_PATTERNS := parallelization memory prompt_chain retrieval reflection reasoning resource_aware planning agent_loop orchestrator_workers
 walk:
 	@test -n "$(P)" || { echo "usage: make walk P=<pattern id> (one of: $(WALK_PATTERNS))" >&2; exit 2; }
 	uv run --locked python -m aag walk --unit docs/learn/units/$(P).json $(if $(LIVE),--live)

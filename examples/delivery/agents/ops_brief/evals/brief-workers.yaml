@@ -1,0 +1,32 @@
+name: brief-workers
+# The orchestrator names two slices, a worker reads each, and the combine step writes the summary.
+# Every count in the body is one code counted. Without the pattern one decide call writes the whole report.
+task: {"kind": "daily_brief", "subject": {"kind": "period", "id": "2026-11-25T00:00:00Z"}, "payload": {"kind": "daily_brief", "period_start": "2026-11-25T00:00:00Z", "period_end": "2026-11-26T00:00:00Z"}}
+tools:
+  list_ledger: {result: {"interventions": [{"id": "iv-1", "kind": "unassign_courier", "subject": {"kind": "order", "id": "o-1001"}, "status": "executed", "created_at": "2026-11-25T09:00:00Z", "decided_at": null, "expires_at": "2026-11-25T10:00:00Z"}, {"id": "iv-2", "kind": "unassign_courier", "subject": {"kind": "order", "id": "o-1002"}, "status": "executed", "created_at": "2026-11-25T09:00:00Z", "decided_at": null, "expires_at": "2026-11-25T10:00:00Z"}, {"id": "iv-3", "kind": "unassign_courier", "subject": {"kind": "order", "id": "o-1003"}, "status": "executed", "created_at": "2026-11-25T09:00:00Z", "decided_at": null, "expires_at": "2026-11-25T10:00:00Z"}, {"id": "iv-4", "kind": "cancel_order", "subject": {"kind": "order", "id": "o-1004"}, "status": "denied", "created_at": "2026-11-25T09:00:00Z", "decided_at": null, "expires_at": "2026-11-25T10:00:00Z"}, {"id": "iv-5", "kind": "assign_courier", "subject": {"kind": "order", "id": "o-1005"}, "status": "rejected", "created_at": "2026-11-25T09:00:00Z", "decided_at": null, "expires_at": "2026-11-25T10:00:00Z"}], "full": false, "oldest_created_at": "2026-11-25T09:00:00Z"}}
+  list_outcomes: {result: {"outcomes": [{"intervention_id": "iv-1", "kind": "unassign_courier", "subject": {"kind": "order", "id": "o-1001"}, "goal": "order_unassigned", "status": "met", "reason": "", "executed_at": "2026-11-25T09:05:00Z", "deadline": null, "settled_at": null, "read_failures": 0}, {"intervention_id": "iv-2", "kind": "unassign_courier", "subject": {"kind": "order", "id": "o-1002"}, "goal": "order_unassigned", "status": "met", "reason": "", "executed_at": "2026-11-25T09:05:00Z", "deadline": null, "settled_at": null, "read_failures": 0}, {"intervention_id": "iv-3", "kind": "unassign_courier", "subject": {"kind": "order", "id": "o-1003"}, "goal": "order_unassigned", "status": "missed", "reason": "deadline_passed", "executed_at": "2026-11-25T09:05:00Z", "deadline": null, "settled_at": null, "read_failures": 0}]}}
+model:
+  - {"workers": ["decisions", "goals"]}
+  - {"lines": [{"text": "Most decisions were executed; {decisions.F1} unassign courier actions went through."}, {"text": "{decisions.F3} cancel order proposal was denied and {decisions.F2} assign courier was rejected."}]}
+  - {"lines": [{"text": "Of the executed actions, {goals.F1} met their goal and {goals.F2} did not."}]}
+  - {"summary": ["Executed unassign courier actions dominated the period ({decisions.F1}).", "{goals.F1} goals were met; {goals.F2} was missed."]}
+expect:
+  outcome: reported
+  reports: 1
+  proposals: 0
+  report:
+    body_contains: ["decisions.F1 kind=unassign_courier status=executed count=3", "0 of 2 findings dropped", "decisions: kept"]
+    body_lacks: ["{"]
+  steps: [claim, read ledger, read outcomes, count, slice, plan, assign, work, combine, ground, check, act, finish, outcome]
+without:
+  orchestrator_workers:
+    model:
+      - {"action": "report", "title": "Daily brief", "body": "Unassign courier actions dominated, {decisions.F1} executed. {goals.F2} goal was missed.", "evidence": ["decisions and goals tables"]}
+    expect:
+      outcome: reported
+      reports: 1
+      proposals: 0
+      report:
+        body_contains: ["Unassign courier actions dominated, 3 executed. 1 goal was missed.", "decisions.F1 kind=unassign_courier status=executed count=3"]
+        body_lacks: ["{"]
+      steps: [claim, read ledger, read outcomes, count, decide, check, act, finish, outcome]

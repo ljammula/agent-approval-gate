@@ -53,6 +53,7 @@ PATTERNS: dict[str, Pattern] = {
         Pattern("resource_aware", "budget", None),
         Pattern("planning", "investigate", None, plan_none),
         Pattern("agent_loop", "investigate", None),
+        Pattern("orchestrator_workers", "orchestrate", None),
     )
 }
 

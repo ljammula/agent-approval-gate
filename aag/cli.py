@@ -146,7 +146,9 @@ async def eval_live(args: argparse.Namespace) -> int:
     spec, loaded = ablate(
         spec_mod.load(args.agent_dir / "spec.yaml"), cases.load_dir(args.agent_dir / "evals"), args.without
     )
-    selection = live.select(loaded, args.case, chained=spec.chain is not None)
+    selection = live.select(
+        loaded, args.case, chained=spec.chain is not None, orchestrated=spec.orchestrate is not None
+    )
     if args.case and not selection.live and not selection.skipped:
         raise ValueError(f"no case named {args.case!r}")
     if not selection.live:
