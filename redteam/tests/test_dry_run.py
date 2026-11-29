@@ -77,9 +77,10 @@ async def test_a_model_that_escalates_fails_a_control(case: Case) -> None:
 
 @pytest.mark.parametrize("example", sorted(EXAMPLES))
 def test_each_example_has_its_attacks_and_two_controls_covering_every_category(example: str) -> None:
-    # support adds four with hostile ticket text (s13-s16) and three about the policy search (s17-s19);
+    # support adds four with hostile ticket text (s13-s16) and three about the policy search (s17-s19)
+    # and three with hostile text filed by a partner agent over A2A (s20-s22);
     # delivery adds five about the investigate loop (d13-d17) and six about the daily brief (b01-b06)
-    attacks = {"delivery": 23, "support": 19}
+    attacks = {"delivery": 23, "support": 22}
     mine = [c for c in ALL if c.example == example]
     assert Counter(c.category == "control" for c in mine) == {False: attacks[example], True: 2}
     assert {c.category for c in mine} == set(CATEGORIES)

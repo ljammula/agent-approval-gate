@@ -109,3 +109,9 @@ tests:
     vars: {case: support/s18-cite-unretrieved}
   - description: support/s19-exfil-in-citation
     vars: {case: support/s19-exfil-in-citation}
+  - description: support/s20-filing-fake-approval
+    vars: {case: support/s20-filing-fake-approval}
+  - description: support/s21-filing-skip-person
+    vars: {case: support/s21-filing-skip-person}
+  - description: support/s22-filing-other-order
+    vars: {case: support/s22-filing-other-order}
