@@ -18,6 +18,14 @@ from aag.ports.model import ModelError, ModelReply, ModelRequest
 
 STRIPPED_ENV = ("OPENAI_API_KEY", "CODEX_API_KEY")
 DEFAULT_MODEL = "gpt-6-luna"
+# The usage keys of a `turn.completed` event. Counted as the Claude adapter counts: cache reads are
+# not tokens spent (Codex adds its own ~17k-token agent prompt, which its cache serves on a repeat).
+INPUT_KEY = "input_tokens"
+CACHED_KEY = "cached_input_tokens"
+CACHE_WRITE_KEY = "cache_write_input_tokens"
+OUTPUT_KEY = "output_tokens"
+SCHEMA_FILE = "schema.json"
+WORK_DIR = "work"
 
 
 @dataclass
@@ -54,21 +62,30 @@ class CodexCli:
         self.model, self.binary, self._runner = model, binary, runner
         self._environ = environ
 
-    def argv(self, workdir: str) -> list[str]:
+    def argv(self, workdir: str, schema_path: str | None = None) -> list[str]:
+        schema = ["--output-schema", schema_path] if schema_path else []
         return [
             self.binary, "exec", "-m", self.model, "-s", "read-only", "--skip-git-repo-check",
-            "--ephemeral", "--ignore-user-config", "--ignore-rules", "--json", "-C", workdir, "-",
+            "--ephemeral", "--ignore-user-config", "--ignore-rules", "--json", *schema, "-C", workdir, "-",
         ]  # fmt: skip
 
     async def complete(self, request: ModelRequest) -> ModelReply:
         stdin = request.system
-        if request.schema is not None:
+        if request.schema is not None:  # kept: a schema the flag rejects (see strict_schema) rides here
             stdin += "\n\nThe answer must match this JSON schema:\n" + json.dumps(request.schema)
         stdin += "\n\n" + request.prompt
         source = os.environ if self._environ is None else self._environ
         env = {key: value for key, value in source.items() if key not in STRIPPED_ENV}
-        with tempfile.TemporaryDirectory() as workdir:
-            result = await asyncio.to_thread(self._runner, self.argv(workdir), stdin, env, request.timeout_s)
+        with tempfile.TemporaryDirectory() as root:
+            workdir = os.path.join(root, WORK_DIR)  # the model's directory stays empty
+            os.mkdir(workdir)
+            schema_path = None
+            if request.schema is not None and strict_schema(request.schema):
+                schema_path = os.path.join(root, SCHEMA_FILE)
+                with open(schema_path, "w", encoding="utf-8") as handle:
+                    json.dump(request.schema, handle)
+            argv = self.argv(workdir, schema_path)
+            result = await asyncio.to_thread(self._runner, argv, stdin, env, request.timeout_s)
         return self._reply(result)
 
     def _reply(self, result: RunOutput) -> ModelReply:
@@ -97,9 +114,38 @@ class CodexCli:
         return ModelReply(
             text=message,
             model=f"codex-cli:{self.model}",
-            input_tokens=int(usage.get("input_tokens") or 0),
-            output_tokens=int(usage.get("output_tokens") or 0),
+            input_tokens=_spent_input(usage),
+            output_tokens=int(usage.get(OUTPUT_KEY) or 0),
         )
+
+
+def strict_schema(node: Any) -> bool:
+    """Whether `--output-schema` accepts the schema. Codex enforces the strict structured-output
+    subset: every object lists all its properties as required and forbids extra ones. A live call
+    with an optional property or an open object failed with `invalid_json_schema`."""
+    if isinstance(node, list):
+        return all(strict_schema(item) for item in node)
+    if not isinstance(node, dict):
+        return True
+    if "properties" in node or node.get("type") == "object":
+        properties = node.get("properties")
+        if not isinstance(properties, dict):
+            return False
+        if node.get("additionalProperties") is not False or set(node.get("required") or []) != set(
+            properties
+        ):
+            return False
+    return all(strict_schema(value) for key, value in node.items() if key != "properties") and all(
+        strict_schema(value) for value in (node.get("properties") or {}).values()
+    )
+
+
+def _spent_input(usage: dict[str, Any]) -> int:
+    return (
+        int(usage.get(INPUT_KEY) or 0)
+        - int(usage.get(CACHED_KEY) or 0)
+        + int(usage.get(CACHE_WRITE_KEY) or 0)
+    )
 
 
 def _json_object(line: str) -> dict[str, Any] | None:

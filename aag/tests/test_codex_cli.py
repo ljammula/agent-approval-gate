@@ -73,7 +73,7 @@ async def test_argv_stdin_env_and_reply() -> None:
     assert (reply.text, reply.model, reply.input_tokens, reply.output_tokens) == (
         '{"answer": 4}',
         "codex-cli:gpt-6-luna",
-        18820,
+        18820 - 7168,
         10,
     )
 

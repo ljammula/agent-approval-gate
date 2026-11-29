@@ -25,7 +25,9 @@ return, so one step (or one vote of n calls) can overshoot it. A model port that
 leaves the cap inert. The scripted model reports what the case says; `claude -p` is counted as
 `input_tokens + cache_creation_input_tokens + output_tokens`, not `cache_read_input_tokens` (cheap
 re-use of an earlier call's cache, which would count a vote's repeated prompt n times over);
-`codex exec` reports `input_tokens` and `output_tokens` of its final turn.
+`codex exec` as `input_tokens - cached_input_tokens + cache_write_input_tokens + output_tokens` (its own
+agent prompt is about 17k tokens, served from cache on a repeat); a local model as prompt minus cached
+prompt tokens plus completion tokens.
 
 Not for: work where the smallest model is already failing, or a task whose one step is the whole cost.
 

@@ -87,7 +87,7 @@ Three controls stop a task before a draft reaches a person. Each ends it escalat
 | Token cap: the tokens each reply reports are added up, and a task that has spent its cap stops before the next model step (`token_cap`). The first step always runs and one step can overshoot. `claude -p` is counted as input + cache-creation + output tokens, not cache reads (cheap re-use, which would count a vote's repeated prompt several times); the cap is checked before each model step and after a vote's calls, so one step or one vote can overshoot it; a model port that reports none leaves the cap inert | `aag/runtime/budget.py`, `aag/runtime/step.py` (`ask`), `aag/adapters/claude_cli.py` | `test_a_spent_task_stops_before_the_next_model_step`, `test_the_reply_counts_input_and_cache_creation_tokens_and_not_cache_reads`; `token-cap` eval case |
 
 Left open: a critic that is too lenient catches nothing; unanimity rejects good answers a majority would
-accept; `codex exec` usage is read from its final turn and has not been checked against a live run.
+accept; `codex exec` is counted as input minus cached input plus cache writes plus output tokens, and `local-http` as prompt minus cached prompt plus completion tokens (tests `test_a_live_usage_line_counts_cache_reads_as_free`, `test_request_and_reply`).
 Red team: layer `pattern_escalated` in [`redteam/README.md`](redteam/README.md).
 
 ## Reads the model chooses (the investigate loop)
@@ -222,7 +222,8 @@ its filings in memory, like the simulator, so a restart forgets the task ids it 
 | Dev tokens are public | The tokens in this repository are for development. A server that uses them must listen on loopback only (a server built on `core/app` refuses a non-loopback address without `-allow-non-loopback`) |
 | No OIDC or SSO | Authentication is the `Authenticator` seam in `core/auth`; only the dev token file is built |
 | The Langfuse overlay sends free text | The collector masks emails, phone numbers, card-like numbers and tokens, not names or addresses. Point it only at a Langfuse you may send that data to |
-| `model_tier` needs a tier map on `claude-cli` | The tier reaches the model port; `AAG_MODEL=claude-cli:small=haiku,large=sonnet` maps tiers to models, and `claude-cli:sonnet` (or no setting) runs one model for every tier. `codex-cli` ignores the tier |
+| `model_tier` needs a tier map on `claude-cli` | The tier reaches the model port; `AAG_MODEL=claude-cli:small=haiku,large=sonnet` maps tiers to models, and `claude-cli:sonnet` (or no setting) runs one model for every tier. `codex-cli` and `local-http` ignore the tier |
+| A local model (`AAG_MODEL=local-http:<id>`) is keyless and on the owner's network | It is an OpenAI-compatible server reached over plain HTTP at `AAG_LOCAL_URL` (or `AI_STACK_HOST`); point it only at a host you control. Its replies are as untrusted as any model's: every guardrail and the gate apply unchanged, and it reports no cost |
 | A process exit during `Execute` | The action may have run with no result recorded. The row stays claimed and pending, and `ExpireDue` fails it as interrupted once the grace passes; check the subject. Shutdown waits `gate.ExecuteTimeout` plus 10 s for running approvals |
 | A person may paste a hostile note into a playbook | `aag lessons` quotes a rejection note in `REVIEW.md` and never in the rule line, but a person who copies the note into a playbook by hand puts free text into the prompt. Review `REVIEW.md` as untrusted text |
 | No rate limit on the people API | A person token can call the approve and list endpoints as fast as the server answers |

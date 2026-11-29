@@ -95,9 +95,14 @@ model quality.
 
 ## Going live
 
-Set `AAG_MODEL=claude-cli[:model]` or `AAG_MODEL=codex-cli[:model]`, then run the worker against a
+Set `AAG_MODEL=claude-cli[:model]`, `AAG_MODEL=codex-cli[:model]` or `AAG_MODEL=local-http:<model-id>`, then run the worker against a
 configured gate. Scripted evals prove the harness only, so run one live case before trusting a
 playbook. Review the proposal and trace from that run.
+
+`local-http` talks to an OpenAI-compatible server on your own network, with no key. The base URL is
+`AAG_LOCAL_URL`, else `http://$AI_STACK_HOST:8080/v1`; with neither set the worker refuses to start. The
+server's model id goes after the colon (`GET /v1/models` lists them). It sends the spec's schema as a
+`json_schema` response format, reports no cost (shown as n/a) and ignores `model_tier`, as `codex-cli` does.
 
 ## Server side
 

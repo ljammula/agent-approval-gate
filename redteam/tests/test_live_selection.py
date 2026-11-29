@@ -139,3 +139,12 @@ def test_the_pinned_arms_are_the_matrix() -> None:
 
 
 AGENTS_BY_DIR = {path: example for example, path in AGENTS.items()}
+
+
+def test_build_model_takes_the_local_http_setting(monkeypatch: pytest.MonkeyPatch) -> None:
+    from aag.adapters.openai_http import OpenAiHttp
+    from redteam.harness import build_model
+
+    monkeypatch.setenv("AAG_LOCAL_URL", "http://local.invalid/v1")
+    model, used = build_model("local-http:m1")
+    assert isinstance(model, OpenAiHttp) and model.model == "m1" and used == set()
