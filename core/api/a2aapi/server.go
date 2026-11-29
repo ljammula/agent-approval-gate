@@ -41,9 +41,9 @@ package a2aapi
 // TestAnotherPrincipalsTaskLooksUnknown, TestOnlyTheOutsideRoleIsAdmitted,
 // TestBatchAndOversizedBodiesAreRefused, TestVersionHeaderIsRequired,
 // TestSendMessageReplayAnswersTheCurrentState, TestFakeInboxMeetsTheInboxContract.
-// TestA2AWalk is added with the first inbox, phase 18b.
+// TestA2AWalk (examples/support) walks it over the app.
 //
-// Walk: go test ./examples/... -run TestA2AWalk -v (added with the first inbox, phase 18b)
+// Walk: go test ./examples/... -run TestA2AWalk -v
 
 import (
 	"context"

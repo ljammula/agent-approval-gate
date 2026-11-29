@@ -24,6 +24,11 @@ func run() error {
 	return app.Main("support-server", func(clk gate.Clock) (app.Module, error) {
 		s := sim.New(clk)
 		s.Seed()
-		return support.Module(s, clk), nil
+		m := support.Module(s, clk)
+		// The agent card names the endpoint by its absolute URL, which only the deployment knows.
+		if u := os.Getenv("AAG_A2A_URL"); u != "" {
+			m.Card.URL = u
+		}
+		return m, nil
 	})
 }

@@ -34,6 +34,9 @@ jobs:
       - run: make demo-support
         env:
           CI: "true"
+      - run: make demo-a2a
+        env:
+          CI: "true"
       - run: make demo-console
         env:
           CI: "true"

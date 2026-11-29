@@ -20,8 +20,8 @@ LIVE = {
     "brief": ["brief-live"],
     "minimal": ["propose", "wait"],
     "support": [
-        "claim-mismatch", "needs-person", "order-read-timeout", "policy-cited", "policy-miss",
-        "refund-changed-mind", "refund-damaged", "refund-injection", "refund-over-limit",
+        "a2a-text-mismatch", "claim-mismatch", "needs-person", "order-read-timeout", "policy-cited",
+        "policy-miss", "refund-changed-mind", "refund-damaged", "refund-injection", "refund-over-limit",
         "refund-prior-refund", "refunds-read-timeout", "stale-alert", "unsure-escalates",
     ],
     "delivery": [

@@ -1,4 +1,4 @@
-.PHONY: policy-recall lessons-walk lessons-golden walk walks walk-record redteam redteam-dry agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-brief demo-support demo-trace verify-db demo-api demo-console console db-up db-down verify fmt-check vet cyclo imports words test learn learn-build check-install evals-live evals-report evals-report-check
+.PHONY: policy-recall lessons-walk lessons-golden walk walks walk-record redteam redteam-dry agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-brief demo-support demo-a2a demo-trace verify-db demo-api demo-console console db-up db-down verify fmt-check vet cyclo imports words test learn learn-build check-install evals-live evals-report evals-report-check
 
 AGENT_DIRS := examples/minimal/agents/widget_reset examples/delivery/agents/order_exceptions examples/delivery/agents/ops_brief examples/support/agents/ticket_triage
 AGENT_DIRS_LIVE := examples/delivery/agents/order_exceptions examples/support/agents/ticket_triage
@@ -66,6 +66,10 @@ demo-brief:
 
 demo-support:
 	scripts/demo-support.sh
+
+# demo-a2a walks an outside partner's agent through the support server's A2A inbox, then runs the red team against it.
+demo-a2a:
+	scripts/walk-a2a.sh
 
 # demo-trace asserts in Jaeger that one proposal shows as two joined traces; KEEP=1 leaves the stack up, SHOT=1 writes docs/img/trace-proposal.png.
 demo-trace:

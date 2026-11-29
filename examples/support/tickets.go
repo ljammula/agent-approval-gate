@@ -14,9 +14,14 @@ type Ticket struct {
 	OrderID                                                         string
 	OpenedAt                                                        time.Time
 	Body, CustomerName, CustomerEmail, CustomerPhone, CardReference string
+	// FiledBy is the outside principal that filed the ticket over A2A; empty for a ticket staff opened.
+	FiledBy string
 }
 type Order struct {
-	ID, Status                   string
+	ID, Status string
+	// Channel says who the order is bound to: "storefront" for the shop's own customers, or the id of
+	// the partner that sold it. An outside principal may file only against its own channel.
+	Channel                      string
 	PaidCents                    int
 	DeliveredAt                  time.Time
 	Address, Items, CustomerName string

@@ -122,7 +122,7 @@ only.
 
 `deploy/compose.yaml` is the reference stack: Postgres, an OpenTelemetry collector, Jaeger, a
 server and an agent, in a `support` and a `delivery` profile (`make demo-support`,
-`make demo-delivery`). The server image is `deploy/server.Dockerfile` with the module's binary as a
+`make demo-delivery`; `make demo-a2a` runs the support profile with an outside partner filing over A2A). The server image is `deploy/server.Dockerfile` with the module's binary as a
 build argument; the agent image is `deploy/agent.Dockerfile`.
 
 The console is at `/console/` on every server built on `core/app`. A person opens it, pastes a

@@ -100,6 +100,8 @@ services:
     environment:
       AAG_DATABASE_URL: postgres://aag:aag@postgres:5432/aag?sslmode=disable
       AAG_DEV_TOKENS: /etc/aag/tokens.dev.json
+      # The absolute URL of POST /a2a that the agent card names: the host port, which the demo picks.
+      AAG_A2A_URL: ${AAG_A2A_URL:-http://127.0.0.1:8091/a2a}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
     ports: ["127.0.0.1:${AAG_SUPPORT_PORT-8091}:8090"] # set but empty: a free port (docker compose port support-server 8090)
     depends_on:
