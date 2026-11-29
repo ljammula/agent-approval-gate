@@ -9,11 +9,12 @@ from pathlib import Path
 import pytest
 from mcp.types import CallToolResult, TextContent
 
-from aag.adapters.mcp_http import McpClient, McpGate, ToolRefused, result_value
+from aag.adapters.mcp_http import McpClient, McpGate, McpTools, ToolRefused, result_value
 from aag.adapters.scripted import ScriptedModel
 from aag.adapters.trace_jsonl import DirSink, StdoutSink
 from aag.ports.gate import GateDenied
 from aag.ports.model import ModelError, ModelRequest
+from aag.ports.tools import ToolError
 from aag.ports.types import Intervention, Subject
 
 REQ = ModelRequest("s", "p", None, "small", "decide")
@@ -147,3 +148,23 @@ async def test_otel_makes_one_span_per_record_under_a_root_and_hides_content_by_
         if s is not root[0]
     )
     assert all("aag.input" not in (s.attributes or {}) for s in spans)
+
+
+class _NeverCalled(McpClient):
+    def __init__(self) -> None:
+        super().__init__("http://unused.invalid/mcp", "t")
+        self.calls: list[str] = []
+
+    async def call(self, name: str, args: dict[str, object], timeout_s: float) -> object:
+        self.calls.append(name)
+        return {}
+
+
+@pytest.mark.parametrize("name", ["propose", "finish_task", "submit_report", "claim_task"])
+async def test_tool_port_refuses_gate_tools(name: str) -> None:
+    client = _NeverCalled()
+    with pytest.raises(ToolError, match="gate tool"):
+        await McpTools(client).call(name, {}, 1.0)
+    assert client.calls == []
+    await McpTools(client).call("list_interventions", {}, 1.0)
+    assert client.calls == ["list_interventions"]

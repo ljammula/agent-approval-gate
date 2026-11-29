@@ -2,7 +2,6 @@ package sim
 
 import (
 	"context"
-	"errors"
 	"sort"
 	"sync"
 	"time"
@@ -10,7 +9,7 @@ import (
 	delivery "github.com/ljammula/agent-approval-gate/examples/delivery"
 )
 
-var ErrNotFound = errors.New("order not found")
+var ErrNotFound = delivery.ErrNotFound
 
 type Clock interface{ Now() time.Time }
 type customer struct{ name, phone, address, note string }
@@ -19,12 +18,16 @@ type courier struct {
 	name, phone, location string
 	distance              float64
 	active                int
+	state                 string
+	lastSeen              time.Time
 }
 type record struct {
 	order    delivery.Order
 	timeline []delivery.TimelineEntry
 	customer customer
+	store    store
 }
+type store struct{ state, prep string }
 
 // Simulator holds the demo business state in memory.
 type Simulator struct {
@@ -73,6 +76,30 @@ func (s *Simulator) Candidates(_ context.Context, id string) ([]delivery.Candida
 		out = out[:5]
 	}
 	return out, nil
+}
+func (s *Simulator) CourierStatus(_ context.Context, id string) (delivery.CourierStatus, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.couriers[id]
+	if !ok {
+		return delivery.CourierStatus{}, ErrNotFound
+	}
+	state, minutes := c.state, 0
+	if c.lastSeen.IsZero() {
+		state = "other"
+	} else if m := int(s.clock.Now().Sub(c.lastSeen) / time.Minute); m > 0 {
+		minutes = m
+	}
+	return delivery.CourierStatus{CourierID: c.id, State: state, LastSeenMinutes: minutes, ActiveOrders: c.active}, nil
+}
+func (s *Simulator) StoreStatus(_ context.Context, orderID string) (delivery.StoreStatus, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.orders[orderID]
+	if !ok {
+		return delivery.StoreStatus{}, ErrNotFound
+	}
+	return delivery.StoreStatus{OrderID: orderID, StoreState: r.store.state, PrepState: r.store.prep}, nil
 }
 func (s *Simulator) Active(_ context.Context) ([]delivery.Order, error) {
 	s.mu.Lock()

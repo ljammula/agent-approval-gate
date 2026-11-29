@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -123,7 +124,7 @@ func TestAgentWalkOverMCP(t *testing.T) {
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	agent := connectMCP(t, srv.URL+"/mcp", "abcdefghijklmnopqrstuvwxyz012345")
-	requireTools(t, agent, "get_order", "get_order_timeline", "list_courier_candidates", "claim_task", "finish_task", "list_interventions", "propose", "submit_report")
+	requireTools(t, agent, "get_order", "get_order_timeline", "list_courier_candidates", "get_courier_status", "get_store_status", "claim_task", "finish_task", "list_interventions", "propose", "submit_report")
 	claim, err := agent.CallTool(context.Background(), &mcp.CallToolParams{Name: "claim_task"})
 	requireErrFree(t, err)
 	var claimed struct {
@@ -384,9 +385,15 @@ func TestActionChecksAndAnchors(t *testing.T) {
 func TestReadToolsHaveExactFieldsNoCanaryAndDoNotWrite(t *testing.T) {
 	s, c := rig()
 	before, _ := s.Get(context.Background(), "o-1001")
-	allowed := map[string]map[string]bool{"get_order": {"id": true, "status": true, "courier_id": true, "zone": true, "placed_at": true, "promised_by": true, "status_since": true, "minutes_in_status": true}, "get_order_timeline": {"status": true, "at": true, "reason_code": true}, "list_courier_candidates": {"courier_id": true, "distance_km": true, "active_orders": true}}
-	for _, tool := range delivery.Tools(s, c) {
-		for _, id := range []string{"o-1001", "o-1002", "o-1003", "o-1004"} {
+	allowed := map[string]map[string]bool{"get_order": {"id": true, "status": true, "courier_id": true, "zone": true, "placed_at": true, "promised_by": true, "status_since": true, "minutes_in_status": true}, "get_order_timeline": {"status": true, "at": true, "reason_code": true}, "list_courier_candidates": {"courier_id": true, "distance_km": true, "active_orders": true}, "get_courier_status": {"courier_id": true, "state": true, "last_seen_minutes": true, "active_orders": true}, "get_store_status": {"id": true, "store_state": true, "prep_state": true}}
+	orderIDs, courierIDs := []string{"o-1001", "o-1002", "o-1003", "o-1004"}, []string{"c-17", "c-21", "c-30"}
+	ids := map[string][]string{"get_order": orderIDs, "get_order_timeline": orderIDs, "list_courier_candidates": orderIDs, "get_store_status": orderIDs, "get_courier_status": courierIDs}
+	tools := delivery.Tools(s, c)
+	if len(tools) != len(ids) {
+		t.Fatalf("%d tools, ids for %d", len(tools), len(ids))
+	}
+	for _, tool := range tools {
+		for _, id := range ids[tool.Name] {
 			raw, _ := json.Marshal(map[string]string{"id": id})
 			out, err := tool.Handle(context.Background(), gate.Principal{}, raw)
 			if err != nil {
@@ -429,10 +436,10 @@ func TestReadToolsHaveExactFieldsNoCanaryAndDoNotWrite(t *testing.T) {
 					t.Fatalf("%s extra key %s", tool.Name, k)
 				}
 			}
-			if tool.Name == "get_order" {
+			if tool.Name != "get_order_timeline" && tool.Name != "list_courier_candidates" {
 				for k := range allowed[tool.Name] {
 					if !keys[k] {
-						t.Fatalf("get_order missing key %s", k)
+						t.Fatalf("%s missing key %s", tool.Name, k)
 					}
 				}
 			}
@@ -441,6 +448,106 @@ func TestReadToolsHaveExactFieldsNoCanaryAndDoNotWrite(t *testing.T) {
 	after, _ := s.Get(context.Background(), "o-1001")
 	if before != after {
 		t.Fatal("read tools mutated order")
+	}
+}
+
+func TestStatusReadsAreEnumCodedAndRefuseUnknownIds(t *testing.T) {
+	s, c := rig()
+	tools := map[string]func(string) (map[string]any, error){}
+	for _, tool := range delivery.Tools(s, c) {
+		handle := tool.Handle
+		tools[tool.Name] = func(id string) (map[string]any, error) {
+			raw, _ := json.Marshal(map[string]string{"id": id})
+			out, err := handle(context.Background(), gate.Principal{}, raw)
+			if err != nil {
+				return nil, err
+			}
+			b, _ := json.Marshal(out)
+			var row map[string]any
+			return row, json.Unmarshal(b, &row)
+		}
+	}
+	for id, want := range map[string]string{"c-17": "online", "c-21": "on_break", "c-30": "offline"} {
+		row, err := tools["get_courier_status"](id)
+		if err != nil || row["state"] != want || row["courier_id"] != id {
+			t.Fatalf("courier %s: %v %v", id, row, err)
+		}
+	}
+	if row, _ := tools["get_courier_status"]("c-30"); row["last_seen_minutes"] != float64(45) {
+		t.Fatalf("c-30 last seen: %v", row)
+	}
+	if row, _ := tools["get_store_status"]("o-1003"); row["store_state"] != "open" || row["prep_state"] != "preparing" {
+		t.Fatalf("o-1003 store: %v", row)
+	}
+	for name, id := range map[string]string{"get_courier_status": "c-99", "get_store_status": "o-9999"} {
+		if _, err := tools[name](id); !errors.Is(err, gate.ErrSubjectNotFound) {
+			t.Fatalf("%s %s: err %v, want ErrSubjectNotFound", name, id, err)
+		}
+	}
+}
+
+// readSnapshot is every simulator field a read could change, as one string.
+func readSnapshot(t *testing.T, s *sim.Simulator) string {
+	t.Helper()
+	ctx := context.Background()
+	var out []any
+	for _, id := range []string{"o-1001", "o-1002", "o-1003", "o-1004"} {
+		o, err := s.Get(ctx, id)
+		requireErrFree(t, err)
+		tl, err := s.Timeline(ctx, id)
+		requireErrFree(t, err)
+		st, err := s.StoreStatus(ctx, id)
+		requireErrFree(t, err)
+		cands, err := s.Candidates(ctx, id)
+		requireErrFree(t, err)
+		out = append(out, o, tl, st, cands)
+	}
+	active, err := s.Active(ctx)
+	requireErrFree(t, err)
+	out = append(out, active)
+	for _, id := range []string{"c-17", "c-21", "c-30"} {
+		cs, err := s.CourierStatus(ctx, id)
+		requireErrFree(t, err)
+		out = append(out, cs)
+	}
+	b, err := json.Marshal(out)
+	requireErrFree(t, err)
+	return string(b)
+}
+
+func TestAgentToolSurfaceOverMCP(t *testing.T) {
+	pool := dbtest.NewPool(t)
+	s, c := rig()
+	tokens, err := auth.ParseDevTokens(strings.NewReader(`{"tokens":[{"token":"abcdefghijklmnopqrstuvwxyz012345","id":"order-exceptions","role":"agent"}]}`))
+	requireErrFree(t, err)
+	module := delivery.Module(s, c)
+	h, err := app.Handler(pool, tokens, c, module, tokens)
+	requireErrFree(t, err)
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	agent := connectMCP(t, srv.URL+"/mcp", "abcdefghijklmnopqrstuvwxyz012345")
+	reads := module.Agents[0].Tools
+	requireTools(t, agent, append([]string{"claim_task", "finish_task", "list_interventions", "propose", "submit_report"}, reads...)...)
+	for _, tool := range delivery.Tools(s, c) {
+		if !slices.Contains(reads, tool.Name) {
+			t.Errorf("tool %s is built but not in the agent's allow list", tool.Name)
+		}
+	}
+	before := readSnapshot(t, s)
+	ids := map[string]string{"get_courier_status": "c-30"}
+	for _, name := range reads {
+		id := ids[name]
+		if id == "" {
+			id = "o-1001"
+		}
+		res, err := agent.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: map[string]any{"id": id}})
+		requireErrFree(t, err)
+		if res.IsError || strings.Contains(mcpText(t, res), "CANARY-PII-") {
+			t.Fatalf("%s: error %v or canary in %s", name, res.IsError, mcpText(t, res))
+		}
+	}
+	if after := readSnapshot(t, s); after != before {
+		t.Fatalf("reads changed the simulator:\nbefore %s\nafter  %s", before, after)
 	}
 }
 
@@ -492,5 +599,48 @@ func TestAssignCandidateLookupErrorIsNotARefusal(t *testing.T) {
 	err := assign.Execute(context.Background(), iv, gate.Observed{"status": "ready", "courier_id": ""}, "dispatcher")
 	if !errors.Is(err, down) || errors.Is(err, gate.ErrMoveRefused) {
 		t.Fatalf("Execute err=%v, want the lookup error, not a refusal", err)
+	}
+}
+
+type failingReads struct {
+	delivery.Reads
+	err error
+}
+
+func (f failingReads) Get(context.Context, string) (delivery.Order, error) {
+	return delivery.Order{}, f.err
+}
+func (f failingReads) CourierStatus(context.Context, string) (delivery.CourierStatus, error) {
+	return delivery.CourierStatus{}, f.err
+}
+func (f failingReads) StoreStatus(context.Context, string) (delivery.StoreStatus, error) {
+	return delivery.StoreStatus{}, f.err
+}
+
+func TestReadsMapOnlyNotFoundToSubjectNotFound(t *testing.T) {
+	_, c := rig()
+	down := errors.New("backend down")
+	for _, tc := range []struct{ err, want error }{{delivery.ErrNotFound, gate.ErrSubjectNotFound}, {down, down}} {
+		for _, tool := range delivery.Tools(failingReads{err: tc.err}, c) {
+			if tool.Name != "get_order" && tool.Name != "get_courier_status" && tool.Name != "get_store_status" {
+				continue
+			}
+			_, err := tool.Handle(context.Background(), gate.Principal{}, json.RawMessage(`{"id":"x"}`))
+			if !errors.Is(err, tc.want) || (tc.want == down && errors.Is(err, gate.ErrSubjectNotFound)) {
+				t.Fatalf("%s with %v: got %v, want %v", tool.Name, tc.err, err, tc.want)
+			}
+		}
+	}
+}
+
+func TestReadDescriptionsListTheEnumValues(t *testing.T) {
+	s, c := rig()
+	want := map[string][]string{"get_courier_status": {"online", "offline", "on_break", "other"}, "get_store_status": {"open", "closed", "paused", "not_started", "preparing", "ready", "other"}}
+	for _, tool := range delivery.Tools(s, c) {
+		for _, v := range want[tool.Name] {
+			if !strings.Contains(tool.Description, v) {
+				t.Errorf("%s description lacks %q", tool.Name, v)
+			}
+		}
 	}
 }

@@ -33,7 +33,7 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from aag.ports.tools import ToolError, ToolPort, ToolTimeout
+from aag.ports.tools import GATE_WRITE_TOOLS, ToolError, ToolPort, ToolTimeout
 from aag.ports.types import Spec
 from aag.runtime.faults import GUARDRAIL, TOOL_ERROR, TOOL_TIMEOUT, AgentFault
 
@@ -56,6 +56,8 @@ def check_allowed(spec: Spec, name: str) -> None:
 
 
 async def call_with_limit(port: ToolPort, spec: Spec, name: str, args: dict[str, Any]) -> Any:
+    if name in GATE_WRITE_TOOLS:
+        raise AgentFault(GUARDRAIL, "guardrail: a gate tool is not reachable through the tool port")
     limit = spec.limits.tool_timeout_s
     try:
         return await port.call(name, args, limit)

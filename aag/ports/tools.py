@@ -4,6 +4,11 @@ from __future__ import annotations
 
 from typing import Any, Protocol
 
+# The core tools that act on the gate. They go through the gate port, never the tool port.
+# `list_interventions` is a read (the memory pattern calls it), so it is not here.
+# aag/tests/test_tools.py checks this list against core/api/mcpapi/guard.go.
+GATE_WRITE_TOOLS = frozenset({"claim_task", "finish_task", "propose", "submit_report"})
+
 
 class ToolError(Exception):
     """The tool ran and reported an error."""

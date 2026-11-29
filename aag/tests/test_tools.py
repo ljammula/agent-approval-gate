@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 import pytest
 from mcp import MCPError
 from mcp.types import REQUEST_TIMEOUT
 
 from aag.adapters.mcp_http import McpClient, McpGate, McpTools
+from aag.fakes.tools import FakeTools
 from aag.ports.gate import GateUnavailable
-from aag.ports.tools import ToolTimeout
+from aag.ports.tools import GATE_WRITE_TOOLS, ToolTimeout
 from aag.runtime import tools
 from aag.runtime.faults import AgentFault
 from aag.tests.conftest import widget_spec
@@ -97,3 +101,35 @@ async def test_malformed_propose_response_becomes_logged_gate_unavailable(
 def test_tool_output_uses_untrusted_markers() -> None:
     got = tools.wrap("external text", untrusted=True)
     assert got.text == "<untrusted>external text</untrusted>"
+
+
+def slice_literal_names(source: str, var: str) -> set[str]:
+    """The quoted names in the Go slice literal assigned to `var`, up to its matching closing brace."""
+    start = source.index("{", source.index(var))
+    depth, end = 0, start
+    for end in range(start, len(source)):
+        depth += {"{": 1, "}": -1}.get(source[end], 0)
+        if depth == 0:
+            break
+    return set(re.findall(r'"([^"]+)"', source[start : end + 1]))
+
+
+def test_slice_literal_names_tolerates_formatting() -> None:
+    src = 'var other = []string{"x"}\nvar coreToolNames = []string{\n\t"a", // one\n\t"b_c",\n}\n'
+    assert slice_literal_names(src, "coreToolNames") == {"a", "b_c"}
+
+
+def test_gate_write_tools_match_the_servers_core_tools() -> None:
+    guard = Path(__file__).parents[2] / "core" / "api" / "mcpapi" / "guard.go"
+    core = slice_literal_names(guard.read_text(), "coreToolNames")
+    assert core, "coreToolNames not found in guard.go"
+    assert GATE_WRITE_TOOLS == core - {"list_interventions"}
+
+
+@pytest.mark.parametrize("name", sorted(GATE_WRITE_TOOLS))
+async def test_shared_call_path_refuses_gate_tools_on_any_port(name: str) -> None:
+    port = FakeTools({})
+    with pytest.raises(AgentFault) as caught:
+        await tools.call_with_limit(port, widget_spec(), name, {})
+    assert caught.value.code == "guardrail"
+    assert port.calls == []
