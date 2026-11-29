@@ -66,6 +66,7 @@ class ClaimField(BaseModel):
     enum: list[str] | None = None
     integer: IntegerBounds | None = None
     boolean: Literal[True] | None = None
+    absent: bool = False  # the claim may be null when the text does not state it
 
     @model_validator(mode="after")
     def _exactly_one_type(self) -> ClaimField:

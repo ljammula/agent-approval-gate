@@ -54,6 +54,9 @@ class Gathered:
     texts: list[tuple[str, str]] = field(default_factory=list)  # (label, text for the prompt)
     # What retrieval found, by the name evidence cites it under (`<into>:<id>`), with its text.
     retrieved: dict[str, str] = field(default_factory=dict)
+    # Values whose plain form in `values` differs from what the prompt shows, by name: the critic is
+    # shown these, so it sees every fact as decide saw it.
+    shown: dict[str, Any] = field(default_factory=dict)
     # The count tables of a spec with `figures`, built by code once the reads are in.
     tables: Tables | None = None
 

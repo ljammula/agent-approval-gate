@@ -152,7 +152,8 @@ def test_a_source_that_says_it_was_cut_marks_the_tables_full() -> None:
         ("٣ were done", figures.DIGIT),
         ("a * b", figures.CHARACTER),
         ("see http://x.test", figures.CHARACTER),
-        ("under_score", figures.CHARACTER),
+        ("kind_2", figures.DIGIT),
+        ("F2_3", figures.DIGIT),
         ("{rows.F1", figures.DIGIT),
         ("{rows.F01}", figures.DIGIT),
         ("{rows}", figures.CHARACTER),
@@ -173,6 +174,11 @@ def test_words_punctuation_and_placeholders_pass_and_are_filled() -> None:
     assert figures.check(text, tables) == ""
     assert figures.fill(text, tables) == "Most (see 2) were fine; it's - well: ok, really."
     assert figures.cited([text, "{rows.F1} again"], tables) == [tables.named("rows").facts[0]]
+
+
+def test_a_coded_value_with_an_underscore_passes_beside_a_placeholder() -> None:
+    tables = tables_of([{"kind": "a", "status": "ok", "reason": "r"}])
+    assert figures.check("the worker saw unassign_courier and deadline_passed in {rows.F1}.", tables) == ""
 
 
 def test_a_worker_may_name_only_the_facts_of_its_slice() -> None:

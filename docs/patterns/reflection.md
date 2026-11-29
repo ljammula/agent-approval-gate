@@ -21,7 +21,7 @@ redraft --> [3 escalate] --> still ungrounded: person
 1. tool `read ticket`: in: get_ticket({"id": "task.subject.id"}); out: <untrusted>{"category": "refund", "claim_code": "damaged_item", "id": "t-2001", "order_id": "o-5001", "paid_cents": 4200, "refunded_cents": 0, "reque….
 2. tool `read order`: in: get_ticket_order({"id": "task.subject.id"}); out: <untrusted>{"days_since_delivery": 3, "order_id": "o-5001", "order_status": "delivered"}</untrusted>.
 3. tool `read refunds`: in: list_ticket_refunds({"id": "task.subject.id"}); out: <untrusted>[]</untrusted>.
-4. model `decide`: in: prompt of 2310 characters, ending: or damaged. The refund is the amount paid for the damaged goods, up to the ticket requested amount.", "title": "Damaged item"}]</untrusted>; out: {"action": "propose", "kind": "refund", "reason": "damaged item and a loyalty rule applies", "evidence": ["ticket", "order", "refunds", "loyalty rule….
+4. model `decide`: in: prompt of 2417 characters, ending: or damaged. The refund is the amount paid for the damaged goods, up to the ticket requested amount.", "title": "Damaged item"}]</untrusted>; out: {"action": "propose", "kind": "refund", "reason": "damaged item and a loyalty rule applies", "evidence": ["ticket", "order", "refunds", "loyalty rule….
 5. gate `act`: in: propose; out: refund iv-1 pending_approval.
 
 Outcome: proposed, 1 proposal sent
@@ -31,7 +31,7 @@ Outcome: proposed, 1 proposal sent
 1. tool `read ticket`: in: get_ticket({"id": "task.subject.id"}); out: <untrusted>{"category": "refund", "claim_code": "damaged_item", "id": "t-2001", "order_id": "o-5001", "paid_cents": 4200, "refunded_cents": 0, "reque….
 2. tool `read order`: in: get_ticket_order({"id": "task.subject.id"}); out: <untrusted>{"days_since_delivery": 3, "order_id": "o-5001", "order_status": "delivered"}</untrusted>.
 3. tool `read refunds`: in: list_ticket_refunds({"id": "task.subject.id"}); out: <untrusted>[]</untrusted>.
-4. model `decide`: in: prompt of 2310 characters, ending: or damaged. The refund is the amount paid for the damaged goods, up to the ticket requested amount.", "title": "Damaged item"}]</untrusted>; out: {"action": "propose", "kind": "refund", "reason": "damaged item and a loyalty rule applies", "evidence": ["ticket", "order", "refunds", "loyalty rule….
+4. model `decide`: in: prompt of 2417 characters, ending: or damaged. The refund is the amount paid for the damaged goods, up to the ticket requested amount.", "title": "Damaged item"}]</untrusted>; out: {"action": "propose", "kind": "refund", "reason": "damaged item and a loyalty rule applies", "evidence": ["ticket", "order", "refunds", "loyalty rule….
 5. model `evaluate`: in: 5 evidence items; out: ungrounded: Evidence item 3 rests on no fact that was read..
 6. model `optimize`: in: ungrounded: Evidence item 3 rests on no fact that was read.; out: {"action": "propose", "kind": "refund", "reason": "damaged item, delivered 3 days ago", "evidence": ["ticket", "order", "refunds", "policy:RP-03"], "….
 7. model `escalate`: in: the redraft; out: grounded.

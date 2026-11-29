@@ -116,7 +116,7 @@ def facts_of(gathered: Gathered) -> dict[str, Any]:
     them under. A failed optional read is stored as `{unavailable: ...}`."""
     failed = {"unavailable"}
     reads = {
-        name: value
+        name: gathered.shown.get(name, value)
         for name, value in gathered.values.items()
         if not (isinstance(value, dict) and set(value) == failed)
     }
