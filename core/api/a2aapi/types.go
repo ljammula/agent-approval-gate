@@ -33,6 +33,7 @@ package a2aapi
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 )
 
@@ -141,6 +142,9 @@ func (c Card) Validate() error {
 	}
 	if len(missing) > 0 {
 		return fmt.Errorf("a2a card: missing %s", strings.Join(missing, ", "))
+	}
+	if u, err := url.Parse(c.URL); err != nil || !u.IsAbs() || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return fmt.Errorf("a2a card: url must be an absolute http or https URL with a host")
 	}
 	for i, s := range c.Skills {
 		if s.ID == "" || s.Name == "" || s.Description == "" || len(s.Tags) == 0 {

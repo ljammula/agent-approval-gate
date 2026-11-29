@@ -112,15 +112,31 @@ func TestRequireGivesTheHandlerThePrincipalOr401(t *testing.T) {
 	}
 }
 
-func TestForbidRoleRefusesThatRoleOnly(t *testing.T) {
-	h := auth.Require(load(t))(auth.ForbidRole(auth.RoleOutside)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
-	})))
+// fixedRole authenticates every request as one principal, to reach a role the token file refuses.
+type fixedRole gate.Principal
+
+func (f fixedRole) Authenticate(*http.Request) (gate.Principal, error) { return gate.Principal(f), nil }
+
+func TestAllowRolesLetsOnlyTheListedRolesThrough(t *testing.T) {
+	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	h := auth.Require(load(t))(auth.AllowRoles(gate.RoleAgent, gate.RolePerson)(ok))
 	for token, want := range map[string]int{agentToken: 204, personToken: 204, outsideToken: 403, "wrong": 401} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, request("Bearer "+token))
 		if rec.Code != want {
 			t.Errorf("token %.8s: status %d, want %d", token, rec.Code, want)
 		}
+	}
+	for _, role := range []gate.Role{"admin", "", "AGENT"} {
+		rec := httptest.NewRecorder()
+		auth.Require(fixedRole{ID: "x1", Role: role})(auth.AllowRoles(gate.RoleAgent, gate.RolePerson)(ok)).ServeHTTP(rec, request(""))
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("role %q: status %d, want 403", role, rec.Code)
+		}
+	}
+	rec := httptest.NewRecorder()
+	auth.Require(load(t))(auth.AllowRoles(auth.RoleOutside)(ok)).ServeHTTP(rec, request("Bearer "+agentToken))
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("agent on an outside-only route: status %d, want 403", rec.Code)
 	}
 }

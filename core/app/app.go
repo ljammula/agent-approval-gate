@@ -12,7 +12,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/ljammula/agent-approval-gate/console"
 	"github.com/ljammula/agent-approval-gate/core/api/a2aapi"
@@ -110,10 +112,11 @@ func Build(pool *pgxpool.Pool, a auth.Authenticator, clk gate.Clock, m Module, t
 	return &App{Handler: h, Outcomes: outcome.New(gs, outs, clk, m.Actions)}, nil
 }
 
-// secure puts a handler behind a token and refuses the outside role: that role may reach /a2a
-// and nothing else, and the people's API and the agent tools do not check roles for themselves.
+// secure puts a handler behind a token and admits only the roles it was built for: an agent or a
+// person. It is an allow-list: the outside role, and any role added later, reaches nothing here
+// until this line names it. The people's API and the agent tools do not check roles themselves.
 func secure(a auth.Authenticator, h http.Handler) http.Handler {
-	return auth.Require(a)(auth.ForbidRole(auth.RoleOutside)(h))
+	return auth.Require(a)(auth.AllowRoles(gate.RoleAgent, gate.RolePerson)(h))
 }
 
 // a2aRoutes builds the inbox endpoint and its public card; both are nil without an Inbox.
@@ -125,7 +128,7 @@ func a2aRoutes(m Module, ledger a2aapi.Ledger, a auth.Authenticator) (rpc, card 
 	if err != nil {
 		return nil, nil, err
 	}
-	return auth.Require(a)(srv.RPCHandler()), srv.CardHandler(), nil
+	return auth.Require(a)(auth.AllowRoles(auth.RoleOutside)(srv.RPCHandler())), srv.CardHandler(), nil
 }
 
 // routes mounts the authenticated APIs, the inbox when there is one, and the console, health
@@ -138,7 +141,8 @@ func routes(v1, mcp, rpc, card http.Handler) *http.ServeMux {
 	mux.Handle("/v1/", extractTrace(v1))
 	mux.Handle("/mcp", extractTrace(mcp))
 	if rpc != nil {
-		mux.Handle("POST /a2a", extractTrace(rpc))
+		// No method prefix: the role check runs before the method check, as on every route.
+		mux.Handle("/a2a", newRootSpan(rpc))
 		mux.Handle("GET /.well-known/agent-card.json", card)
 	}
 	return mux
@@ -205,6 +209,22 @@ func serve(ctx context.Context, ln net.Listener, h http.Handler, shutdownTimeout
 func extractTrace(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := propagation.TraceContext{}.Extract(r.Context(), propagation.HeaderCarrier(r.Header))
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+// newRootSpan starts a fresh trace for a request from outside. An outside caller's traceparent
+// is not adopted as the parent: it would let a stranger place our spans in a trace of its choosing.
+// The caller's span context is kept as a link, so a person can still follow it.
+func newRootSpan(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		remote := trace.SpanContextFromContext(propagation.TraceContext{}.Extract(context.Background(), propagation.HeaderCarrier(r.Header)))
+		var links []trace.Link
+		if remote.IsValid() {
+			links = append(links, trace.Link{SpanContext: remote})
+		}
+		ctx, span := otel.Tracer("aag/a2a").Start(r.Context(), "a2a.request", trace.WithNewRoot(), trace.WithLinks(links...))
+		defer span.End()
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

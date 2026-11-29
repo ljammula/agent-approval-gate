@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ljammula/agent-approval-gate/core/api/a2aapi"
+	"github.com/ljammula/agent-approval-gate/core/api/a2aapi/a2aapitest"
 	"github.com/ljammula/agent-approval-gate/core/api/apitest"
 	"github.com/ljammula/agent-approval-gate/core/auth"
 	"github.com/ljammula/agent-approval-gate/core/gate"
@@ -22,25 +23,38 @@ import (
 
 var widget = gate.Subject{Kind: "widget", ID: "w1"}
 
-// fakeInbox files every message under widget w1 and remembers who filed what.
+// fakeInbox files each message under a subject of its own, or under shared when that is set, and
+// remembers who filed what. It is idempotent on (principal, message id).
 type fakeInbox struct {
-	owner map[uuid.UUID]string
-	filed map[uuid.UUID]a2aapi.Filed
-	seen  []a2aapi.Request
-	err   error // returned by File when set
+	owner  map[uuid.UUID]string
+	filed  map[uuid.UUID]a2aapi.Filed
+	byKey  map[string]uuid.UUID
+	seen   []a2aapi.Request
+	err    error         // returned by File when set
+	shared *gate.Subject // every filing uses it: the hazard the Inbox contract rules out
 }
 
 func newFakeInbox() *fakeInbox {
-	return &fakeInbox{owner: map[uuid.UUID]string{}, filed: map[uuid.UUID]a2aapi.Filed{}}
+	return &fakeInbox{owner: map[uuid.UUID]string{}, filed: map[uuid.UUID]a2aapi.Filed{}, byKey: map[string]uuid.UUID{}}
 }
 
 func (f *fakeInbox) File(_ context.Context, by gate.Principal, r a2aapi.Request) (a2aapi.Filed, error) {
 	if f.err != nil {
 		return a2aapi.Filed{}, f.err
 	}
+	key := by.ID + "/" + r.MessageID
+	if id, ok := f.byKey[key]; ok {
+		again := f.filed[id]
+		again.Replay = true
+		return again, nil
+	}
 	f.seen = append(f.seen, r)
-	filed := a2aapi.Filed{TaskID: uuid.New(), Subject: widget, At: apitest.Start}
-	f.owner[filed.TaskID], f.filed[filed.TaskID] = by.ID, filed
+	id := uuid.New()
+	filed := a2aapi.Filed{TaskID: id, Subject: gate.Subject{Kind: "widget", ID: "w-" + id.String()}, At: apitest.Start}
+	if f.shared != nil {
+		filed.Subject = *f.shared
+	}
+	f.owner[id], f.filed[id], f.byKey[key] = by.ID, filed, id
 	return filed, nil
 }
 
@@ -49,6 +63,13 @@ func (f *fakeInbox) Find(_ context.Context, by gate.Principal, id uuid.UUID) (a2
 		return a2aapi.Filed{}, a2aapi.ErrTaskNotFound
 	}
 	return f.filed[id], nil
+}
+
+func TestFakeInboxMeetsTheInboxContract(t *testing.T) {
+	a2aapitest.RunInboxContract(t, func(*testing.T) a2aapi.Inbox { return newFakeInbox() },
+		func(_ gate.Principal, id string) a2aapi.Request {
+			return a2aapi.Request{MessageID: id, Data: map[string]any{"claim_code": "late", "amount_cents": 500}}
+		})
 }
 
 // fakeLedger returns fixed rows and keeps the filter it was asked with.
@@ -77,6 +98,7 @@ type rig struct {
 func start(t *testing.T, ledger a2aapi.Ledger) *rig {
 	t.Helper()
 	r := &rig{Rig: apitest.NewRig(t), inbox: newFakeInbox()}
+	r.inbox.shared = &widget // the rig's gate proposes on widget w1
 	if ledger == nil {
 		ledger = r.Gate
 	}
@@ -85,7 +107,7 @@ func start(t *testing.T, ledger a2aapi.Ledger) *rig {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	mux.Handle("POST /a2a", auth.Require(r.Tokens)(s.RPCHandler()))
+	mux.Handle("/a2a", auth.Require(r.Tokens)(auth.AllowRoles(auth.RoleOutside)(s.RPCHandler())))
 	mux.Handle("GET /.well-known/agent-card.json", s.CardHandler())
 	r.srv = httptest.NewServer(mux)
 	t.Cleanup(r.srv.Close)
@@ -228,22 +250,26 @@ func TestSendMessageRefusesWhatIsNotOneDataPartAndShortText(t *testing.T) {
 	}
 }
 
-func TestInboxErrorsReachTheClientAsCodes(t *testing.T) {
+func TestInboxErrorsReachTheClientAsFixedMessagesOrAClientError(t *testing.T) {
 	r := start(t, nil)
 	for _, c := range []struct {
+		name string
 		err  error
 		code int
 		text string
 	}{
-		{fmt.Errorf("%w: amount_cents is over the limit", a2aapi.ErrInvalid), -32602, "amount_cents is over the limit"},
-		{a2aapi.ErrBusy, -32000, "too many open requests"},
-		{a2aapi.ErrTaskNotFound, -32001, "task not found"},
-		{errors.New("pq: connection to 10.0.0.9 refused"), -32603, "internal error"},
+		{"client error", &a2aapi.ClientError{Msg: "amount_cents is over the limit"}, -32602, "amount_cents is over the limit"},
+		{"client error, wrapped with internal text", fmt.Errorf("pq host 10.0.0.9: %w", &a2aapi.ClientError{Msg: "claim_code is not known"}), -32602, "claim_code is not known"},
+		{"busy", a2aapi.ErrBusy, -32000, "too many open requests"},
+		{"busy, wrapped with internal text", fmt.Errorf("%w: queue q7 on 10.0.0.9", a2aapi.ErrBusy), -32000, "too many open requests"},
+		{"not found", a2aapi.ErrTaskNotFound, -32001, "task not found"},
+		{"plain error", errors.New("pq: connection to 10.0.0.9 refused"), -32603, "internal error"},
+		{"wrapped plain error", fmt.Errorf("file: %w", errors.New("pq: password for user aag")), -32603, "internal error"},
 	} {
 		r.inbox.err = c.err
 		got := r.call(t, apitest.OutsideToken, "1.0", send(message(data)))
-		if got.Error == nil || got.Error.Code != c.code || got.Error.Message != c.text {
-			t.Errorf("%v: reply %s, want %d %q", c.err, got.Raw, c.code, c.text)
+		if got.Error == nil || got.Error.Code != c.code || got.Error.Message != c.text || strings.Contains(got.Raw, "10.0.0.9") || strings.Contains(got.Raw, "password") {
+			t.Errorf("%s: reply %s, want %d %q", c.name, got.Raw, c.code, c.text)
 		}
 	}
 }
@@ -382,16 +408,25 @@ func TestOnlyTheOutsideRoleIsAdmitted(t *testing.T) {
 			t.Errorf("token %.8q: status %d, filed %d, want %d", token, got.Status, len(r.inbox.seen), want)
 		}
 	}
-	req, _ := http.NewRequest(http.MethodGet, r.srv.URL+"/a2a", nil)
-	req.Header.Set("Authorization", "Bearer "+apitest.OutsideToken)
+	for token, want := range map[string]int{apitest.OutsideToken: 405, apitest.AgentToken: 403, "": 401} {
+		if got := verb(t, http.MethodGet, r.srv.URL+"/a2a", token); got != want {
+			t.Errorf("GET /a2a with %.8q = %d, want %d (the role is checked before the method)", token, got, want)
+		}
+	}
+}
+
+func verb(t *testing.T, method, url, token string) int {
+	t.Helper()
+	req, _ := http.NewRequest(method, url, nil)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	if resp.StatusCode == http.StatusOK {
-		t.Errorf("GET /a2a = %d", resp.StatusCode)
-	}
+	return resp.StatusCode
 }
 
 func TestBatchAndOversizedBodiesAreRefused(t *testing.T) {
@@ -472,6 +507,85 @@ func TestNewRefusesAnIncompleteSetup(t *testing.T) {
 	} {
 		if _, err := a2aapi.New(d); err == nil {
 			t.Errorf("%s: New succeeded", name)
+		}
+	}
+}
+
+func TestTwoTasksOnOneSubjectShareTheirOutcome(t *testing.T) {
+	// This documents the assumption the Inbox contract protects: GetTask reads the ledger by
+	// subject, so an inbox that files two requests on one subject lets one approval finish both.
+	r := start(t, nil)
+	first := r.sendOK(t)
+	second := uuid.MustParse(strings.TrimSpace(func() string {
+		got := r.call(t, apitest.OutsideToken, "1.0", rpc("SendMessage", map[string]any{"message": map[string]any{
+			"messageId": "m2", "role": "ROLE_USER", "parts": []any{data}}}))
+		var res struct{ Task a2aapi.Task }
+		_ = json.Unmarshal(got.Result, &res)
+		return res.Task.ID
+	}()))
+	iv := r.Propose(t, "k1")
+	if _, err := r.Gate.Approve(context.Background(), iv.ID, apitest.Person, "ok"); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []uuid.UUID{first, second} {
+		if got := r.task(t, id).Status.State; got != a2aapi.StateCompleted {
+			t.Errorf("task %s = %s, want COMPLETED for both: they share a subject", id, got)
+		}
+	}
+}
+
+func TestSendMessageReplayAnswersTheCurrentState(t *testing.T) {
+	r := start(t, nil)
+	body := send(message(data))
+	var first struct{ Task a2aapi.Task }
+	if got := r.call(t, apitest.OutsideToken, "1.0", body); json.Unmarshal(got.Result, &first) != nil || first.Task.Status.State != a2aapi.StateSubmitted {
+		t.Fatalf("first send: %+v", got)
+	}
+	iv := r.Propose(t, "k1")
+	if _, err := r.Gate.Approve(context.Background(), iv.ID, apitest.Person, "ok"); err != nil {
+		t.Fatal(err)
+	}
+	var again struct{ Task a2aapi.Task }
+	got := r.call(t, apitest.OutsideToken, "1.0", body)
+	if err := json.Unmarshal(got.Result, &again); err != nil || again.Task.ID != first.Task.ID || again.Task.Status.State != a2aapi.StateCompleted || len(again.Task.Artifacts) != 1 {
+		t.Errorf("replay: %+v, want task %s COMPLETED", got, first.Task.ID)
+	}
+	if len(r.inbox.seen) != 1 {
+		t.Errorf("the replay filed again: %d filings", len(r.inbox.seen))
+	}
+}
+
+func TestCardURLMustBeAbsoluteHTTP(t *testing.T) {
+	for _, u := range []string{"example.test/a2a", "/a2a", "ftp://example.test/a2a", "http://", "javascript:alert(1)", "http:///a2a"} {
+		c := card
+		c.URL = u
+		if err := c.Validate(); err == nil {
+			t.Errorf("url %q accepted", u)
+		}
+	}
+	for _, u := range []string{"http://127.0.0.1:8080/a2a", "https://example.test/a2a"} {
+		c := card
+		c.URL = u
+		if err := c.Validate(); err != nil {
+			t.Errorf("url %q: %v", u, err)
+		}
+	}
+}
+
+func TestDecodeErrorsNameTheProblemWithoutEchoingValues(t *testing.T) {
+	r := start(t, nil)
+	for _, c := range []struct {
+		name, body, want string
+	}{
+		{"params not an object", `{"jsonrpc":"2.0","id":1,"method":"SendMessage","params":"zz-secret"}`, "SendMessage params are not valid: expected a JSON object"},
+		{"params missing", `{"jsonrpc":"2.0","id":1,"method":"SendMessage"}`, "SendMessage params are missing"},
+		{"parts of the wrong type", `{"jsonrpc":"2.0","id":1,"method":"SendMessage","params":{"message":{"parts":"zz-secret"}}}`, `SendMessage params are not valid: field "message.parts" has the wrong type`},
+		{"id not a string", `{"jsonrpc":"2.0","id":1,"method":"GetTask","params":{"id":123456}}`, `GetTask params are not valid: field "id" has the wrong type`},
+		{"no id", `{"jsonrpc":"2.0","id":1,"method":"GetTask","params":{}}`, "GetTask params need a task id"},
+	} {
+		got := r.call(t, apitest.OutsideToken, "1.0", c.body)
+		if got.Error == nil || got.Error.Code != -32602 || got.Error.Message != c.want || strings.Contains(got.Raw, "secret") || strings.Contains(got.Raw, "123456") {
+			t.Errorf("%s: %s, want -32602 %q", c.name, got.Raw, c.want)
 		}
 	}
 }

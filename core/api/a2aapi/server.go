@@ -39,9 +39,11 @@ package a2aapi
 // Eval: TestSendMessageFilesAndReturnsSubmitted, TestSendMessageRefusesWhatIsNotOneDataPartAndShortText,
 // TestGetTaskDerivesTheStateFromTheLedger, TestGetTaskFollowsTheGateFromPendingToCompleted,
 // TestAnotherPrincipalsTaskLooksUnknown, TestOnlyTheOutsideRoleIsAdmitted,
-// TestBatchAndOversizedBodiesAreRefused, TestVersionHeaderIsRequired.
+// TestBatchAndOversizedBodiesAreRefused, TestVersionHeaderIsRequired,
+// TestSendMessageReplayAnswersTheCurrentState, TestFakeInboxMeetsTheInboxContract.
+// TestA2AWalk is added with the first inbox, phase 18b.
 //
-// Walk: go test ./examples/... -run TestA2AWalk -v
+// Walk: go test ./examples/... -run TestA2AWalk -v (added with the first inbox, phase 18b)
 
 import (
 	"context"
@@ -79,19 +81,34 @@ type Filed struct {
 	TaskID  uuid.UUID
 	Subject gate.Subject
 	At      time.Time
+	// Replay is set when File recognised the (principal, MessageID) and returned the request it
+	// filed before; SendMessage then answers with the task's current state.
+	Replay bool
 }
 
 var (
 	// ErrTaskNotFound: no such task for this principal. Return it for another principal's task
 	// and for anything the principal may not file against, so the two look alike.
 	ErrTaskNotFound = errors.New("task not found")
-	// ErrInvalid: the data is not acceptable. Its text goes back to the client.
-	ErrInvalid = errors.New("invalid request")
 	// ErrBusy: the principal has too many open requests.
 	ErrBusy = errors.New("too many open requests")
 )
 
+// ClientError is an Inbox's refusal of the data it was given. Msg goes back to the client as
+// written, so it must say what is wrong with the input and nothing about the system: no ids, no
+// hosts, no driver text. Any other error an Inbox returns, wrapped or not, is logged and
+// answered with "internal error".
+type ClientError struct{ Msg string }
+
+func (e *ClientError) Error() string { return e.Msg }
+
 // Inbox is what the server needs of the module that owns the filed requests.
+//
+// Contract (a2aapitest.RunInboxContract checks it): every filing gets its own subject and its own
+// task id. GetTask reads the ledger by subject, so two filings on one subject would see each
+// other's outcomes: a person's approval of one would complete the other. File is idempotent on
+// (principal, MessageID): a replay returns the same Filed with Replay set. Find returns
+// ErrTaskNotFound for another principal's task and for an unknown id alike.
 type Inbox interface {
 	// File files a request for by. It is idempotent on (principal, MessageID).
 	File(ctx context.Context, by gate.Principal, r Request) (Filed, error)
@@ -232,8 +249,11 @@ func (s *Server) sendMessage(ctx context.Context, who gate.Principal, params jso
 	var p struct {
 		Message *Message `json:"message"`
 	}
-	if err := json.Unmarshal(params, &p); err != nil || p.Message == nil {
-		return nil, fail(codeInvalidParams, "params need a message")
+	if rerr := decodeParams("SendMessage", params, &p); rerr != nil {
+		return nil, rerr
+	}
+	if p.Message == nil {
+		return nil, fail(codeInvalidParams, "SendMessage params need a message")
 	}
 	req, rerr := readMessage(*p.Message)
 	if rerr != nil {
@@ -242,6 +262,10 @@ func (s *Server) sendMessage(ctx context.Context, who gate.Principal, params jso
 	f, err := s.Inbox.File(ctx, who, req)
 	if err != nil {
 		return nil, s.inboxError(err)
+	}
+	if f.Replay {
+		task, rerr := s.current(ctx, f)
+		return map[string]any{"task": task}, rerr
 	}
 	return map[string]any{"task": submitted(f)}, nil
 }
@@ -296,8 +320,11 @@ func (s *Server) getTask(ctx context.Context, who gate.Principal, params json.Ra
 	var p struct {
 		ID string `json:"id"`
 	}
-	if err := json.Unmarshal(params, &p); err != nil || p.ID == "" {
-		return nil, fail(codeInvalidParams, "params need a task id")
+	if rerr := decodeParams("GetTask", params, &p); rerr != nil {
+		return nil, rerr
+	}
+	if p.ID == "" {
+		return nil, fail(codeInvalidParams, "GetTask params need a task id")
 	}
 	id, err := uuid.Parse(p.ID)
 	if err != nil {
@@ -307,10 +334,20 @@ func (s *Server) getTask(ctx context.Context, who gate.Principal, params json.Ra
 	if err != nil {
 		return nil, s.inboxError(err)
 	}
+	task, rerr := s.current(ctx, f)
+	if rerr != nil {
+		return nil, rerr
+	}
+	return task, nil
+}
+
+// current is the task as the ledger stands now: the newest row on its subject since it was
+// filed. That is why each filing needs a subject of its own (see Inbox).
+func (s *Server) current(ctx context.Context, f Filed) (Task, *rpcError) {
 	ivs, err := s.Ledger.List(ctx, gate.Filter{Subject: &f.Subject, Since: f.At, Limit: 1})
 	if err != nil {
 		s.Log.Error("a2a: ledger read failed", "err", err)
-		return nil, fail(codeInternal, "internal error")
+		return Task{}, fail(codeInternal, "internal error")
 	}
 	var latest *gate.Intervention
 	if len(ivs) > 0 {
@@ -319,14 +356,34 @@ func (s *Server) getTask(ctx context.Context, who gate.Principal, params json.Ra
 	return taskFor(f, latest), nil
 }
 
+// decodeParams reads a method's params into v. The error names the method and, for a field of
+// the wrong type, the field; it never echoes a value the client sent.
+func decodeParams(method string, raw json.RawMessage, v any) *rpcError {
+	if len(raw) == 0 {
+		return fail(codeInvalidParams, "%s params are missing", method)
+	}
+	err := json.Unmarshal(raw, v)
+	var typeErr *json.UnmarshalTypeError
+	switch {
+	case err == nil:
+		return nil
+	case errors.As(err, &typeErr) && typeErr.Field != "":
+		return fail(codeInvalidParams, "%s params are not valid: field %q has the wrong type", method, typeErr.Field)
+	case errors.As(err, &typeErr):
+		return fail(codeInvalidParams, "%s params are not valid: expected a JSON object", method)
+	}
+	return fail(codeInvalidParams, "%s params are not valid JSON", method)
+}
+
 // inboxError turns an Inbox error into the reply. Anything it does not know is logged and
 // answered with nothing but "internal error".
 func (s *Server) inboxError(err error) *rpcError {
+	var clientErr *ClientError
 	switch {
 	case errors.Is(err, ErrTaskNotFound):
 		return errTaskNotFound
-	case errors.Is(err, ErrInvalid):
-		return fail(codeInvalidParams, "%s", strings.TrimPrefix(err.Error(), ErrInvalid.Error()+": "))
+	case errors.As(err, &clientErr):
+		return fail(codeInvalidParams, "%s", clientErr.Msg)
 	case errors.Is(err, ErrBusy):
 		return fail(codeBusy, "%s", ErrBusy.Error())
 	}
