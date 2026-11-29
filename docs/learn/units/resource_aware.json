@@ -18,7 +18,7 @@
   "cost": "Two records per model step. The cap is checked before a step, so one step can overshoot it; a model that reports no tokens leaves it inert.",
   "not_for": "work where the smallest model is already failing",
   "confused_with": [],
-  "switch": "budget: {task_tokens: 15000, tiers: {extract: small, decide: large, evaluate: small, optimize: large}}",
+  "switch": "budget: {task_tokens: 32000, tiers: {extract: small, decide: large, evaluate: small, optimize: large}}",
   "scenario": {
     "example": "support",
     "text": "a token cap on a refund task, with the cheap steps on the small tier"
@@ -120,7 +120,7 @@
           "actor": "code",
           "name": "check cap",
           "mark": "[2 check cap]",
-          "input": "0 of 15000 tokens spent",
+          "input": "0 of 32000 tokens spent",
           "output": "under the cap",
           "note": ""
         },
@@ -138,8 +138,8 @@
           "actor": "code",
           "name": "check cap",
           "mark": "[2 check cap]",
-          "input": "15200 of 15000 tokens spent",
-          "output": "token cap: spent before step decide (15200 of 15000 tokens)",
+          "input": "32200 of 32000 tokens spent",
+          "output": "token cap: spent before step decide (32200 of 32000 tokens)",
           "note": "token cap: spent before step decide"
         }
       ],

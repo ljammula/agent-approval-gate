@@ -113,3 +113,7 @@ async def test_a_scripted_answer_for_another_step_fails_at_once() -> None:
     with pytest.raises(ModelError, match="for step 'evaluate', asked for 'decide'"):
         await model.complete(ModelRequest(system="s", prompt="p", schema=None, tier="small", step="decide"))
     assert json.dumps(GROUNDED["reply"])  # the entry is plain data
+
+
+def test_a_spec_lists_every_tier_it_can_ask_for() -> None:
+    assert budgeted(10, {"decide": "large"}).tiers_used == {widget_spec().model_tier, "large"}

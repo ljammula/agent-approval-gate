@@ -5,9 +5,9 @@ tools:
   get_ticket_order: {result: {order_id: o-5001, order_status: delivered, days_since_delivery: 3}}
   list_ticket_refunds: {result: []}
   get_ticket_text: {result: {id: t-2001, text: "My item arrived damaged and I would like my money back."}}
-# The extract step reports 15,200 tokens against a cap of 15,000: the task stops before decide is asked.
+# The extract step reports 32,200 tokens against a cap of 32,000: the task stops before decide is asked.
 model:
-  - {step: extract, reply: {reason_code: damaged_item, amount_cents: 1800, asks_for_person: false}, input_tokens: 15000, output_tokens: 200}
+  - {step: extract, reply: {reason_code: damaged_item, amount_cents: 1800, asks_for_person: false}, input_tokens: 32000, output_tokens: 200}
   - {action: propose, kind: refund, reason: damaged item, evidence: [ticket, order, refunds], args: {amount_cents: 1800, reason_code: damaged_item}}
   - {step: evaluate, reply: {items: [{evidence: 0, source: ticket}, {evidence: 1, source: order}, {evidence: 2, source: refunds}], reason_supported: true}}
 expect:

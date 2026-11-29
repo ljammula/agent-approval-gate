@@ -14,7 +14,7 @@ from aag.fakes.clock import FakeClock
 from aag.fakes.gate import FakeGate
 from aag.fakes.tools import FakeTools
 from aag.fakes.trace import MemorySink
-from aag.ports.model import ModelReply, ModelRequest
+from aag.ports.model import ModelError, ModelReply, ModelRequest
 from aag.ports.types import Spec, Vote, VoteWhen
 from aag.runtime import patterns, worker
 from aag.runtime import spec as spec_mod
@@ -133,7 +133,7 @@ def vote_file(tmp_path: Path, vote: dict[str, Any]) -> Path:
 
 
 def test_a_vote_that_could_never_pass_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(spec_mod.SpecError, match=r"vote\.agree|agree is above n"):
+    with pytest.raises(spec_mod.SpecError, match="more than half"):
         spec_mod.load(vote_file(tmp_path, {"n": 3, "agree": 4}))
 
 
@@ -143,3 +143,71 @@ def test_a_threshold_path_outside_the_gathered_names_is_refused(tmp_path: Path) 
         spec_mod.load(vote_file(tmp_path, {"n": 3, "agree": 3, "when": when}))
     when = {"path": "widget.count", "at_least": 3}
     assert spec_mod.load(vote_file(tmp_path, {"n": 3, "agree": 3, "when": when})).vote is not None
+
+
+def test_agree_must_be_more_than_half_of_n() -> None:
+    for n, agree in [(4, 2), (3, 1), (2, 1), (3, 4)]:
+        with pytest.raises(ValueError, match="more than half"):
+            Vote(n=n, agree=agree)
+    assert Vote(n=4, agree=3).agree == 3 and Vote(n=2, agree=2).agree == 2
+
+
+async def test_two_groups_that_both_reach_agree_are_a_split_even_if_a_spec_slipped_through() -> None:
+    loose = Vote.model_construct(n=4, agree=2, when=None)  # what the validator refuses
+    spec = widget_spec().model_copy(update={"vote": loose})
+    other = {**PROPOSE, "args": {"x": 1}}
+    spec = spec.model_copy(update={"kind_args": {}})
+    run = await voted([PROPOSE, other, PROPOSE, other], spec=spec)
+    assert run.result is not None and run.result.fault == "split_vote"
+    assert run.gate.proposals == []
+
+
+async def test_a_whole_number_float_at_the_threshold_votes_and_below_it_does_not() -> None:
+    at = {"get_widget": {"result": {"id": "w1", "state": "on", "count": 3.0}}}
+    below = {"get_widget": {"result": {"id": "w1", "state": "on", "count": 1800.0}}}
+    assert len(decide_requests(await voted([PROPOSE] * 3, at))) == 3
+    spec = vote_spec(when=VoteWhen(path="widget.count", at_least=4000))
+    assert len(decide_requests(await voted([PROPOSE], below, spec))) == 1
+    text = {"get_widget": {"result": {"id": "w1", "state": "on", "count": "many"}}}
+    assert len(decide_requests(await voted([PROPOSE] * 3, text))) == 3  # not a number: fail closed
+
+
+async def test_a_faulting_call_cancels_the_rest_and_the_record_keeps_the_tokens_that_arrived() -> None:
+    class Mixed:
+        def __init__(self) -> None:
+            self.calls = 0
+            self.cancelled = 0
+
+        async def complete(self, request: ModelRequest) -> ModelReply:
+            self.calls += 1
+            mine = self.calls
+            if mine == 1:
+                return ModelReply(text="x", model="m", input_tokens=40, output_tokens=2)
+            if mine == 2:
+                await asyncio.sleep(0.01)
+                raise ModelError("boom")
+            try:
+                await asyncio.sleep(5)
+            except asyncio.CancelledError:
+                self.cancelled += 1
+                raise
+            return ModelReply(text="late", model="m")
+
+    mixed = Mixed()
+    deps = worker.Deps(
+        FakeGate([widget_task()]), FakeTools(NEAR), mixed, FakeClock(), MemorySink(), "scripted"
+    )
+    result = await worker.run(deps, vote_spec())
+    assert result is not None and result.fault == "model_error" and mixed.cancelled == 1
+    record = next(r for r in deps.sink.records if r["name"] == "sample")  # type: ignore[attr-defined]
+    assert record["fault"] == "model_error" and record["model"]["input_tokens"] == 40
+
+
+async def test_a_vote_that_spends_the_cap_stops_the_task_at_once() -> None:
+    from aag.ports.types import Budget
+
+    spec = vote_spec().model_copy(update={"budget": Budget(task_tokens=250)})
+    ballots = [{"reply": PROPOSE, "input_tokens": 100}] * 3
+    run = await voted(ballots, spec=spec)
+    assert run.result is not None and run.result.fault == "token_cap"
+    assert run.gate.proposals == []

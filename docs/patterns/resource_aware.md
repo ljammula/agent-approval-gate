@@ -30,9 +30,9 @@ Outcome: proposed, 1 proposal sent
 2. tool `read order`: in: get_ticket_order({"id": "task.subject.id"}); out: <untrusted>{"days_since_delivery": 3, "order_id": "o-5001", "order_status": "delivered"}</untrusted>.
 3. tool `read refunds`: in: list_ticket_refunds({"id": "task.subject.id"}); out: <untrusted>[]</untrusted>.
 4. code `pick tier`: in: step extract; out: tier small.
-5. code `check cap`: in: 0 of 15000 tokens spent; out: under the cap.
+5. code `check cap`: in: 0 of 32000 tokens spent; out: under the cap.
 6. code `pick tier`: in: step decide; out: tier large.
-7. code `check cap`: in: 15200 of 15000 tokens spent; out: token cap: spent before step decide (15200 of 15000 tokens). token cap: spent before step decide
+7. code `check cap`: in: 32200 of 32000 tokens spent; out: token cap: spent before step decide (32200 of 32000 tokens). token cap: spent before step decide
 
 Outcome: escalated, 0 proposals sent
 
@@ -46,7 +46,7 @@ work where the smallest model is already failing
 
 ## In this repo
 
-Spec switch: `budget: {task_tokens: 15000, tiers: {extract: small, decide: large, evaluate: small, optimize: large}}`
+Spec switch: `budget: {task_tokens: 32000, tiers: {extract: small, decide: large, evaluate: small, optimize: large}}`
 
 Scenario (support): a token cap on a refund task, with the cheap steps on the small tier
 

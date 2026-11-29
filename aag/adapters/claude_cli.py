@@ -69,8 +69,15 @@ class ClaudeCli:
         self._environ = environ
 
     def model_for(self, tier: str) -> str:
-        """The model a request's tier runs on: the tier's own, else the default."""
+        """The model a request's tier runs on. With a tier map every tier must be in it: a tier the map
+        lacks is a setting that does not fit the spec, not a reason to run some other model."""
+        if self.tiers and tier not in self.tiers:
+            raise ModelError(f"tier {tier!r} is not in the tier map {sorted(self.tiers)}; fix AAG_MODEL")
         return self.tiers.get(tier, self.model)
+
+    def unmapped(self, tiers: set[str]) -> list[str]:
+        """The tiers a spec uses that the map lacks (none when there is no map)."""
+        return sorted(t for t in tiers if self.tiers and t not in self.tiers)
 
     def argv(self, system: str, schema: dict[str, Any] | None = None, model: str | None = None) -> list[str]:
         argv = [
@@ -117,10 +124,11 @@ class ClaudeCli:
 
 
 def input_tokens(usage: dict[str, Any]) -> int:
-    """Every input token the call used. The envelope's `input_tokens` is only the part after the last
-    cache breakpoint (2 for a 1,000-token call); the rest is under the two cache fields, and the CLI's
-    own system prompt is there, so the total is what the call really cost."""
-    keys = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+    """The input tokens the call paid full price for. The envelope's `input_tokens` is only the part after
+    the last cache breakpoint (2 for a 1,000-token call); the CLI's own system prompt and the prompt are
+    under `cache_creation_input_tokens`. `cache_read_input_tokens` is re-use of an earlier call's cache,
+    cheap, and left out so a task that repeats a prompt (a vote) is not counted several times over."""
+    keys = ("input_tokens", "cache_creation_input_tokens")
     return sum(int(usage.get(key) or 0) for key in keys)
 
 

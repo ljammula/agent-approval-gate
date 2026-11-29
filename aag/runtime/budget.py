@@ -19,10 +19,12 @@ Scenario: a widget task reads a note, extracts a claim, decides, and has its dra
 steps (extract, evaluate) run on the small tier and the decision on the large one. If the extract
 alone reports more than the cap, the task is escalated before the decide step is asked.
 
-Cost: two records per model step; the cap is checked before a step, so the step that crosses it still
-finishes and one task can overshoot by one step. A model port that reports no tokens leaves the cap
-inert (the scripted model reports what the case says; `claude -p` reports every input token, cache
-included; `codex exec` reports `input_tokens` and `output_tokens` of its final turn).
+Cost: two records per model step; the cap is checked before a step, and again after a vote's calls
+return, so one step (or one vote of n calls) can overshoot it. A model port that reports no tokens
+leaves the cap inert. The scripted model reports what the case says; `claude -p` is counted as
+`input_tokens + cache_creation_input_tokens + output_tokens`, not `cache_read_input_tokens` (cheap
+re-use of an earlier call's cache, which would count a vote's repeated prompt n times over);
+`codex exec` reports `input_tokens` and `output_tokens` of its final turn.
 
 Not for: work where the smallest model is already failing, or a task whose one step is the whole cost.
 
@@ -48,6 +50,15 @@ def run(ctx: Ctx, step: str) -> str:
     tier = pick_tier(ctx, step)
     check_cap(ctx, step)
     return tier
+
+
+def stop_if_spent(ctx: Ctx, after: str) -> None:
+    """Raise token_cap when the tokens spent have reached the cap; for a step that made several calls."""
+    budget = ctx.spec.budget
+    if budget is not None and ctx.spent >= budget.task_tokens:
+        raise AgentFault(
+            TOKEN_CAP, f"token cap: spent by {after}", f"{ctx.spent} of {budget.task_tokens} tokens"
+        )
 
 
 def pick_tier(ctx: Ctx, step: str) -> str:

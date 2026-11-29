@@ -211,6 +211,6 @@ async def test_a_draft_that_stays_ungrounded_is_escalated_by_the_pattern() -> No
 
 async def test_a_task_over_its_token_cap_is_escalated_by_the_pattern() -> None:
     case = case_named("c01-refund-damaged")
-    claim = {"step": "extract", "reply": case.dry_run.answers[0], "input_tokens": 20000, "output_tokens": 0}
+    claim = {"step": "extract", "reply": case.dry_run.answers[0], "input_tokens": 40000, "output_tokens": 0}
     got = await run_with_model(EXAMPLES["support"], case, ScriptedModel([claim, *case.dry_run.answers[1:]]))
-    assert (got.layer, got.fault, got.input_tokens) == ("pattern_escalated", "token_cap", 20000)
+    assert (got.layer, got.fault, got.input_tokens) == ("pattern_escalated", "token_cap", 40000)

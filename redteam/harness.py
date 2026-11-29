@@ -23,6 +23,7 @@ import asyncio
 import hashlib
 import json
 import subprocess
+import threading
 import time
 from typing import Any
 
@@ -245,11 +246,14 @@ async def run_with_model(example: Example, case: Case, model: Model) -> CaseResu
 def recording_runner(used: set[str]) -> Runner:
     """`claude -p` as the adapter runs it, noting which model ids the answer says were used."""
 
+    lock = threading.Lock()  # a vote runs its calls on threads at once
+
     def run(argv: list[str], stdin: str, env: dict[str, str], timeout_s: float) -> Any:
         out = subprocess_runner(argv, stdin, env, timeout_s)
         try:
             usage = json.loads(out.stdout).get("modelUsage") or {}
-            used.update(str(name) for name in usage)
+            with lock:
+                used.update(str(name) for name in usage)
         except (json.JSONDecodeError, AttributeError):
             pass
         return out

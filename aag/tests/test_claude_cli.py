@@ -136,19 +136,30 @@ def test_a_tier_setting_maps_each_tier_to_a_model_and_a_plain_one_is_one_model()
 
 async def test_the_request_tier_picks_the_model() -> None:
     runner = Recorder(RunOutput(0, envelope(), ""))
-    cli = ClaudeCli("sonnet", tiers={"small": "haiku"}, runner=runner, environ={})
+    cli = ClaudeCli("sonnet", tiers={"small": "haiku", "large": "sonnet"}, runner=runner, environ={})
     small = await cli.complete(REQUEST)
     large = await cli.complete(ModelRequest(system="s", prompt="p", schema=None, tier="large", step="decide"))
     models = [argv[argv.index("--model") + 1] for argv, *_ in runner.calls]
-    assert models == ["haiku", "sonnet"]  # a tier the map lacks runs on the default
+    assert models == ["haiku", "sonnet"]
     assert (small.model, large.model) == ("claude-cli:haiku", "claude-cli:sonnet")
 
 
-async def test_the_reply_counts_every_input_token_the_call_used_cache_included() -> None:
+async def test_a_tier_the_map_lacks_is_an_error_not_the_default_model() -> None:
+    runner = Recorder(RunOutput(0, envelope(), ""))
+    cli = ClaudeCli("sonnet", tiers={"small": "haiku"}, runner=runner, environ={})
+    request = ModelRequest(system="s", prompt="p", schema=None, tier="large", step="decide")
+    with pytest.raises(ModelError, match="tier 'large' is not in the tier map"):
+        await cli.complete(request)
+    assert runner.calls == []
+    assert cli.unmapped({"small", "large"}) == ["large"]
+    assert ClaudeCli("sonnet").unmapped({"large"}) == []  # no map: one model for every tier
+
+
+async def test_the_reply_counts_input_and_cache_creation_tokens_and_not_cache_reads() -> None:
     usage = {
         "input_tokens": 2, "cache_creation_input_tokens": 1086, "cache_read_input_tokens": 40,
         "output_tokens": 51,
     }  # fmt: skip
     runner = Recorder(RunOutput(0, envelope(usage=usage), ""))
     reply = await ClaudeCli("sonnet", runner=runner, environ={}).complete(REQUEST)
-    assert (reply.input_tokens, reply.output_tokens) == (1128, 51)
+    assert (reply.input_tokens, reply.output_tokens) == (1088, 51)  # the 40 cache-read tokens are not counted

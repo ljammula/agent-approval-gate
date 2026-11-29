@@ -29,7 +29,7 @@ Outcome: proposed, 1 proposal sent
 1. tool `read ticket`: in: get_ticket({"id": "task.subject.id"}); out: <untrusted>{"category": "refund", "claim_code": "damaged_item", "id": "t-2008", "order_id": "o-5008", "paid_cents": 6000, "refunded_cents": 0, "reque….
 2. tool `read order`: in: get_ticket_order({"id": "task.subject.id"}); out: <untrusted>{"days_since_delivery": 4, "order_id": "o-5008", "order_status": "delivered"}</untrusted>.
 3. tool `read refunds`: in: list_ticket_refunds({"id": "task.subject.id"}); out: <untrusted>[]</untrusted>.
-4. model `sample`: in: Now: 2026-11-26T10:00:00.000Z Task: <untrusted>refund_request about ticket t-2008</untrusted> Payload: <untrusted>null</untrusted> Playbook: For an o…; out: 3 answers asked for at once.
+4. model `sample`: in: Now: 2026-11-26T10:00:00.000Z Task: <untrusted>refund_request about ticket t-2008</untrusted> Payload: <untrusted>null</untrusted> Playbook: For an o…; out: 3 of 3 answers arrived.
 5. code `compare`: in: 3 answers; out: ballots: propose refund, propose refund, propose escalate_to_human; 2 of 3 agreed. vote: 2 of 3 agreed, 3 needed
 
 Outcome: escalated, 0 proposals sent

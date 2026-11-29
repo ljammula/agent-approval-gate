@@ -216,3 +216,21 @@ def test_a_call_with_no_reported_cost_makes_the_run_cost_unknown() -> None:
     usage = recorder.take()
     assert usage.cost_usd is None
     assert usage.models == ["claude-sonnet-5-5"]
+
+
+def test_the_recorder_is_safe_for_calls_on_threads_at_once() -> None:
+    import threading
+
+    def fake(argv: list[str], stdin: str, env: dict[str, str], timeout_s: float) -> RunOutput:
+        return RunOutput(0, json.dumps({**ENVELOPE, "total_cost_usd": 0.5}), "")
+
+    recorder = recording.ClaudeRecorder(runner=fake)
+    threads = [
+        threading.Thread(target=lambda: [recorder.run(["c"], "", {}, 1.0) for _ in range(200)])
+        for _ in range(8)
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert recorder.take().cost_usd == pytest.approx(0.5 * 1600)

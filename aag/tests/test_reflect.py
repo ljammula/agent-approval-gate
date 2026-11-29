@@ -187,3 +187,10 @@ def test_more_than_one_revision_is_refused(tmp_path: Path) -> None:
     (tmp_path / "spec.yaml").write_text(yaml.safe_dump(raw))
     with pytest.raises(spec_mod.SpecError, match="max_revisions"):
         spec_mod.load(tmp_path / "spec.yaml")
+
+
+async def test_a_redraft_that_waits_is_accepted_without_a_critic_call() -> None:
+    wait = {"action": "wait", "note": "nothing to cite"}
+    run = await reflected([DRAFT, critic("widget", "none"), {"step": "optimize", "reply": wait}])
+    assert run.result is not None and run.result.outcome == "waited"
+    assert steps(run) == ["decide", "evaluate", "optimize"]

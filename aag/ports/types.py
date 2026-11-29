@@ -124,8 +124,8 @@ class Vote(BaseModel):
 
     @model_validator(mode="after")
     def _agree_fits(self) -> Vote:
-        if self.agree > self.n:
-            raise ValueError("agree is above n: no vote could pass")
+        if self.agree > self.n or self.agree * 2 <= self.n:
+            raise ValueError("agree must be more than half of n and at most n, or two groups could both win")
         return self
 
 
@@ -180,6 +180,11 @@ class Spec(BaseModel):
     limits: Limits = Field(default_factory=Limits)
     # Filled by the loader from the playbook files; never written in the YAML.
     playbook_text: dict[str, str] = Field(default_factory=dict, exclude=True)
+
+    @property
+    def tiers_used(self) -> set[str]:
+        """Every tier a model step of this spec can ask for."""
+        return {self.model_tier, *(self.budget.tiers.values() if self.budget else ())}
 
     @property
     def ref(self) -> str:

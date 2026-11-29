@@ -117,7 +117,7 @@
           "name": "sample",
           "mark": "[1 sample]",
           "input": "Now: 2026-11-26T10:00:00.000Z Task: <untrusted>refund_request about ticket t-2008</untrusted> Payload: <untrusted>null</untrusted> Playbook: For an o…",
-          "output": "3 answers asked for at once",
+          "output": "3 of 3 answers arrived",
           "note": ""
         },
         {

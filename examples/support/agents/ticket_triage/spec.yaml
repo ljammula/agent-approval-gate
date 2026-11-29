@@ -29,7 +29,11 @@ chain:
 reflect: {max_revisions: 1}
 vote: {n: 3, agree: 3, when: {path: ticket.requested_cents, at_least: 4000}}
 budget:
-  task_tokens: 15000
+  # Measured with `claude -p` (sonnet) on the refund-damaged prompts, counted as input + cache-creation +
+  # output tokens (cache reads excluded): extract 1,866; decide 4,339; evaluate 2,425. A voted and reflected
+  # task is extract + 3 decide + evaluate + optimize (about decide + 300) + evaluate = about 24,400; the
+  # cap adds 30% headroom.
+  task_tokens: 32000
   tiers: {extract: small, decide: large, evaluate: small, optimize: large}
 kinds: [refund, escalate_to_human]
 kind_args:

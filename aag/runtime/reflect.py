@@ -240,6 +240,9 @@ async def escalate(ctx: Ctx, gathered: Gathered, revision: Revision) -> None:
         if not revision.revised:
             out.output = "nothing to check again"
             return
+        if revision.decision.action not in CHECKED:
+            out.output = "the redraft carries no evidence; nothing to check"
+            return
         judgement, reply = await ask_critic(ctx, gathered, revision.decision)
         out.model = model_fields(reply)
         out.output = summary(judgement)

@@ -16,6 +16,7 @@ from typing import Any
 
 from aag import api, walk
 from aag.adapters import recording, trace_jsonl
+from aag.adapters.claude_cli import ClaudeCli
 from aag.adapters.clock import SystemClock
 from aag.adapters.mcp_http import McpClient, McpGate, McpTools
 from aag.adapters.scripted import ScriptedModel
@@ -196,6 +197,8 @@ async def work(args: argparse.Namespace) -> int:
     if not token:
         raise ValueError("AAG_TOKEN is required (the agent's bearer token)")
     model, source = api.model_from_setting(os.environ.get("AAG_MODEL", ""))
+    if isinstance(model, ClaudeCli) and (missing := model.unmapped(spec.tiers_used)):
+        raise ValueError(f"AAG_MODEL's tier map lacks {missing}, which {spec.ref} uses")
     client = McpClient(os.environ.get("AAG_URL", DEFAULT_URL), token)
     gate, tools, sink = McpGate(client), McpTools(client), choose_sink(args)
     stopping = False

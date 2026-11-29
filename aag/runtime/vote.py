@@ -42,6 +42,7 @@ from typing import Any
 
 from aag.ports.model import ModelReply, ModelRequest
 from aag.ports.types import Spec
+from aag.runtime import budget
 from aag.runtime import decision as decisions
 from aag.runtime.decision import Decision
 from aag.runtime.faults import BAD_JSON, SPLIT_VOTE, AgentFault
@@ -72,7 +73,8 @@ def applies(spec: Spec, gathered: dict[str, Any]) -> bool:
         value = lookup(gathered, when.path)
     except KeyError:
         return True
-    return not isinstance(value, int) or isinstance(value, bool) or value >= when.at_least
+    numeric = isinstance(value, int | float) and not isinstance(value, bool)
+    return not numeric or value >= when.at_least
 
 
 async def run(ctx: Ctx, request: ModelRequest) -> Decision:
@@ -81,23 +83,32 @@ async def run(ctx: Ctx, request: ModelRequest) -> Decision:
 
 
 async def sample(ctx: Ctx, request: ModelRequest) -> list[ModelReply]:
-    """Step 1: n identical calls at once. The first fault, in the sequence asked, is the one raised."""
+    """Step 1: n identical calls at once. When one faults the rest are cancelled; the record keeps the
+    tokens of the replies that did arrive, and the first fault, in the sequence asked, is raised. After
+    the calls return the token cap is checked again: n calls may overshoot it, and no more model step
+    follows once it is spent."""
     vote = ctx.spec.vote
     n = vote.n if vote is not None else 1
     with traced(
         ctx, pattern=PATTERN, actor="model", name="sample", mark="[1 sample]", input=request.prompt
     ) as out:  # fmt: skip
-        settled = await asyncio.gather(*(ask(ctx, request) for _ in range(n)), return_exceptions=True)
-        replies = [item for item in settled if isinstance(item, ModelReply)]
-        for item in settled:
-            if isinstance(item, BaseException):
-                raise item
-        out.output = f"{len(replies)} answers asked for at once"
-        out.model = {
-            "name": replies[0].model,
-            "input_tokens": sum(r.input_tokens for r in replies),
-            "output_tokens": sum(r.output_tokens for r in replies),
-        }
+        calls = [asyncio.ensure_future(ask(ctx, request)) for _ in range(n)]
+        await asyncio.wait(calls, return_when=asyncio.FIRST_EXCEPTION)
+        for call in calls:
+            call.cancel()  # a no-op for a call that is done
+        await asyncio.gather(*calls, return_exceptions=True)
+        replies = [c.result() for c in calls if not c.cancelled() and c.exception() is None]
+        if replies:
+            out.model = {
+                "name": replies[0].model,
+                "input_tokens": sum(r.input_tokens for r in replies),
+                "output_tokens": sum(r.output_tokens for r in replies),
+            }
+        out.output = f"{len(replies)} of {n} answers arrived"
+        for call in calls:
+            if not call.cancelled() and (fault := call.exception()) is not None:
+                raise fault
+        budget.stop_if_spent(ctx, "the vote's calls")
     return replies
 
 
@@ -113,7 +124,8 @@ def compare(ctx: Ctx, replies: list[ModelReply]) -> Decision:
         counts = Counter(b.key for b in ballots if b.key is not None)
         best = max(counts.values(), default=0)
         out.output = "ballots: " + ", ".join(shown(b) for b in ballots) + f"; {best} of {len(ballots)} agreed"
-        winner = next((b.decision for b in ballots if b.key and counts[b.key] >= agree), None)
+        winners = [key for key, count in counts.items() if count >= agree]
+        winner = next((b.decision for b in ballots if len(winners) == 1 and b.key == winners[0]), None)
         if winner is None:
             raise AgentFault(SPLIT_VOTE, f"vote: {best} of {len(ballots)} agreed, {agree} needed")
     return winner
