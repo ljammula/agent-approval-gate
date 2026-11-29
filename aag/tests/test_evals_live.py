@@ -253,3 +253,25 @@ async def test_prompt_checks_marked_scripted_only_are_skipped_in_a_live_run() ->
             [rig] = runner.build([case], ScriptedModel, make_clock=fake_clock, source=source)
             await runner.work(widget_spec(), [rig])
             assert any("lacks" in m for m in runner.mismatches(rig)) is want_bad
+
+
+AGENT_SPECS = sorted(ROOT.glob("examples/*/agents/*/spec.yaml"))
+
+
+@pytest.mark.parametrize("spec_path", AGENT_SPECS, ids=lambda p: p.parent.name)
+def test_every_live_case_fakes_every_read_the_investigate_loop_may_name(spec_path: Path) -> None:
+    # A scripted plan names the reads the case author chose, but a live model may name any listed read;
+    # one with no fake ends the run as a tool_error, which then counts against the agent.
+    from aag.runtime import spec as spec_mod
+
+    spec = spec_mod.load(spec_path)
+    if spec.investigate is None:
+        pytest.skip("no investigate loop")
+    tools = {t.tool for t in spec.investigate.tools}
+    selection = cli.select_live(spec, case_mod.load_dir(spec_path.parent / "evals"), None)
+    missing = {
+        c.name: sorted(tools - set(c.tools))
+        for c in selection.live
+        if c.task.kind in spec.investigate.kinds and tools - set(c.tools)
+    }
+    assert missing == {}

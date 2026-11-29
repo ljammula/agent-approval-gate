@@ -8,6 +8,8 @@ tools:
     result:
       interventions:
         - {id: iv-0, kind: unassign_courier, subject: {kind: order, id: o-1001}, status: rejected, created_at: "2026-11-20T09:00:00Z", decided_at: "2026-11-20T09:05:00Z", expires_at: "2026-11-21T09:00:00Z"}
+  get_courier_status: {result: {courier_id: c-17, state: online, last_seen_minutes: 1, active_orders: 1}}
+  get_store_status: {result: {id: o-1001, store_state: open, prep_state: ready}}
 model: [{next: []}, {action: escalate, note: unassign_courier was rejected on this order before}]
 expect:
   outcome: escalated
