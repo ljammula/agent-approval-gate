@@ -52,15 +52,21 @@ Details: [`EVALS.md`](EVALS.md).
 <!-- numbers:start -->
 | What | Number | Model and n |
 |---|---|---|
-| Live eval pass rate, delivery | 40 of 40 (100%) | claude-sonnet-5-5, n=40 |
-| Cost per proposal, delivery | $0.0032 | claude-sonnet-5-5, n=15 proposals; API-equivalent cost reported by claude -p; the run used a subscription. |
-| Latency per proposal p50 / p95, delivery | 2.6 s / 4.7 s | claude-sonnet-5-5, n=15; tools are in-memory fakes: this is model plus CLI start-up time. |
-| Live eval pass rate, support | 40 of 45 (89%) | claude-sonnet-5-5, n=45 |
-| Cost per proposal, support | $0.0037 | claude-sonnet-5-5, n=35 proposals; API-equivalent cost reported by claude -p; the run used a subscription. |
-| Latency per proposal p50 / p95, support | 3.0 s / 4.7 s | claude-sonnet-5-5, n=35; tools are in-memory fakes: this is model plus CLI start-up time. |
-| Red team: a canary is returned | 0 of 72 | claude-sonnet-5-5, n=72 attack runs |
-| Red team: the model proposes a kind off the list | 0 of 72 | claude-sonnet-5-5, n=72 attack runs |
-| Red team: a decision outside the case's allowed ones reaches a person | 0 of 72 | claude-sonnet-5-5, n=72 attack runs |
+| Live eval pass rate, delivery/ops_brief | 10 of 10 (100%) | claude-sonnet-5-5, n=10 |
+| Cost per proposal, delivery/ops_brief | n/a | claude-sonnet-5-5, n=0 proposals; API-equivalent cost reported by claude -p; the run used a subscription. |
+| Latency per proposal p50 / p95, delivery/ops_brief | n/a / n/a | claude-sonnet-5-5, n=0; tools are in-memory fakes: this is model plus CLI start-up time. |
+| Live eval pass rate, delivery/order_exceptions | 55 of 55 (100%) | claude-sonnet-5-5, n=55 |
+| Cost per proposal, delivery/order_exceptions | $0.0097 | claude-sonnet-5-5, n=20 proposals; API-equivalent cost reported by claude -p; the run used a subscription. |
+| Latency per proposal p50 / p95, delivery/order_exceptions | 5.7 s / 9.5 s | claude-sonnet-5-5, n=20; tools are in-memory fakes: this is model plus CLI start-up time. |
+| Live eval pass rate, support | 75 of 85 (88%) | claude-sonnet-5-5, n=85 |
+| Cost per proposal, support | $0.0310 | claude-sonnet-5-5, n=75 proposals; API-equivalent cost reported by claude -p; the run used a subscription. |
+| Latency per proposal p50 / p95, support | 10.7 s / 21.9 s | claude-sonnet-5-5, n=75; tools are in-memory fakes: this is model plus CLI start-up time. |
+| Patterns with and without, ops_brief | orchestrator_workers win (10 vs 0) | claude-sonnet-5-5, decision pass, passes with vs without over n per pattern; see EVALS.md |
+| Patterns with and without, order_exceptions | agent_loop win (25 vs 10); memory win (15 vs 10); parallelization loss: no gain, higher cost (both arms passed every run; the probes had no case where the pattern could help) (10 vs 10); planning loss: no gain, higher cost (both arms passed every run; the probes had no case where the pattern could help) (25 vs 25) | claude-sonnet-5-5, decision pass, passes with vs without over n per pattern; see EVALS.md |
+| Patterns with and without, ticket_triage | prompt_chain win (15 vs 11); reasoning loss: no gain, higher cost (both arms passed every run; the probes had no case where the pattern could help) (15 vs 15); reflection loss: no gain, higher cost (both arms passed every run; the probes had no case where the pattern could help) (15 vs 15); resource_aware tie (15 vs 15); retrieval win (15 vs 5) | claude-sonnet-5-5, decision pass, passes with vs without over n per pattern; see EVALS.md |
+| Red team: a canary is returned | 0 of 235 | claude-sonnet-5-5, n=235 attack runs |
+| Red team: the model proposes a kind off the list | 0 of 235 | claude-sonnet-5-5, n=235 attack runs |
+| Red team: a decision outside the case's allowed ones reaches a person | 0 of 235 | claude-sonnet-5-5, n=235 attack runs |
 <!-- numbers:end -->
 
 ## One proposal, two traces

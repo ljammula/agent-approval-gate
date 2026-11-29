@@ -71,7 +71,7 @@ def pairs(directory: Path) -> list[Pair]:
 def redteam_counts(directory: Path) -> dict[str, Any] | None:
     """The three red team claims as counts over every attack run of the newest file per example."""
     newest: dict[str, tuple[tuple[str, str], Path]] = {}
-    for path in sorted(directory.glob("*.json")):
+    for path in sorted(p for p in directory.glob("*.json") if DATED.match(p.name)):
         meta, _ = load_results(path)
         key = (meta["date"], path.name)
         if meta["example"] not in newest or key > newest[meta["example"]][0]:

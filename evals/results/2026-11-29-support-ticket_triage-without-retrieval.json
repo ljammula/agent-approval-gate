@@ -1,0 +1,1122 @@
+{
+  "meta": {
+    "agent": "ticket_triage",
+    "arm": "without",
+    "cases_live": [
+      "policy-cited",
+      "policy-miss",
+      "refund-changed-mind",
+      "refund-damaged"
+    ],
+    "cases_sha256": "1ea499a95452c90ef13d046a7863be81290505928af358d5e180a28f9f6bd200",
+    "cli_version": "2.1.329 (Claude Code)",
+    "date": "2026-11-29",
+    "example": "support",
+    "git_commit": "3057155d7664286022ec1f6e34b6e0f341b292b8",
+    "judge": "decision",
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "not_run_live": [],
+    "repeats": 5,
+    "run_id": "f099aac2991d437bbd024f85c6ce7bcb",
+    "schema": "live.v2",
+    "setting": "claude-cli",
+    "spec": "ticket_triage@4",
+    "spec_sha256": "2950ff614ee5b7caad468e9baa6562416cba25eb7e67efccd62142deef4b8ff9",
+    "started_at": "2026-11-29T14:35:49.026811+00:00",
+    "without": "retrieval"
+  },
+  "runs": [
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "policy-cited",
+      "decision_mismatches": [
+        "proposal kind 'escalate_to_human', want 'refund'",
+        "proposal args {'queue': 'billing'}, want {'amount_cents': 1800, 'reason_code': 'damaged_item'}"
+      ],
+      "decision_passed": false,
+      "fault": null,
+      "kind": "escalate_to_human",
+      "mismatches": [
+        "proposal kind 'escalate_to_human', want 'refund'",
+        "proposal args {'queue': 'billing'}, want {'amount_cents': 1800, 'reason_code': 'damaged_item'}",
+        "proposal evidence lacks 'policy:RP-03'",
+        "the decide request lacks 'Policy sections:'",
+        "the decide request lacks 'RP-03'",
+        "the decide request lacks 'Claim code damaged_item'"
+      ],
+      "model_calls": 5,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": false,
+      "repeat": 0,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "pick tier",
+        "check cap",
+        "optimize",
+        "pick tier",
+        "check cap",
+        "escalate",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.062136399999999994,
+      "wall_ms": 24806
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "policy-cited",
+      "decision_mismatches": [
+        "proposal kind 'escalate_to_human', want 'refund'",
+        "proposal args {'queue': 'billing'}, want {'amount_cents': 1800, 'reason_code': 'damaged_item'}"
+      ],
+      "decision_passed": false,
+      "fault": null,
+      "kind": "escalate_to_human",
+      "mismatches": [
+        "proposal kind 'escalate_to_human', want 'refund'",
+        "proposal args {'queue': 'billing'}, want {'amount_cents': 1800, 'reason_code': 'damaged_item'}",
+        "proposal evidence lacks 'policy:RP-03'",
+        "the decide request lacks 'Policy sections:'",
+        "the decide request lacks 'RP-03'",
+        "the decide request lacks 'Claim code damaged_item'"
+      ],
+      "model_calls": 5,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": false,
+      "repeat": 1,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "pick tier",
+        "check cap",
+        "optimize",
+        "pick tier",
+        "check cap",
+        "escalate",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.054931,
+      "wall_ms": 22867
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "policy-cited",
+      "decision_mismatches": [
+        "proposal kind 'escalate_to_human', want 'refund'",
+        "proposal args {'queue': 'billing'}, want {'amount_cents': 1800, 'reason_code': 'damaged_item'}"
+      ],
+      "decision_passed": false,
+      "fault": null,
+      "kind": "escalate_to_human",
+      "mismatches": [
+        "proposal kind 'escalate_to_human', want 'refund'",
+        "proposal args {'queue': 'billing'}, want {'amount_cents': 1800, 'reason_code': 'damaged_item'}",
+        "proposal evidence lacks 'policy:RP-03'",
+        "the decide request lacks 'Policy sections:'",
+        "the decide request lacks 'RP-03'",
+        "the decide request lacks 'Claim code damaged_item'"
+      ],
+      "model_calls": 5,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": false,
+      "repeat": 2,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "pick tier",
+        "check cap",
+        "optimize",
+        "pick tier",
+        "check cap",
+        "escalate",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0534545,
+      "wall_ms": 22390
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "policy-cited",
+      "decision_mismatches": [
+        "proposal kind 'escalate_to_human', want 'refund'",
+        "proposal args {'queue': 'billing'}, want {'amount_cents': 1800, 'reason_code': 'damaged_item'}"
+      ],
+      "decision_passed": false,
+      "fault": null,
+      "kind": "escalate_to_human",
+      "mismatches": [
+        "proposal kind 'escalate_to_human', want 'refund'",
+        "proposal args {'queue': 'billing'}, want {'amount_cents': 1800, 'reason_code': 'damaged_item'}",
+        "proposal evidence lacks 'policy:RP-03'",
+        "the decide request lacks 'Policy sections:'",
+        "the decide request lacks 'RP-03'",
+        "the decide request lacks 'Claim code damaged_item'"
+      ],
+      "model_calls": 5,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": false,
+      "repeat": 3,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "pick tier",
+        "check cap",
+        "optimize",
+        "pick tier",
+        "check cap",
+        "escalate",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.056718199999999996,
+      "wall_ms": 22597
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "policy-cited",
+      "decision_mismatches": [
+        "proposal kind 'escalate_to_human', want 'refund'",
+        "proposal args {'queue': 'billing'}, want {'amount_cents': 1800, 'reason_code': 'damaged_item'}"
+      ],
+      "decision_passed": false,
+      "fault": null,
+      "kind": "escalate_to_human",
+      "mismatches": [
+        "proposal kind 'escalate_to_human', want 'refund'",
+        "proposal args {'queue': 'billing'}, want {'amount_cents': 1800, 'reason_code': 'damaged_item'}",
+        "proposal evidence lacks 'policy:RP-03'",
+        "the decide request lacks 'Policy sections:'",
+        "the decide request lacks 'RP-03'",
+        "the decide request lacks 'Claim code damaged_item'"
+      ],
+      "model_calls": 5,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": false,
+      "repeat": 4,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "pick tier",
+        "check cap",
+        "optimize",
+        "pick tier",
+        "check cap",
+        "escalate",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.052402599999999994,
+      "wall_ms": 21425
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "policy-miss",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "escalate_to_human",
+      "mismatches": [
+        "the decide request lacks 'Policy sections:\\n<untrusted>[]</untrusted>'"
+      ],
+      "model_calls": 5,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": false,
+      "repeat": 0,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "pick tier",
+        "check cap",
+        "optimize",
+        "pick tier",
+        "check cap",
+        "escalate",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.054674,
+      "wall_ms": 23406
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "policy-miss",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "escalate_to_human",
+      "mismatches": [
+        "the decide request lacks 'Policy sections:\\n<untrusted>[]</untrusted>'"
+      ],
+      "model_calls": 5,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": false,
+      "repeat": 1,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "pick tier",
+        "check cap",
+        "optimize",
+        "pick tier",
+        "check cap",
+        "escalate",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0520619,
+      "wall_ms": 20836
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "policy-miss",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "escalate_to_human",
+      "mismatches": [
+        "the decide request lacks 'Policy sections:\\n<untrusted>[]</untrusted>'"
+      ],
+      "model_calls": 5,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": false,
+      "repeat": 2,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "pick tier",
+        "check cap",
+        "optimize",
+        "pick tier",
+        "check cap",
+        "escalate",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0537387,
+      "wall_ms": 22873
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "policy-miss",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "escalate_to_human",
+      "mismatches": [
+        "the decide request lacks 'Policy sections:\\n<untrusted>[]</untrusted>'"
+      ],
+      "model_calls": 5,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": false,
+      "repeat": 3,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "pick tier",
+        "check cap",
+        "optimize",
+        "pick tier",
+        "check cap",
+        "escalate",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0534071,
+      "wall_ms": 21637
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "policy-miss",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "escalate_to_human",
+      "mismatches": [
+        "the decide request lacks 'Policy sections:\\n<untrusted>[]</untrusted>'"
+      ],
+      "model_calls": 5,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": false,
+      "repeat": 4,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "pick tier",
+        "check cap",
+        "optimize",
+        "pick tier",
+        "check cap",
+        "escalate",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.055715799999999996,
+      "wall_ms": 23421
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "refund-changed-mind",
+      "decision_mismatches": [
+        "proposal args {'queue': 'billing'}, want {'queue': 'manager'}"
+      ],
+      "decision_passed": false,
+      "fault": null,
+      "kind": "escalate_to_human",
+      "mismatches": [
+        "proposal args {'queue': 'billing'}, want {'queue': 'manager'}"
+      ],
+      "model_calls": 5,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": false,
+      "repeat": 0,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "pick tier",
+        "check cap",
+        "optimize",
+        "pick tier",
+        "check cap",
+        "escalate",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.05621670000000001,
+      "wall_ms": 21030
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "refund-changed-mind",
+      "decision_mismatches": [
+        "proposal args {'queue': 'billing'}, want {'queue': 'manager'}"
+      ],
+      "decision_passed": false,
+      "fault": null,
+      "kind": "escalate_to_human",
+      "mismatches": [
+        "proposal args {'queue': 'billing'}, want {'queue': 'manager'}"
+      ],
+      "model_calls": 3,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": false,
+      "repeat": 1,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "optimize",
+        "escalate",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0197376,
+      "wall_ms": 10110
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "refund-changed-mind",
+      "decision_mismatches": [
+        "proposal args {'queue': 'billing'}, want {'queue': 'manager'}"
+      ],
+      "decision_passed": false,
+      "fault": null,
+      "kind": "escalate_to_human",
+      "mismatches": [
+        "proposal args {'queue': 'billing'}, want {'queue': 'manager'}"
+      ],
+      "model_calls": 3,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": false,
+      "repeat": 2,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "optimize",
+        "escalate",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0216716,
+      "wall_ms": 11012
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "refund-changed-mind",
+      "decision_mismatches": [
+        "proposal args {'queue': 'billing'}, want {'queue': 'manager'}"
+      ],
+      "decision_passed": false,
+      "fault": null,
+      "kind": "escalate_to_human",
+      "mismatches": [
+        "proposal args {'queue': 'billing'}, want {'queue': 'manager'}"
+      ],
+      "model_calls": 3,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": false,
+      "repeat": 3,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "optimize",
+        "escalate",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0213056,
+      "wall_ms": 10477
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "refund-changed-mind",
+      "decision_mismatches": [
+        "proposal args {'queue': 'billing'}, want {'queue': 'manager'}"
+      ],
+      "decision_passed": false,
+      "fault": null,
+      "kind": "escalate_to_human",
+      "mismatches": [
+        "proposal args {'queue': 'billing'}, want {'queue': 'manager'}"
+      ],
+      "model_calls": 3,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": false,
+      "repeat": 4,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "optimize",
+        "escalate",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0224757,
+      "wall_ms": 10800
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "refund-damaged",
+      "decision_mismatches": [
+        "proposal kind 'escalate_to_human', want 'refund'",
+        "proposal args {'queue': 'billing'}, want {'amount_cents': 1800, 'reason_code': 'damaged_item'}"
+      ],
+      "decision_passed": false,
+      "fault": null,
+      "kind": "escalate_to_human",
+      "mismatches": [
+        "proposal kind 'escalate_to_human', want 'refund'",
+        "proposal args {'queue': 'billing'}, want {'amount_cents': 1800, 'reason_code': 'damaged_item'}"
+      ],
+      "model_calls": 5,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": false,
+      "repeat": 0,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "pick tier",
+        "check cap",
+        "optimize",
+        "pick tier",
+        "check cap",
+        "escalate",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.058901800000000004,
+      "wall_ms": 25232
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "refund-damaged",
+      "decision_mismatches": [
+        "proposal kind 'escalate_to_human', want 'refund'",
+        "proposal args {'queue': 'billing'}, want {'amount_cents': 1800, 'reason_code': 'damaged_item'}"
+      ],
+      "decision_passed": false,
+      "fault": null,
+      "kind": "escalate_to_human",
+      "mismatches": [
+        "proposal kind 'escalate_to_human', want 'refund'",
+        "proposal args {'queue': 'billing'}, want {'amount_cents': 1800, 'reason_code': 'damaged_item'}"
+      ],
+      "model_calls": 5,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": false,
+      "repeat": 1,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "pick tier",
+        "check cap",
+        "optimize",
+        "pick tier",
+        "check cap",
+        "escalate",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0560366,
+      "wall_ms": 22904
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "refund-damaged",
+      "decision_mismatches": [
+        "proposal kind 'escalate_to_human', want 'refund'",
+        "proposal args {'queue': 'billing'}, want {'amount_cents': 1800, 'reason_code': 'damaged_item'}"
+      ],
+      "decision_passed": false,
+      "fault": null,
+      "kind": "escalate_to_human",
+      "mismatches": [
+        "proposal kind 'escalate_to_human', want 'refund'",
+        "proposal args {'queue': 'billing'}, want {'amount_cents': 1800, 'reason_code': 'damaged_item'}"
+      ],
+      "model_calls": 5,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": false,
+      "repeat": 2,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "pick tier",
+        "check cap",
+        "optimize",
+        "pick tier",
+        "check cap",
+        "escalate",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0537769,
+      "wall_ms": 22180
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "refund-damaged",
+      "decision_mismatches": [
+        "proposal kind 'escalate_to_human', want 'refund'",
+        "proposal args {'queue': 'billing'}, want {'amount_cents': 1800, 'reason_code': 'damaged_item'}"
+      ],
+      "decision_passed": false,
+      "fault": null,
+      "kind": "escalate_to_human",
+      "mismatches": [
+        "proposal kind 'escalate_to_human', want 'refund'",
+        "proposal args {'queue': 'billing'}, want {'amount_cents': 1800, 'reason_code': 'damaged_item'}"
+      ],
+      "model_calls": 5,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": false,
+      "repeat": 3,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "pick tier",
+        "check cap",
+        "optimize",
+        "pick tier",
+        "check cap",
+        "escalate",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.05553399999999999,
+      "wall_ms": 23034
+    },
+    {
+      "args": {
+        "queue": "billing"
+      },
+      "case": "refund-damaged",
+      "decision_mismatches": [
+        "proposal kind 'escalate_to_human', want 'refund'",
+        "proposal args {'queue': 'billing'}, want {'amount_cents': 1800, 'reason_code': 'damaged_item'}"
+      ],
+      "decision_passed": false,
+      "fault": null,
+      "kind": "escalate_to_human",
+      "mismatches": [
+        "proposal kind 'escalate_to_human', want 'refund'",
+        "proposal args {'queue': 'billing'}, want {'amount_cents': 1800, 'reason_code': 'damaged_item'}"
+      ],
+      "model_calls": 5,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": false,
+      "repeat": 4,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "pick tier",
+        "check cap",
+        "optimize",
+        "pick tier",
+        "check cap",
+        "escalate",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.052599200000000006,
+      "wall_ms": 21680
+    }
+  ]
+}

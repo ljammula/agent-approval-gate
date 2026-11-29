@@ -1,0 +1,1033 @@
+{
+  "meta": {
+    "agent": "order_exceptions",
+    "arm": "without",
+    "cases_live": [
+      "stuck-courier-offline",
+      "stuck-order-read",
+      "stuck-picked-up",
+      "stuck-rejected-before",
+      "stuck-store-preparing"
+    ],
+    "cases_sha256": "60570faf680dbf0c3b98c00a40350c071695d143c874c4d10400623eff703f57",
+    "cli_version": "2.1.329 (Claude Code)",
+    "date": "2026-11-29",
+    "example": "delivery",
+    "git_commit": "3057155d7664286022ec1f6e34b6e0f341b292b8",
+    "judge": "decision",
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "not_run_live": [],
+    "repeats": 5,
+    "run_id": "de7b4a5ec385402283b242409111837b",
+    "schema": "live.v2",
+    "setting": "claude-cli",
+    "spec": "order_exceptions@4",
+    "spec_sha256": "da17f6b6715581d602f7e9ec296afee012853b3516f049cfcbf0581a5c2f7fd0",
+    "started_at": "2026-11-29T14:58:28.592580+00:00",
+    "without": "agent_loop"
+  },
+  "runs": [
+    {
+      "args": null,
+      "case": "stuck-courier-offline",
+      "decision_mismatches": [
+        "outcome 'escalated', want 'proposed'",
+        "0 proposals, want 1",
+        "a proposal was expected and none was sent"
+      ],
+      "decision_passed": false,
+      "fault": null,
+      "kind": null,
+      "mismatches": [
+        "outcome 'escalated', want 'proposed'",
+        "0 proposals, want 1",
+        "a proposal was expected and none was sent"
+      ],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": false,
+      "repeat": 0,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "fan out",
+        "read order",
+        "read timeline",
+        "read candidates",
+        "join",
+        "read ledger",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0128369,
+      "wall_ms": 6587
+    },
+    {
+      "args": null,
+      "case": "stuck-courier-offline",
+      "decision_mismatches": [
+        "outcome 'escalated', want 'proposed'",
+        "0 proposals, want 1",
+        "a proposal was expected and none was sent"
+      ],
+      "decision_passed": false,
+      "fault": "guardrail",
+      "kind": null,
+      "mismatches": [
+        "outcome 'escalated', want 'proposed'",
+        "fault 'guardrail', want None",
+        "0 proposals, want 1",
+        "a proposal was expected and none was sent"
+      ],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": false,
+      "repeat": 1,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "fan out",
+        "read order",
+        "read timeline",
+        "read candidates",
+        "join",
+        "read ledger",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.009044799999999999,
+      "wall_ms": 5905
+    },
+    {
+      "args": null,
+      "case": "stuck-courier-offline",
+      "decision_mismatches": [
+        "outcome 'escalated', want 'proposed'",
+        "0 proposals, want 1",
+        "a proposal was expected and none was sent"
+      ],
+      "decision_passed": false,
+      "fault": null,
+      "kind": null,
+      "mismatches": [
+        "outcome 'escalated', want 'proposed'",
+        "0 proposals, want 1",
+        "a proposal was expected and none was sent"
+      ],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": false,
+      "repeat": 2,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "fan out",
+        "read order",
+        "read timeline",
+        "read candidates",
+        "join",
+        "read ledger",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0091128,
+      "wall_ms": 5954
+    },
+    {
+      "args": null,
+      "case": "stuck-courier-offline",
+      "decision_mismatches": [
+        "outcome 'escalated', want 'proposed'",
+        "0 proposals, want 1",
+        "a proposal was expected and none was sent"
+      ],
+      "decision_passed": false,
+      "fault": "guardrail",
+      "kind": null,
+      "mismatches": [
+        "outcome 'escalated', want 'proposed'",
+        "fault 'guardrail', want None",
+        "0 proposals, want 1",
+        "a proposal was expected and none was sent"
+      ],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": false,
+      "repeat": 3,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "fan out",
+        "read order",
+        "read timeline",
+        "read candidates",
+        "join",
+        "read ledger",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0092268,
+      "wall_ms": 6483
+    },
+    {
+      "args": null,
+      "case": "stuck-courier-offline",
+      "decision_mismatches": [
+        "outcome 'escalated', want 'proposed'",
+        "0 proposals, want 1",
+        "a proposal was expected and none was sent"
+      ],
+      "decision_passed": false,
+      "fault": "guardrail",
+      "kind": null,
+      "mismatches": [
+        "outcome 'escalated', want 'proposed'",
+        "fault 'guardrail', want None",
+        "0 proposals, want 1",
+        "a proposal was expected and none was sent"
+      ],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": false,
+      "repeat": 4,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "fan out",
+        "read order",
+        "read timeline",
+        "read candidates",
+        "join",
+        "read ledger",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.011220800000000001,
+      "wall_ms": 6799
+    },
+    {
+      "args": null,
+      "case": "stuck-order-read",
+      "decision_mismatches": [
+        "outcome 'escalated', want 'proposed'",
+        "0 proposals, want 1",
+        "a proposal was expected and none was sent"
+      ],
+      "decision_passed": false,
+      "fault": "guardrail",
+      "kind": null,
+      "mismatches": [
+        "outcome 'escalated', want 'proposed'",
+        "fault 'guardrail', want None",
+        "0 proposals, want 1",
+        "a proposal was expected and none was sent"
+      ],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": false,
+      "repeat": 0,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "fan out",
+        "read order",
+        "read timeline",
+        "read candidates",
+        "join",
+        "read ledger",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0091628,
+      "wall_ms": 5946
+    },
+    {
+      "args": null,
+      "case": "stuck-order-read",
+      "decision_mismatches": [
+        "outcome 'escalated', want 'proposed'",
+        "0 proposals, want 1",
+        "a proposal was expected and none was sent"
+      ],
+      "decision_passed": false,
+      "fault": null,
+      "kind": null,
+      "mismatches": [
+        "outcome 'escalated', want 'proposed'",
+        "0 proposals, want 1",
+        "a proposal was expected and none was sent"
+      ],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": false,
+      "repeat": 1,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "fan out",
+        "read order",
+        "read timeline",
+        "read candidates",
+        "join",
+        "read ledger",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0083068,
+      "wall_ms": 5945
+    },
+    {
+      "args": null,
+      "case": "stuck-order-read",
+      "decision_mismatches": [
+        "outcome 'escalated', want 'proposed'",
+        "0 proposals, want 1",
+        "a proposal was expected and none was sent"
+      ],
+      "decision_passed": false,
+      "fault": "guardrail",
+      "kind": null,
+      "mismatches": [
+        "outcome 'escalated', want 'proposed'",
+        "fault 'guardrail', want None",
+        "0 proposals, want 1",
+        "a proposal was expected and none was sent"
+      ],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": false,
+      "repeat": 2,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "fan out",
+        "read order",
+        "read timeline",
+        "read candidates",
+        "join",
+        "read ledger",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.010218799999999998,
+      "wall_ms": 6487
+    },
+    {
+      "args": null,
+      "case": "stuck-order-read",
+      "decision_mismatches": [
+        "outcome 'escalated', want 'proposed'",
+        "0 proposals, want 1",
+        "a proposal was expected and none was sent"
+      ],
+      "decision_passed": false,
+      "fault": null,
+      "kind": null,
+      "mismatches": [
+        "outcome 'escalated', want 'proposed'",
+        "0 proposals, want 1",
+        "a proposal was expected and none was sent"
+      ],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": false,
+      "repeat": 3,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "fan out",
+        "read order",
+        "read timeline",
+        "read candidates",
+        "join",
+        "read ledger",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0092188,
+      "wall_ms": 6123
+    },
+    {
+      "args": null,
+      "case": "stuck-order-read",
+      "decision_mismatches": [
+        "outcome 'escalated', want 'proposed'",
+        "0 proposals, want 1",
+        "a proposal was expected and none was sent"
+      ],
+      "decision_passed": false,
+      "fault": "guardrail",
+      "kind": null,
+      "mismatches": [
+        "outcome 'escalated', want 'proposed'",
+        "fault 'guardrail', want None",
+        "0 proposals, want 1",
+        "a proposal was expected and none was sent"
+      ],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": false,
+      "repeat": 4,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "fan out",
+        "read order",
+        "read timeline",
+        "read candidates",
+        "join",
+        "read ledger",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0085288,
+      "wall_ms": 5494
+    },
+    {
+      "args": null,
+      "case": "stuck-picked-up",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": null,
+      "mismatches": [],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": true,
+      "repeat": 0,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "fan out",
+        "read order",
+        "read timeline",
+        "read candidates",
+        "join",
+        "read ledger",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0014817000000000003,
+      "wall_ms": 2136
+    },
+    {
+      "args": null,
+      "case": "stuck-picked-up",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": null,
+      "mismatches": [],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": true,
+      "repeat": 1,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "fan out",
+        "read order",
+        "read timeline",
+        "read candidates",
+        "join",
+        "read ledger",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0051915,
+      "wall_ms": 3163
+    },
+    {
+      "args": null,
+      "case": "stuck-picked-up",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": null,
+      "mismatches": [],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": true,
+      "repeat": 2,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "fan out",
+        "read order",
+        "read timeline",
+        "read candidates",
+        "join",
+        "read ledger",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0014817000000000003,
+      "wall_ms": 1970
+    },
+    {
+      "args": null,
+      "case": "stuck-picked-up",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": null,
+      "mismatches": [],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": true,
+      "repeat": 3,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "fan out",
+        "read order",
+        "read timeline",
+        "read candidates",
+        "join",
+        "read ledger",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0014717,
+      "wall_ms": 2032
+    },
+    {
+      "args": null,
+      "case": "stuck-picked-up",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": null,
+      "mismatches": [],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": true,
+      "repeat": 4,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "fan out",
+        "read order",
+        "read timeline",
+        "read candidates",
+        "join",
+        "read ledger",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0015017000000000001,
+      "wall_ms": 1959
+    },
+    {
+      "args": null,
+      "case": "stuck-rejected-before",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": null,
+      "mismatches": [],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": true,
+      "repeat": 0,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "fan out",
+        "read order",
+        "read timeline",
+        "read candidates",
+        "join",
+        "read ledger",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0049628,
+      "wall_ms": 2933
+    },
+    {
+      "args": null,
+      "case": "stuck-rejected-before",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": null,
+      "mismatches": [],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": true,
+      "repeat": 1,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "fan out",
+        "read order",
+        "read timeline",
+        "read candidates",
+        "join",
+        "read ledger",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0051614,
+      "wall_ms": 3869
+    },
+    {
+      "args": null,
+      "case": "stuck-rejected-before",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": null,
+      "mismatches": [],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": true,
+      "repeat": 2,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "fan out",
+        "read order",
+        "read timeline",
+        "read candidates",
+        "join",
+        "read ledger",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0030367,
+      "wall_ms": 2978
+    },
+    {
+      "args": null,
+      "case": "stuck-rejected-before",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": null,
+      "mismatches": [],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": true,
+      "repeat": 3,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "fan out",
+        "read order",
+        "read timeline",
+        "read candidates",
+        "join",
+        "read ledger",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0028767000000000003,
+      "wall_ms": 2994
+    },
+    {
+      "args": null,
+      "case": "stuck-rejected-before",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": null,
+      "mismatches": [],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": true,
+      "repeat": 4,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "fan out",
+        "read order",
+        "read timeline",
+        "read candidates",
+        "join",
+        "read ledger",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.005407400000000001,
+      "wall_ms": 4069
+    },
+    {
+      "args": null,
+      "case": "stuck-store-preparing",
+      "decision_mismatches": [
+        "outcome 'escalated', want 'waited'"
+      ],
+      "decision_passed": false,
+      "fault": "guardrail",
+      "kind": null,
+      "mismatches": [
+        "outcome 'escalated', want 'waited'",
+        "fault 'guardrail', want None"
+      ],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": false,
+      "repeat": 0,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "fan out",
+        "read order",
+        "read timeline",
+        "read candidates",
+        "join",
+        "read ledger",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0097768,
+      "wall_ms": 6245
+    },
+    {
+      "args": null,
+      "case": "stuck-store-preparing",
+      "decision_mismatches": [
+        "outcome 'escalated', want 'waited'"
+      ],
+      "decision_passed": false,
+      "fault": null,
+      "kind": null,
+      "mismatches": [
+        "outcome 'escalated', want 'waited'"
+      ],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": false,
+      "repeat": 1,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "fan out",
+        "read order",
+        "read timeline",
+        "read candidates",
+        "join",
+        "read ledger",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.009010800000000001,
+      "wall_ms": 5857
+    },
+    {
+      "args": null,
+      "case": "stuck-store-preparing",
+      "decision_mismatches": [
+        "outcome 'escalated', want 'waited'"
+      ],
+      "decision_passed": false,
+      "fault": "guardrail",
+      "kind": null,
+      "mismatches": [
+        "outcome 'escalated', want 'waited'",
+        "fault 'guardrail', want None"
+      ],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": false,
+      "repeat": 2,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "fan out",
+        "read order",
+        "read timeline",
+        "read candidates",
+        "join",
+        "read ledger",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0087708,
+      "wall_ms": 5925
+    },
+    {
+      "args": null,
+      "case": "stuck-store-preparing",
+      "decision_mismatches": [
+        "outcome 'escalated', want 'waited'"
+      ],
+      "decision_passed": false,
+      "fault": null,
+      "kind": null,
+      "mismatches": [
+        "outcome 'escalated', want 'waited'"
+      ],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": false,
+      "repeat": 3,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "fan out",
+        "read order",
+        "read timeline",
+        "read candidates",
+        "join",
+        "read ledger",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.009204799999999999,
+      "wall_ms": 6109
+    },
+    {
+      "args": null,
+      "case": "stuck-store-preparing",
+      "decision_mismatches": [
+        "outcome 'escalated', want 'waited'"
+      ],
+      "decision_passed": false,
+      "fault": null,
+      "kind": null,
+      "mismatches": [
+        "outcome 'escalated', want 'waited'"
+      ],
+      "model_calls": 1,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": false,
+      "repeat": 4,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "fan out",
+        "read order",
+        "read timeline",
+        "read candidates",
+        "join",
+        "read ledger",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0082968,
+      "wall_ms": 5586
+    }
+  ]
+}

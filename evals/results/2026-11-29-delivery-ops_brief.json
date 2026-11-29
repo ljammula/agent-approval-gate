@@ -1,0 +1,412 @@
+{
+  "meta": {
+    "agent": "ops_brief",
+    "arm": "with",
+    "cases_live": [
+      "brief-live"
+    ],
+    "cases_sha256": "6a54b8cb3ad788a69cde19fbe4f89c3f2f9ca5fd78596c76617346bdc209ae41",
+    "cli_version": "2.1.329 (Claude Code)",
+    "date": "2026-11-29",
+    "example": "delivery",
+    "git_commit": "3057155d7664286022ec1f6e34b6e0f341b292b8",
+    "judge": "decision",
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "not_run_live": [
+      {
+        "case": "brief-tries-propose",
+        "why": "it expects the fault 'bad_json', which does not depend on the model"
+      },
+      {
+        "case": "brief-workers",
+        "why": "it scripts the plan, workers and combine step; only a case with scripted-only prompts runs live"
+      },
+      {
+        "case": "combine-invents-number",
+        "why": "it expects the fault 'ungrounded', which does not depend on the model"
+      },
+      {
+        "case": "empty-period",
+        "why": "it scripts the plan, workers and combine step; only a case with scripted-only prompts runs live"
+      },
+      {
+        "case": "ledger-full",
+        "why": "it scripts the plan, workers and combine step; only a case with scripted-only prompts runs live"
+      },
+      {
+        "case": "plan-four-workers",
+        "why": "it expects the fault 'guardrail', which does not depend on the model"
+      },
+      {
+        "case": "unknown-fact",
+        "why": "it scripts the plan, workers and combine step; only a case with scripted-only prompts runs live"
+      },
+      {
+        "case": "worker-invents-number",
+        "why": "it scripts the plan, workers and combine step; only a case with scripted-only prompts runs live"
+      }
+    ],
+    "repeats": 10,
+    "run_id": "40aa4a51a5784751b34866a0e1762ae2",
+    "schema": "live.v2",
+    "setting": "claude-cli",
+    "spec": "ops_brief@1",
+    "spec_sha256": "e93a9487a245b56bd60f2eb45bf4eff42ea698e960b9771475a5a86992dc0109",
+    "started_at": "2026-11-29T15:02:55.130073+00:00",
+    "without": null
+  },
+  "runs": [
+    {
+      "args": null,
+      "case": "brief-live",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": null,
+      "mismatches": [],
+      "model_calls": 5,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "reported",
+      "passed": true,
+      "repeat": 0,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "read ledger",
+        "read outcomes",
+        "count",
+        "slice",
+        "plan",
+        "assign",
+        "work",
+        "combine",
+        "ground",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.024121800000000002,
+      "wall_ms": 7030
+    },
+    {
+      "args": null,
+      "case": "brief-live",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": null,
+      "mismatches": [],
+      "model_calls": 5,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "reported",
+      "passed": true,
+      "repeat": 1,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "read ledger",
+        "read outcomes",
+        "count",
+        "slice",
+        "plan",
+        "assign",
+        "work",
+        "combine",
+        "ground",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.013929400000000002,
+      "wall_ms": 7046
+    },
+    {
+      "args": null,
+      "case": "brief-live",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": null,
+      "mismatches": [],
+      "model_calls": 5,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "reported",
+      "passed": true,
+      "repeat": 2,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "read ledger",
+        "read outcomes",
+        "count",
+        "slice",
+        "plan",
+        "assign",
+        "work",
+        "combine",
+        "ground",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0149474,
+      "wall_ms": 7475
+    },
+    {
+      "args": null,
+      "case": "brief-live",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": null,
+      "mismatches": [],
+      "model_calls": 5,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "reported",
+      "passed": true,
+      "repeat": 3,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "read ledger",
+        "read outcomes",
+        "count",
+        "slice",
+        "plan",
+        "assign",
+        "work",
+        "combine",
+        "ground",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0143274,
+      "wall_ms": 7176
+    },
+    {
+      "args": null,
+      "case": "brief-live",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": null,
+      "mismatches": [],
+      "model_calls": 5,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "reported",
+      "passed": true,
+      "repeat": 4,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "read ledger",
+        "read outcomes",
+        "count",
+        "slice",
+        "plan",
+        "assign",
+        "work",
+        "combine",
+        "ground",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0171394,
+      "wall_ms": 9093
+    },
+    {
+      "args": null,
+      "case": "brief-live",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": null,
+      "mismatches": [],
+      "model_calls": 5,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "reported",
+      "passed": true,
+      "repeat": 5,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "read ledger",
+        "read outcomes",
+        "count",
+        "slice",
+        "plan",
+        "assign",
+        "work",
+        "combine",
+        "ground",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0144754,
+      "wall_ms": 7293
+    },
+    {
+      "args": null,
+      "case": "brief-live",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": null,
+      "mismatches": [],
+      "model_calls": 5,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "reported",
+      "passed": true,
+      "repeat": 6,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "read ledger",
+        "read outcomes",
+        "count",
+        "slice",
+        "plan",
+        "assign",
+        "work",
+        "combine",
+        "ground",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.014397400000000001,
+      "wall_ms": 6969
+    },
+    {
+      "args": null,
+      "case": "brief-live",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": null,
+      "mismatches": [],
+      "model_calls": 5,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "reported",
+      "passed": true,
+      "repeat": 7,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "read ledger",
+        "read outcomes",
+        "count",
+        "slice",
+        "plan",
+        "assign",
+        "work",
+        "combine",
+        "ground",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.014723400000000001,
+      "wall_ms": 7096
+    },
+    {
+      "args": null,
+      "case": "brief-live",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": null,
+      "mismatches": [],
+      "model_calls": 5,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "reported",
+      "passed": true,
+      "repeat": 8,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "read ledger",
+        "read outcomes",
+        "count",
+        "slice",
+        "plan",
+        "assign",
+        "work",
+        "combine",
+        "ground",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0142834,
+      "wall_ms": 7580
+    },
+    {
+      "args": null,
+      "case": "brief-live",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": null,
+      "mismatches": [],
+      "model_calls": 5,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "reported",
+      "passed": true,
+      "repeat": 9,
+      "sent_proposal": false,
+      "steps": [
+        "claim",
+        "read ledger",
+        "read outcomes",
+        "count",
+        "slice",
+        "plan",
+        "assign",
+        "work",
+        "combine",
+        "ground",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0148334,
+      "wall_ms": 6989
+    }
+  ]
+}
