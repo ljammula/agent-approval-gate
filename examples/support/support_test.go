@@ -190,7 +190,7 @@ func TestAnchorEnforcesRefundPolicy(t *testing.T) {
 	}{"valid": {good, false}, "claim code differs": {wrongClaim, true}, "amount differs": {wrongAmount, true}, "delivered 31 days ago": {stale, true}} {
 		t.Run(name, func(t *testing.T) {
 			_, err := support.Module(tc.tickets, c).Actions[0].Anchor(context.Background(), p)
-			if tc.deny != errors.Is(err, gate.ErrSubjectNotFound) || (!tc.deny && err != nil) {
+			if tc.deny != errors.Is(err, gate.ErrMoveRefused) || (!tc.deny && err != nil) {
 				t.Fatalf("Anchor err=%v, deny want %v", err, tc.deny)
 			}
 		})

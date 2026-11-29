@@ -97,13 +97,6 @@ func integral(v any) (int, bool) {
 var claimCodes = map[string]bool{"damaged_item": true, "not_delivered": true, "wrong_item": true, "changed_mind": true, "other": true}
 var refundableClaims = map[string]bool{"damaged_item": true, "not_delivered": true, "wrong_item": true}
 
-// policyDenial is an Anchor refusal the gate stores as a denial: the gate denies on
-// ErrSubjectNotFound, and the text is the policy reason.
-type policyDenial string
-
-func (d policyDenial) Error() string        { return string(d) }
-func (d policyDenial) Is(target error) bool { return target == gate.ErrSubjectNotFound }
-
 func (a action) Anchor(ctx context.Context, p gate.Proposal) (gate.Proposal, error) {
 	t, err := a.tickets.Get(ctx, p.Subject.ID)
 	if err != nil {
@@ -114,17 +107,17 @@ func (a action) Anchor(ctx context.Context, p gate.Proposal) (gate.Proposal, err
 	}
 	amount, _ := integral(p.Args["amount_cents"])
 	if reason, _ := p.Args["reason_code"].(string); reason != t.ClaimCode {
-		return p, policyDenial("reason_code must equal the ticket claim_code")
+		return p, gate.Refused("reason_code must equal the ticket claim_code")
 	}
 	if amount != t.RequestedCents {
-		return p, policyDenial("amount_cents must equal the ticket requested_cents")
+		return p, gate.Refused("amount_cents must equal the ticket requested_cents")
 	}
 	o, err := a.tickets.Order(ctx, t.OrderID)
 	if err != nil {
 		return p, gate.ErrSubjectNotFound
 	}
 	if a.clock.Now().Sub(o.DeliveredAt) > RefundWindow {
-		return p, policyDenial("order was delivered more than 30 days ago")
+		return p, gate.Refused("order was delivered more than 30 days ago")
 	}
 	return p, nil
 }

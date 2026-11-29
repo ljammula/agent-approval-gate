@@ -101,7 +101,7 @@ func (g *Gate) propose(ctx context.Context, by Principal, p Proposal) (Intervent
 	}
 	anchored, err := g.kinds[p.Kind].Anchor(ctx, p)
 	switch {
-	case errors.Is(err, ErrSubjectNotFound):
+	case errors.Is(err, ErrSubjectNotFound), errors.Is(err, ErrMoveRefused):
 		return g.storeDenied(ctx, iv, err.Error())
 	case err != nil:
 		return Intervention{}, err
