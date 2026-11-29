@@ -413,6 +413,7 @@ func TestListFiltersOrderAndLimit(t *testing.T) {
 		"proposer":    {gate.Filter{ProposedBy: "agent-1"}, 3},
 		"no proposer": {gate.Filter{ProposedBy: "agent-2"}, 0},
 		"since":       {gate.Filter{Since: start.Add(time.Minute)}, 2},
+		"until":       {gate.Filter{Until: start.Add(time.Minute)}, 1},
 		"limit":       {gate.Filter{Limit: 2}, 2},
 		"limit zero":  {gate.Filter{Limit: 0}, 3},
 		"limit big":   {gate.Filter{Limit: 100000}, 3},

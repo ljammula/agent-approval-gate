@@ -264,6 +264,8 @@ func contractListFilters(t *testing.T, s gate.Store) {
 		{"subject", gate.Filter{Subject: &w1}, []uuid.UUID{a.ID}},
 		{"proposer", gate.Filter{ProposedBy: "a1"}, []uuid.UUID{c.ID, a.ID}},
 		{"since keeps the boundary", gate.Filter{Since: b.CreatedAt}, []uuid.UUID{c.ID, b.ID}},
+		{"until leaves out the boundary", gate.Filter{Until: b.CreatedAt}, []uuid.UUID{a.ID}},
+		{"since and until make a half-open window", gate.Filter{Since: a.CreatedAt, Until: c.CreatedAt}, []uuid.UUID{b.ID, a.ID}},
 		{"combined", gate.Filter{ProposedBy: "a1", Kind: "reset", Since: c.CreatedAt}, []uuid.UUID{c.ID}},
 		{"none", gate.Filter{Kind: "unknown"}, []uuid.UUID{}},
 	}

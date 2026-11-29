@@ -121,6 +121,9 @@ func listWhere(f gate.Filter) (string, []any) {
 	if !f.Since.IsZero() {
 		add("created_at >= $%d", micro(f.Since))
 	}
+	if !f.Until.IsZero() {
+		add("created_at < $%d", micro(f.Until))
+	}
 	if len(conds) == 0 {
 		return "", args
 	}

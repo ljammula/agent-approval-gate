@@ -193,14 +193,16 @@ func TestBuildOffersListOutcomesOnlyToAnAgentThatListsItAndServesOutcomesOverHTT
 	}
 }
 
-func TestBuildRefusesAModuleToolNamedListOutcomes(t *testing.T) {
-	rig := apitest.NewRig(t)
-	clash := mcpapi.Tool{Name: mcpapi.ListOutcomesName, InputSchema: map[string]any{"type": "object"},
-		Handle: func(context.Context, gate.Principal, json.RawMessage) (any, error) { return nil, nil }}
-	m := Module{Actions: []gate.ActionKind{rig.Kind}, Tools: []mcpapi.Tool{clash}}
-	_, err := Build(dbtest.NewPool(t), rig.Tokens, rig.Clock, m, rig.Tokens)
-	if err == nil || !strings.Contains(err.Error(), mcpapi.ListOutcomesName) {
-		t.Errorf("Build with a clashing tool = %v, want an error naming %s", err, mcpapi.ListOutcomesName)
+func TestBuildRefusesAModuleToolNamedLikeAnAppTool(t *testing.T) {
+	for _, name := range []string{mcpapi.ListOutcomesName, mcpapi.ListLedgerName} {
+		rig := apitest.NewRig(t)
+		clash := mcpapi.Tool{Name: name, InputSchema: map[string]any{"type": "object"},
+			Handle: func(context.Context, gate.Principal, json.RawMessage) (any, error) { return nil, nil }}
+		m := Module{Actions: []gate.ActionKind{rig.Kind}, Tools: []mcpapi.Tool{clash}}
+		_, err := Build(dbtest.NewPool(t), rig.Tokens, rig.Clock, m, rig.Tokens)
+		if err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("Build with a clashing tool = %v, want an error naming %s", err, name)
+		}
 	}
 }
 
