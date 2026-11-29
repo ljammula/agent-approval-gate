@@ -86,7 +86,7 @@ def test_the_newest_file_per_example_wins(tmp_path: Path) -> None:
     for name, d in [("2026-11-26-support.json", doc(date="2026-11-26")), ("2026-11-27-support.json", doc()),
                     ("2026-11-27-delivery.json", doc("delivery"))]:  # fmt: skip
         (tmp_path / name).write_text(json.dumps(d))
-    found = load.newest_per_example(tmp_path)
+    found = load.newest_with_arms(tmp_path)
     assert [(p.name, d["meta"]["example"]) for p, d in found] == [
         ("2026-11-27-delivery.json", "delivery"),
         ("2026-11-27-support.json", "support"),

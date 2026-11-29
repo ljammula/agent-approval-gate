@@ -4,6 +4,18 @@
     "with": 1,
     "without": 0.5,
     "better": "higher",
-    "n": 5
+    "n": 5,
+    "verdict": "win",
+    "cost_with": null,
+    "cost_without": 0.1,
+    "p95_with_ms": 1000,
+    "p95_without_ms": 900,
+    "cases": [
+      "c1"
+    ],
+    "sources": {
+      "with": "evals/results/with.json",
+      "without": "evals/results/without.json"
+    }
   }
 }

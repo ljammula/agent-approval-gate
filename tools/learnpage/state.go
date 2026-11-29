@@ -21,21 +21,32 @@ const (
 
 const resultsFile = "evals/results/patterns.json"
 
-// Measurement is one entry of evals/results/patterns.json, keyed by unit id.
-type Measurement struct {
-	Metric  string  `json:"metric"`
-	With    float64 `json:"with"`
-	Without float64 `json:"without"`
-	Better  string  `json:"better"` // "higher" or "lower"
-	N       int     `json:"n"`
+// ResultFiles are the two result files of a with/without pair, relative to the repo root.
+type ResultFiles struct {
+	With    string `json:"with"`
+	Without string `json:"without"`
 }
 
-// Loss is true when the pattern did worse than its baseline.
+// Measurement is one entry of evals/results/patterns.json, keyed by unit id. The file is written by
+// tools/evalsreport and never by hand; the numbers can be recomputed from Sources.
+type Measurement struct {
+	Metric       string      `json:"metric"`
+	With         float64     `json:"with"`
+	Without      float64     `json:"without"`
+	Better       string      `json:"better"` // "higher" or "lower"
+	N            int         `json:"n"`
+	Verdict      string      `json:"verdict"` // "win", "loss" or "tie"
+	CostWith     *float64    `json:"cost_with"`
+	CostWithout  *float64    `json:"cost_without"`
+	P95WithMs    int         `json:"p95_with_ms"`
+	P95WithoutMs int         `json:"p95_without_ms"`
+	Cases        []string    `json:"cases"`
+	Sources      ResultFiles `json:"sources"`
+}
+
+// Loss is true when the verdict is a loss: worse on the decision, or equal and dearer.
 func (m Measurement) Loss() bool {
-	if m.Better == "lower" {
-		return m.With > m.Without
-	}
-	return m.With < m.Without
+	return m.Verdict == "loss"
 }
 
 // UnitState is the derived state plus what the page may link.
@@ -83,7 +94,7 @@ func DeriveState(root string, u Unit, results map[string]Measurement) UnitState 
 	if st.CodeLive && st.EvalLive {
 		st.State = StateImplemented
 	}
-	if m, ok := results[u.ID]; ok && st.State == StateImplemented {
+	if m, ok := results[u.ID]; ok && st.State == StateImplemented && sourcesExist(root, m) {
 		st.State = StateMeasured
 		st.Result = &m
 		st.Loss = m.Loss()
@@ -91,7 +102,12 @@ func DeriveState(root string, u Unit, results map[string]Measurement) UnitState 
 	return st
 }
 
-var measurementRequired = []string{"metric", "with", "without", "better", "n"}
+var measurementRequired = []string{
+	"metric", "with", "without", "better", "n", "verdict", "cost_with", "cost_without",
+	"p95_with_ms", "p95_without_ms", "cases", "sources",
+}
+
+var verdicts = map[string]bool{"win": true, "loss": true, "tie": true}
 
 // resultProblems checks every entry of the results file: a known, implemented unit and an honest shape.
 func resultProblems(root string, known func(id string) (Unit, bool)) []string {
@@ -138,8 +154,14 @@ func entryProblems(root, id string, entry json.RawMessage, known func(string) (U
 	if m.N <= 0 {
 		p = append(p, fmt.Sprintf("%s: n must be greater than 0", where))
 	}
+	if !verdicts[m.Verdict] {
+		p = append(p, fmt.Sprintf("%s: verdict %q must be win, loss or tie", where, m.Verdict))
+	}
+	if len(m.Cases) == 0 {
+		p = append(p, fmt.Sprintf("%s: cases must name at least one case", where))
+	}
 	if st := DeriveState(root, u, nil); st.State != StateImplemented {
 		p = append(p, fmt.Sprintf("%s is measured but not implemented (code and eval files must exist)", where))
 	}
-	return p
+	return append(p, sourceProblems(root, where, id, m)...)
 }

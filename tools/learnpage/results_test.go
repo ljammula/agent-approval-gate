@@ -1,0 +1,164 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const (
+	withFile    = "evals/results/2026-11-30-support-triage.json"
+	withoutFile = "evals/results/2026-11-30-support-triage-without-beta.json"
+)
+
+func f64(v float64) *float64 { return &v }
+
+// pairMeasurement is the entry tools/evalsreport writes for a pair of n=10 runs of case c1.
+func pairMeasurement(verdict string, with, without float64) Measurement {
+	return Measurement{
+		Metric: "decision passes", With: with, Without: without, Better: "higher", N: 10, Verdict: verdict,
+		CostWith: f64(0.1), CostWithout: nil, P95WithMs: 1200, P95WithoutMs: 900, Cases: []string{"c1"},
+		Sources: ResultFiles{With: withFile, Without: withoutFile},
+	}
+}
+
+// resultDoc is a live.v2 file with 10 runs of c1, `passes` of them passing on the decision (and failing
+// the strict pass, so a reader that took the wrong field would count differently), and one run of c2.
+func resultDoc(without *string, passes int) map[string]any {
+	runs := []map[string]any{{"case": "c2", "passed": true, "decision_passed": true}}
+	for i := 0; i < 10; i++ {
+		runs = append(runs, map[string]any{"case": "c1", "passed": false, "decision_passed": i < passes})
+	}
+	return map[string]any{"meta": map[string]any{"without": without, "schema": "live.v2"}, "runs": runs}
+}
+
+func writeJSON(t *testing.T, root, rel string, v any) {
+	t.Helper()
+	data, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, rel)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// writePair writes both result files for unit id, with `with` and `without` decision passes of c1.
+func writePair(t *testing.T, root, id string, with, without int) {
+	t.Helper()
+	writeJSON(t, root, withFile, resultDoc(nil, with))
+	writeJSON(t, root, withoutFile, resultDoc(&id, without))
+}
+
+func writeEntry(t *testing.T, root string, m Measurement) {
+	t.Helper()
+	writeJSON(t, root, "evals/results/patterns.json", map[string]Measurement{"beta": m})
+}
+
+func TestAMeasuredPairPassesTheCheckAndRendersVerdictAndLinks(t *testing.T) {
+	root := copyTree(t, "testdata/good")
+	writePair(t, root, "beta", 9, 6)
+	writeEntry(t, root, pairMeasurement("win", 9, 6))
+	if code := run(root, false, os.Stdout, os.Stderr); code != 0 {
+		t.Fatalf("build exit %d", code)
+	}
+	if code, msg := runCheck(t, root); code != 0 {
+		t.Fatalf("check exit %d: %s", code, msg)
+	}
+	lesson, err := os.ReadFile(filepath.Join(root, "docs/patterns/beta.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"State: **measured**", "with 9, without 6", "a win", "Cost per task: with $0.1000, without n/a", "[with](../../" + withFile + ")", "[without](../../" + withoutFile + ")"} {
+		if !strings.Contains(string(lesson), want) {
+			t.Errorf("lesson lacks %q:\n%s", want, lesson)
+		}
+	}
+}
+
+func TestResultEntryChecks(t *testing.T) {
+	good := "beta"
+	other := "alpha"
+	cases := []struct {
+		name  string
+		setup func(t *testing.T, root string) Measurement
+		want  string
+	}{
+		{"source_missing", func(t *testing.T, root string) Measurement {
+			writeJSON(t, root, withFile, resultDoc(nil, 9))
+			return pairMeasurement("win", 9, 6)
+		}, `sources.without "` + withoutFile + `" is not a file in the repo`},
+		{"source_outside_repo", func(t *testing.T, root string) Measurement {
+			m := pairMeasurement("win", 9, 6)
+			m.Sources.With = "../outside.json"
+			writeJSON(t, root, withoutFile, resultDoc(&good, 6))
+			return m
+		}, `sources.with "../outside.json" is not a file in the repo`},
+		{"without_names_another_unit", func(t *testing.T, root string) Measurement {
+			writeJSON(t, root, withFile, resultDoc(nil, 9))
+			writeJSON(t, root, withoutFile, resultDoc(&other, 6))
+			return pairMeasurement("win", 9, 6)
+		}, `sources.without must have meta.without "beta"`},
+		{"with_is_a_without_arm", func(t *testing.T, root string) Measurement {
+			writeJSON(t, root, withFile, resultDoc(&good, 9))
+			writeJSON(t, root, withoutFile, resultDoc(&good, 6))
+			return pairMeasurement("win", 9, 6)
+		}, "sources.with is a without arm"},
+		{"with_count_differs", func(t *testing.T, root string) Measurement {
+			writePair(t, root, "beta", 9, 6)
+			return pairMeasurement("win", 10, 6)
+		}, "the sources pass 9 with and 6 without, the entry says 10 and 6"},
+		{"without_count_differs", func(t *testing.T, root string) Measurement {
+			writePair(t, root, "beta", 9, 6)
+			return pairMeasurement("win", 9, 5)
+		}, "the sources pass 9 with and 6 without, the entry says 9 and 5"},
+		{"n_differs", func(t *testing.T, root string) Measurement {
+			writePair(t, root, "beta", 9, 6)
+			m := pairMeasurement("win", 9, 6)
+			m.N = 5
+			return m
+		}, "n is 5 but the sources hold 10 runs with and 10 without of its cases"},
+		{"bad_verdict", func(t *testing.T, root string) Measurement {
+			writePair(t, root, "beta", 9, 6)
+			return pairMeasurement("victory", 9, 6)
+		}, `verdict "victory" must be win, loss or tie`},
+		{"no_cases", func(t *testing.T, root string) Measurement {
+			writePair(t, root, "beta", 9, 6)
+			m := pairMeasurement("win", 9, 6)
+			m.Cases = nil
+			return m
+		}, "cases must name at least one case"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			root := copyTree(t, "testdata/good")
+			writeEntry(t, root, c.setup(t, root))
+			code, msg := runCheck(t, root)
+			if code != 1 || !strings.Contains(msg, c.want) {
+				t.Fatalf("exit %d, output %q does not contain %q", code, msg, c.want)
+			}
+		})
+	}
+}
+
+func TestAnOldShapedEntryIsRefused(t *testing.T) {
+	root := copyTree(t, "testdata/good")
+	old := `{"beta": {"metric": "m", "with": 1, "without": 0.5, "better": "higher", "n": 5}}`
+	if err := os.MkdirAll(filepath.Join(root, "evals/results"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "evals/results/patterns.json"), []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, msg := runCheck(t, root)
+	if code != 1 || !strings.Contains(msg, fmt.Sprintf("missing required field %q", "verdict")) {
+		t.Fatalf("exit %d: %s", code, msg)
+	}
+}

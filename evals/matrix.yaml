@@ -1,0 +1,31 @@
+# The live with/without runs `make evals-patterns` makes (design 19). Live only: it is never part of `make verify`.
+#
+# Per agent: one "with" run over the agent's whole live selection, and one "without" run per pattern over the
+# probe cases listed here. The with-arm figures of a pattern are the same cases filtered from the with file.
+# Both arms run the same cases, each with its own `expect`, and are judged on the decision only.
+# `repeats` is runs per case; `make evals-patterns REPEATS=N` overrides it for every agent.
+#
+# Probe cases that a later phase must not edit: probe-thin-evidence, probe-near-limit,
+# probe-near-limit-unclear (frozen in phase 19a).
+repeats: 5
+agents:
+  - dir: examples/support/agents/ticket_triage
+    without:
+      prompt_chain: [refund-injection, claim-mismatch, refund-damaged]
+      retrieval: [policy-cited, policy-miss, refund-damaged, refund-changed-mind]
+      reflection: [refund-damaged, refund-prior-refund, probe-thin-evidence]
+      reasoning: [refund-over-limit, probe-near-limit, probe-near-limit-unclear]
+      # `resource_aware` off also drops the tiers, so its baseline runs every step on the small model: the
+      # comparison is confounded and the report says so.
+      resource_aware: [policy-cited, policy-miss, refund-damaged, refund-changed-mind]
+  - dir: examples/delivery/agents/order_exceptions
+    without:
+      planning: &stuck [stuck-courier-offline, stuck-order-read, stuck-picked-up, stuck-rejected-before, stuck-store-preparing]
+      agent_loop: *stuck
+      memory: [stuck-rejected-before, stuck-picked-up, stuck-order-read]
+      # The tools are in-memory fakes, so both arms take the same time: expect a tie, and the report says so.
+      parallelization: [candidates-timeout, unassigned-assign]
+  - dir: examples/delivery/agents/ops_brief
+    repeats: 10
+    without:
+      orchestrator_workers: [brief-live]

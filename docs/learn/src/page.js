@@ -226,11 +226,17 @@
     return live ? h('a', { href: '../../' + file }, file) : h('span', { 'class': 'pending' }, file + ' (phase ' + phase + ')');
   }
 
+  var VERDICTS = { win: 'A win: better than the baseline.', loss: 'A loss: the pattern did worse than its baseline.', tie: 'A tie: no clear difference from the baseline.' };
+
+  function usd(c) { return c === null ? 'n/a' : '$' + c.toFixed(4); }
+
   function renderResult(u) {
     if (!u.result) { return null; }
     var r = u.result;
-    var text = r.metric + ' over ' + r.n + ' runs: with ' + r.with + ', without ' + r.without + (u.loss ? '. A loss: the pattern did worse than its baseline.' : '.');
-    return h('div', { 'class': 'measured-box' + (u.loss ? ' loss' : '') }, text);
+    var text = r.metric + ' over ' + r.n + ' runs of ' + r.cases.length + ' cases: with ' + r.with + ', without ' + r.without + '. ' + VERDICTS[r.verdict] +
+      ' Cost per task: with ' + usd(r.cost_with) + ', without ' + usd(r.cost_without) + '. ';
+    return h('div', { 'class': 'measured-box' + (u.loss ? ' loss' : '') }, text,
+      h('a', { href: '../../' + r.sources.with }, 'with'), ' ', h('a', { href: '../../' + r.sources.without }, 'without'));
   }
 
   function renderLinks(u) {

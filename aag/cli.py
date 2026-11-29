@@ -21,7 +21,7 @@ from aag.adapters.clock import SystemClock
 from aag.adapters.mcp_http import McpClient, McpGate, McpTools
 from aag.adapters.scripted import ScriptedModel
 from aag.evals import case as cases
-from aag.evals import live, runner
+from aag.evals import live, provenance, runner
 from aag.ports.model import Model
 from aag.ports.trace import TraceSink
 from aag.ports.types import Spec
@@ -70,6 +70,14 @@ def parser() -> argparse.ArgumentParser:
     e.add_argument("--repeats", type=int, default=5, help="live runs per case (default 5)")
     e.add_argument("--json", type=Path, dest="json_out", help="write the live runs to this file")
     e.add_argument("--case", help="run only this case")
+    e.add_argument("--cases", help="run only these cases, a comma-separated list; each must run live")
+    e.add_argument(
+        "--judge",
+        choices=live.JUDGES,
+        default="strict",
+        help="what a live run passes on: strict, the scripted run's whole comparison (default), or "
+        "decision, the outcome, proposal count, kind, args and report body",
+    )
     e.add_argument(
         "--without", metavar="PATTERN", help="switch one pattern off, and run each case's `without` entry"
     )
@@ -150,42 +158,64 @@ def example_name(agent_dir: Path) -> str:
     return parts[-3] if len(parts) >= 3 and parts[-2] == "agents" else parts[-1]
 
 
-def print_run(run: live.LiveRun) -> None:
-    mark = "ok  " if run.passed else "FAIL"
+def print_run(run: live.LiveRun, judge: str = "strict") -> None:
+    mark = "ok  " if run.passed_under(judge) else "FAIL"
     print(f"{mark} {run.case} #{run.repeat + 1} {run.outcome} {run.wall_ms} ms")
 
 
+def requested_cases(args: argparse.Namespace) -> list[str] | None:
+    """The case names `--case` and `--cases` ask for, or None for every case."""
+    names = [n.strip() for n in (args.cases or "").split(",") if n.strip()]
+    if args.case:
+        names.append(args.case)
+    return names or None
+
+
+def select_live(spec: Spec, loaded: list[cases.Case], names: list[str] | None) -> live.Selection:
+    """The cases to run live, chosen from the spec as it is with every pattern on. A case that is asked
+    for by name and does not run live is an error: a quiet drop would make the arms of a pair differ."""
+    known = {c.name for c in loaded}
+    if names and (unknown := sorted(set(names) - known)):
+        raise ValueError(f"no case named {', '.join(map(repr, unknown))}")
+    selection = live.select(
+        loaded, names, chained=spec.chain is not None, orchestrated=spec.orchestrate is not None
+    )
+    if names and (dropped := [f"{n}: {why}" for n, why in selection.skipped]):
+        raise ValueError("case not run live: " + "; ".join(dropped))
+    if not selection.live:
+        reasons = "; ".join(f"{name}: {why}" for name, why in selection.skipped)
+        raise ValueError(f"no case runs live, every case is not run live ({reasons})")
+    return selection
+
+
 async def eval_live(args: argparse.Namespace) -> int:
-    """Run the cases a model decides on the CLI model AAG_MODEL names (default claude-cli)."""
+    """Run the cases a model decides on the CLI model AAG_MODEL names (default claude-cli).
+
+    With `--without P` the cases are the ones the with-spec selects and each keeps its own `expect`;
+    only the spec has the pattern off, so both arms of a pair run the same task against the same bar."""
     if args.repeats < 1:
         raise ValueError("--repeats must be at least 1")
     setting = os.environ.get("AAG_MODEL") or "claude-cli"
     model, probe = recording.live_model(setting)
-    spec, loaded = ablate(
-        spec_mod.load(args.agent_dir / "spec.yaml"), cases.load_dir(args.agent_dir / "evals"), args.without
-    )
-    selection = live.select(
-        loaded, args.case, chained=spec.chain is not None, orchestrated=spec.orchestrate is not None
-    )
-    if args.case and not selection.live and not selection.skipped:
-        raise ValueError(f"no case named {args.case!r}")
-    if not selection.live:
-        reasons = "; ".join(f"{name}: {why}" for name, why in selection.skipped)
-        raise ValueError(f"no case runs live, every case is not run live ({reasons})")
+    with_spec = spec_mod.load(args.agent_dir / "spec.yaml")
+    loaded = cases.load_dir(args.agent_dir / "evals")
+    selection = select_live(with_spec, loaded, requested_cases(args))
+    spec = with_spec if args.without is None else patterns.without(with_spec, args.without)
     print(f"live: {', '.join(c.name for c in selection.live) or 'none'}")
     for name, why in selection.skipped:
         print(f"not run live: {name} ({why})")
+    prov = provenance.collect(args.agent_dir, setting)
     runs = await live.run_live(
         spec, selection, model, probe, repeats=args.repeats, make_clock=SystemClock,
-        on_run=print_run,
+        on_run=lambda run: print_run(run, args.judge),
     )  # fmt: skip
-    passed = sum(1 for r in runs if r.passed)
+    passed = sum(1 for r in runs if r.passed_under(args.judge))
     print(f"{passed} of {len(runs)} runs passed")
     if args.json_out:
         doc = live.document(
             date=datetime.now(UTC).date().isoformat(), example=example_name(args.agent_dir),
             agent=spec.name, setting=setting, repeats=args.repeats, selection=selection, runs=runs,
-            without=args.without, spec=spec.ref,
+            without=args.without, spec=spec.ref, judge=args.judge, provenance=prov,
         )  # fmt: skip
         args.json_out.parent.mkdir(parents=True, exist_ok=True)
         args.json_out.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n")

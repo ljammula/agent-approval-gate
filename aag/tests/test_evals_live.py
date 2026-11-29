@@ -149,7 +149,8 @@ async def test_the_json_document_has_meta_not_run_live_and_every_run() -> None:
     assert len(doc["runs"]) == 4
     assert set(doc["runs"][0]) == {
         "case", "repeat", "passed", "mismatches", "outcome", "kind", "args", "sent_proposal",
-        "total_cost_usd", "models", "wall_ms",
+        "total_cost_usd", "models", "wall_ms", "fault", "steps", "model_calls", "decision_passed",
+        "decision_mismatches",
     }  # fmt: skip
     json.dumps(doc)
 

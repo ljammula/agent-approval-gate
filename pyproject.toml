@@ -54,11 +54,11 @@ max-complexity = 25
 
 [tool.mypy]
 strict = true
-files = ["aag", "redteam", "tools/evalsreport"]
+files = ["aag", "redteam", "tools/evalsreport", "tools/evalsmatrix"]
 plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
-testpaths = ["aag/tests", "redteam/tests", "tools/evalsreport"]
+testpaths = ["aag/tests", "redteam/tests", "tools/evalsreport", "tools/evalsmatrix"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 

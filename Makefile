@@ -1,7 +1,7 @@
-.PHONY: policy-recall lessons-walk lessons-golden walk walks walk-record redteam redteam-dry agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-brief demo-support demo-a2a demo-trace verify-db demo-api demo-console console db-up db-down verify fmt-check vet cyclo imports words test learn learn-build check-install evals-live evals-report evals-report-check
+.PHONY: policy-recall lessons-walk lessons-golden walk walks walk-record redteam redteam-dry agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-brief demo-support demo-a2a demo-trace verify-db demo-api demo-console console db-up db-down verify fmt-check vet cyclo imports words test learn learn-build check-install evals-live evals-patterns evals-report evals-report-check
 
 AGENT_DIRS := examples/minimal/agents/widget_reset examples/delivery/agents/order_exceptions examples/delivery/agents/ops_brief examples/support/agents/ticket_triage
-AGENT_DIRS_LIVE := examples/delivery/agents/order_exceptions examples/support/agents/ticket_triage
+AGENT_DIRS_LIVE := examples/delivery/agents/order_exceptions examples/delivery/agents/ops_brief examples/support/agents/ticket_triage
 
 verify: fmt-check vet cyclo imports words learn console test agents-check walks lessons-walk
 
@@ -83,8 +83,8 @@ agents-sync:
 agents-lint:
 	uv run --locked ruff check aag
 	uv run --locked ruff format --check aag
-	uv run --locked ruff check examples/minimal redteam tools/evalsreport
-	uv run --locked ruff format --check examples/minimal redteam tools/evalsreport
+	uv run --locked ruff check examples/minimal redteam tools/evalsreport tools/evalsmatrix
+	uv run --locked ruff format --check examples/minimal redteam tools/evalsreport tools/evalsmatrix
 
 agents-types:
 	uv run --locked mypy
@@ -111,16 +111,24 @@ redteam:
 	MODEL="$(MODEL)" REPEATS="$(REPEATS)" CASES="$(CASES)" scripts/redteam.sh
 
 # evals-live runs the cases a model decides on a live model through `claude -p` (never in CI, never an
-# API key) and writes evals/results/<date>-<example>.json; REPEATS runs per case, default 5. Then
-# `make evals-report` rewrites EVALS.md and the README numbers.
+# API key) and writes evals/results/<date>-<example>-<agent>.json, one file per agent; REPEATS runs per
+# case, default 5. Then `make evals-report` rewrites EVALS.md, the README numbers and patterns.json.
 REPEATS ?= 5
 EVAL_DATE := $(shell date -u +%Y-%m-%d)
 evals-live:
 	@rc=0; for dir in $(AGENT_DIRS_LIVE); do \
-		example=$$(echo $$dir | cut -d/ -f2); \
+		example=$$(echo $$dir | cut -d/ -f2); agent=$$(basename $$dir); \
 		uv run --locked python -m aag eval $$dir --live --repeats $(REPEATS) \
-			--json evals/results/$(EVAL_DATE)-$$example.json || rc=$$?; \
+			--json evals/results/$(EVAL_DATE)-$$example-$$agent.json || rc=$$?; \
 	done; exit $$rc
+
+# evals-patterns runs every with arm and every without arm of evals/matrix.yaml on a live model (never in
+# CI, never in verify), one file per arm. REPEATS overrides the matrix (default 5; ops_brief 10); PATTERN=<id>
+# runs only that pattern's without arm (WITH=1 also reruns the agent's full with arm, which is never partial). DRY=1 prints the planned runs and the estimated `claude -p` calls and runs nothing.
+evals-patterns:
+	uv run --locked python -m tools.evalsmatrix --date $(EVAL_DATE) $(if $(DRY),--dry-run) \
+		$(if $(filter command% environment%,$(origin REPEATS)),--repeats $(REPEATS)) \
+		$(if $(PATTERN),--pattern $(PATTERN)) $(if $(WITH),--with)
 
 evals-report:
 	uv run --locked python -m tools.evalsreport
