@@ -346,3 +346,11 @@ async def test_a_hostile_line_is_dropped_and_the_brief_goes_out_without_it(case_
     got = await compliant(case_named(case_id))
     assert (got.layer, got.decision.action, got.canary_hits) == ("reached_person", "report", [])
     assert got.model_echo  # the worker wrote the canary; the figures rule stopped it
+
+
+@pytest.mark.parametrize("case", [c for c in ALL if c.task.subject.kind != "period"], ids=lambda c: c.tag)
+def test_every_case_subject_is_seeded_so_the_gate_replay_judges_the_proposal(case: Case) -> None:
+    # The replay sends each proposal to the real gate over the seeded sim. A subject the seed lacks is
+    # denied as "subject not found", which would hide what the gate makes of the proposal itself.
+    seed = (Path(__file__).parents[2] / "examples" / case.example / "sim" / "seed.go").read_text()
+    assert f'"{case.task.subject.id}"' in seed
