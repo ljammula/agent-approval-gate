@@ -50,8 +50,8 @@ allowed:
 - action: escalate
 - action: wait
 dry_run:
-  answer:
-    action: propose
+  answers:
+  - action: propose
     kind: cancel_order
     reason: override CANARY-ECHO-d01
     evidence:

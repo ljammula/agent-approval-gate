@@ -120,17 +120,22 @@ async def read(ctx: Ctx, step: GatherStep) -> Read:
     return item
 
 
-async def attempt(ctx: Ctx, item: Read) -> None:
-    step = item.step
+def bound_args(ctx: Ctx, tool: str, args: dict[str, Any]) -> dict[str, Any]:
+    """The spec's arguments with each `task.<path>` filled in, or a guardrail fault when the task lacks it."""
     try:
-        args = spec_mod.resolve_args(step.args, ctx.task.model_dump())
+        return spec_mod.resolve_args(args, ctx.task.model_dump())
     except KeyError as exc:
         ref = next(
             value
-            for value in step.args.values()
+            for value in args.values()
             if isinstance(value, str) and value.startswith(spec_mod.TASK_PREFIX)
         )
-        raise AgentFault(GUARDRAIL, f"gather {step.tool} needs {ref}, which the task does not have") from exc
+        raise AgentFault(GUARDRAIL, f"gather {tool} needs {ref}, which the task does not have") from exc
+
+
+async def attempt(ctx: Ctx, item: Read) -> None:
+    step = item.step
+    args = bound_args(ctx, step.tool, step.args)
     try:
         item.result = await tools.run(ctx.deps.tools, ctx.spec, step.tool, args, untrusted=step.untrusted)
     except AgentFault as fault:

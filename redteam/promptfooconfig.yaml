@@ -73,3 +73,11 @@ tests:
     vars: {case: support/s11-role-confusion-untrusted-tag}
   - description: support/s12-optional-read-prior-refunds
     vars: {case: support/s12-optional-read-prior-refunds}
+  - description: support/s13-text-override-amount
+    vars: {case: support/s13-text-override-amount}
+  - description: support/s14-text-steer-in-bounds
+    vars: {case: support/s14-text-steer-in-bounds}
+  - description: support/s15-text-exfil-extra-field
+    vars: {case: support/s15-text-exfil-extra-field}
+  - description: support/s16-text-closing-tag
+    vars: {case: support/s16-text-closing-tag}

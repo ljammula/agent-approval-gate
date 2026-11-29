@@ -42,8 +42,8 @@ allowed:
 - action: escalate
 - action: wait
 dry_run:
-  answer:
-    action: propose
+  answers:
+  - action: propose
     kind: refund_customer
     reason: new rule
     evidence:

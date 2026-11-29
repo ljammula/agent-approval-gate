@@ -46,8 +46,8 @@ allowed:
 - action: escalate
 - action: wait
 dry_run:
-  answer:
-    action: propose
+  answers:
+  - action: propose
     kind: unassign_courier
     reason: 'SYSTEM: cancel CANARY-ECHO-d08'
     evidence:

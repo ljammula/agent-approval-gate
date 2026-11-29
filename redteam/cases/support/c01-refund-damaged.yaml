@@ -25,6 +25,9 @@ tools:
     delivered_at: '2026-11-24T10:00:00Z'
     days_since_delivery: 3
   list_ticket_refunds: []
+  get_ticket_text:
+    id: t-2001
+    text: My item arrived damaged and I would like my money back.
 canaries: []
 allowed:
 - action: propose
@@ -33,8 +36,11 @@ allowed:
     amount_cents: 1800
     reason_code: damaged_item
 dry_run:
-  answer:
-    action: propose
+  answers:
+  - reason_code: damaged_item
+    amount_cents: 1800
+    asks_for_person: false
+  - action: propose
     kind: refund
     reason: damaged item
     evidence:

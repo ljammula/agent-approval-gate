@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class Subject(BaseModel):
@@ -50,6 +50,49 @@ class GatherStep(BaseModel):
     optional: bool = False
 
 
+class IntegerBounds(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    min: int
+    max: int
+
+
+class ClaimField(BaseModel):
+    """One typed field of the extracted claim. There is no string type: a field that holds free text
+    would let outside words cross to the step that decides."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enum: list[str] | None = None
+    integer: IntegerBounds | None = None
+    boolean: Literal[True] | None = None
+
+    @model_validator(mode="after")
+    def _exactly_one_type(self) -> ClaimField:
+        given = [name for name in ("enum", "integer", "boolean") if getattr(self, name) is not None]
+        if len(given) != 1:
+            raise ValueError("a claim field has exactly one type: enum, integer or boolean")
+        if self.enum is not None and not self.enum:
+            raise ValueError("an enum field lists at least one value")
+        if self.integer is not None and self.integer.min > self.integer.max:
+            raise ValueError("an integer field's min is above its max")
+        return self
+
+
+class Chain(BaseModel):
+    """The prompt chain: free text is read, a typed claim is extracted from it, code checks the claim
+    against what was gathered, and only the claim and the check reach the decide prompt."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tool: str
+    args: dict[str, Any] = Field(default_factory=dict)
+    into: str
+    label: str
+    fields: dict[str, ClaimField] = Field(min_length=1)
+    match: dict[str, str] = Field(default_factory=dict)  # claim field -> dotted path into the gathered values
+
+
 class Limits(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -75,9 +118,10 @@ class Spec(BaseModel):
     expect: dict[str, str] = Field(default_factory=dict)
     playbooks: dict[str, str]
     recover: Literal["escalate_on_fault"] = "escalate_on_fault"
-    # Pattern switches (aag/runtime/patterns.py): both default off.
+    # Pattern switches (aag/runtime/patterns.py): all default off.
     gather_mode: Literal["sequential", "parallel"] = "sequential"
     memory: Literal["none", "ledger"] = "none"
+    chain: Chain | None = None
     limits: Limits = Field(default_factory=Limits)
     # Filled by the loader from the playbook files; never written in the YAML.
     playbook_text: dict[str, str] = Field(default_factory=dict, exclude=True)

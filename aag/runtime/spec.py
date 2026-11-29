@@ -37,7 +37,7 @@ def load(path: Path) -> Spec:
         err = exc.errors()[0]
         raise SpecError(".".join(str(p) for p in err["loc"]) or "spec", err["msg"]) from exc
     spec = spec.model_copy(update={"playbook_text": _read_playbooks(spec, path.parent)})
-    _check(spec)
+    check(spec)
     return spec
 
 
@@ -56,8 +56,10 @@ def _read_playbooks(spec: Spec, base: Path) -> dict[str, str]:
     return text
 
 
-def _check(spec: Spec) -> None:
+def check(spec: Spec) -> None:
+    """Refuse a spec that cannot work, naming the field. `load` runs it; so does an ablation."""
     _check_gather(spec)
+    _check_chain(spec)
     _check_expect(spec)
     unknown_kind_args = sorted(set(spec.kind_args) - set(spec.kinds))
     if unknown_kind_args:
@@ -74,9 +76,45 @@ def _check_gather(spec: Spec) -> None:
         if step.into in seen:
             raise SpecError(f"gather[{i}].into", f"{step.into!r} is used twice")
         seen.add(step.into)
-        for key, value in step.args.items():
-            if isinstance(value, str) and value.startswith(TASK_PREFIX) and not _task_path_ok(value):
-                raise SpecError(f"gather[{i}].args.{key}", f"{value!r} is not a path into the task")
+        _check_task_args(f"gather[{i}]", step.args)
+
+
+def _check_task_args(where: str, args: dict[str, Any]) -> None:
+    for key, value in args.items():
+        if isinstance(value, str) and value.startswith(TASK_PREFIX) and not _task_path_ok(value):
+            raise SpecError(f"{where}.args.{key}", f"{value!r} is not a path into the task")
+
+
+def _check_chain(spec: Spec) -> None:
+    chain = spec.chain
+    if chain is None:
+        return
+    gathered = {step.into for step in spec.gather}
+    if chain.tool not in spec.tools:
+        raise SpecError("chain.tool", f"{chain.tool!r} is not in tools")
+    if chain.tool in {step.tool for step in spec.gather}:
+        raise SpecError(
+            "chain.tool",
+            f"{chain.tool!r} is also in gather; free text must reach the model only through the chain",
+        )
+    if chain.into in gathered:
+        raise SpecError("chain.into", f"{chain.into!r} is used by gather")
+    _check_task_args("chain", chain.args)
+    if not chain.match:
+        raise SpecError("chain.match", "a chain with no match checks nothing; match at least one field")
+    for key, field in chain.fields.items():
+        if field.boolean is None and key not in chain.match:
+            raise SpecError(
+                f"chain.fields.{key}",
+                "an enum or integer field needs a path in match; only a boolean may go unmatched",
+            )
+    for key, path in chain.match.items():
+        if key not in chain.fields:
+            raise SpecError(f"chain.match.{key}", "is not one of the chain's fields")
+        if path.split(".")[0] not in gathered:
+            raise SpecError(
+                f"chain.match.{key}", f"{path!r} does not start at a gathered name ({sorted(gathered)})"
+            )
 
 
 def _task_path_ok(ref: str) -> bool:

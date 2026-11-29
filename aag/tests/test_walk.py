@@ -15,7 +15,7 @@ from aag.tests.test_evals import REJECTED_BEFORE
 
 UNITS = ROOT / "docs" / "learn" / "units"
 WIDGET = ROOT / "examples" / "minimal" / "agents" / "widget_reset"
-WALKED = ["parallelization", "memory"]
+WALKED = ["parallelization", "memory", "prompt_chain"]
 
 
 @pytest.mark.parametrize("pattern_id", WALKED)

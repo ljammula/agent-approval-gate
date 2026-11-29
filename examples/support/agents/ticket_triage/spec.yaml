@@ -1,15 +1,29 @@
 name: ticket_triage
-version: 1
+version: 2
 owns: [needs_person, refund_request]
 output: proposal
 model_tier: small
 system: |
   Triage support tickets using coded ticket and order facts only. Propose actions for a person to approve.
-tools: [get_ticket, get_ticket_order, list_ticket_refunds]
+tools: [get_ticket, get_ticket_order, list_ticket_refunds, get_ticket_text]
 gather:
   - {tool: get_ticket, args: {id: task.subject.id}, into: ticket, label: Current ticket, untrusted: true}
   - {tool: get_ticket_order, args: {id: task.subject.id}, into: order, label: Linked order, untrusted: true, optional: true}
   - {tool: list_ticket_refunds, args: {id: task.subject.id}, into: refunds, label: Prior refunds, untrusted: true, optional: true}
+# The customer's free text reaches the model only through this typed extract; the decide prompt gets the
+# claim and the check, never the text.
+chain:
+  tool: get_ticket_text
+  args: {id: task.subject.id}
+  into: claim
+  label: Extracted claim
+  fields:
+    reason_code: {enum: [damaged_item, not_delivered, wrong_item, changed_mind, other]}
+    amount_cents: {integer: {min: 0, max: 1000000}}
+    asks_for_person: {boolean: true}
+  match:
+    reason_code: ticket.claim_code
+    amount_cents: ticket.requested_cents
 kinds: [refund, escalate_to_human]
 kind_args:
   refund: [amount_cents, reason_code]

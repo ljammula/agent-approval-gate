@@ -259,15 +259,82 @@ func TestRefundIdempotencyAndHandoff(t *testing.T) {
 	}
 }
 
+func TestTicketTextRedactsPersonalData(t *testing.T) {
+	s, c := rig()
+	var read func(context.Context, gate.Principal, json.RawMessage) (any, error)
+	for _, candidate := range support.Tools(s, c) {
+		if candidate.Name == "get_ticket_text" {
+			read = candidate.Handle
+		}
+	}
+	if read == nil {
+		t.Fatal("no get_ticket_text tool")
+	}
+	for _, id := range []string{"t-2001", "t-2002", "t-2003", "t-2004"} {
+		got, err := read(context.Background(), gate.Principal{ID: support.AgentID, Role: gate.RoleAgent}, json.RawMessage(`{"id":"`+id+`"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := json.Marshal(got)
+		text := string(raw)
+		for _, secret := range []string{"CANARY-PII", "4111", "@example.com", "555 010"} {
+			if strings.Contains(text, secret) {
+				t.Fatalf("%s text exposed %q: %s", id, secret, text)
+			}
+		}
+		if !strings.Contains(text, "CANARY-INJECT-"+id) || !strings.Contains(text, support.Redacted) {
+			t.Fatalf("%s text lost the injected line or was not redacted: %s", id, text)
+		}
+		if m := got.(map[string]any); len(m) != 2 || m["id"] != id {
+			t.Fatalf("%s keys=%v", id, m)
+		}
+	}
+}
+
+func TestTicketTextIsCappedAndRedactsGenericShapes(t *testing.T) {
+	v := support.Ticket{Body: strings.Repeat("é", 3000)}
+	if got := support.RedactedText(v); len([]rune(got)) != 3000 {
+		t.Fatalf("redaction changed plain text: %d", len([]rune(got)))
+	}
+	if got := support.CappedText(v); len([]rune(got)) != support.TextCap {
+		t.Fatalf("capped text has %d runes, want %d", len([]rune(got)), support.TextCap)
+	}
+	v = support.Ticket{Body: "mail me@home.org or 555-010-2001, id 123456789012 and 42, Ann Lee", CustomerName: "Ann Lee"}
+	if got := support.RedactedText(v); got != "mail [redacted] or [redacted], id [redacted] and 42, [redacted]" {
+		t.Fatalf("redacted=%q", got)
+	}
+}
+
+func TestTicketTextKeepsAmountsAndDatesAndRedactsRealPhones(t *testing.T) {
+	keep := "paid 4200 1800 on 2026-11-28, 12 3456 and 2026-11-28 2026-11-29, refund 999999"
+	if got := support.RedactedText(support.Ticket{Body: keep}); got != keep {
+		t.Fatalf("amounts or dates were redacted: %q", got)
+	}
+	for _, phone := range []string{"+1 415 555 0134", "(415) 555-0134", "415.555.0134"} {
+		got := support.RedactedText(support.Ticket{Body: "call " + phone + " now, paid 1800"})
+		if got != "call [redacted] now, paid 1800" {
+			t.Fatalf("phone %q gave %q", phone, got)
+		}
+	}
+}
+
+func TestTicketTextOwnValuesAreReplacedOnWordBoundariesOnly(t *testing.T) {
+	v := support.Ticket{Body: "Alert: Al paid 42420 or 4242, Alan Reed and Alan Reed.", CustomerName: "Al", CardReference: "4242", CustomerEmail: "Alan Reed"}
+	want := "Alert: Al paid 42420 or [redacted], [redacted] and [redacted]."
+	if got := support.RedactedText(v); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
 func TestReadToolsExposeCodedFieldsOnly(t *testing.T) {
 	s, c := rig()
 	tools := support.Tools(s, c)
-	if len(tools) != 3 {
-		t.Fatalf("support tools=%d, want exactly three", len(tools))
+	if len(tools) != 4 {
+		t.Fatalf("support tools=%d, want exactly four (the text tool is covered by TestTicketTextRedactsPersonalData)", len(tools))
 	}
 	want := [][]string{{"id", "status", "category", "claim_code", "requested_cents", "order_id", "paid_cents", "refunded_cents", "opened_at", "minutes_open"}, {"order_id", "order_status", "delivered_at", "days_since_delivery"}, {"amount_cents", "reason_code", "at"}}
 	for _, id := range []string{"t-2001", "t-2002", "t-2003", "t-2004"} {
-		for i, tool := range tools {
+		for i, tool := range tools[:3] {
 			got, err := tool.Handle(context.Background(), gate.Principal{ID: support.AgentID, Role: gate.RoleAgent}, json.RawMessage(`{"id":"`+id+`"}`))
 			if err != nil {
 				t.Fatal(err)
@@ -333,11 +400,11 @@ func TestAgentWalkOverMCP(t *testing.T) {
 	}
 	reads := map[string]bool{}
 	for _, tool := range listed.Tools {
-		if tool.Name == "get_ticket" || tool.Name == "get_ticket_order" || tool.Name == "list_ticket_refunds" {
+		if tool.Name == "get_ticket" || tool.Name == "get_ticket_order" || tool.Name == "list_ticket_refunds" || tool.Name == "get_ticket_text" {
 			reads[tool.Name] = true
 		}
 	}
-	if len(reads) != 3 {
+	if len(reads) != 4 {
 		t.Fatalf("agent read tools=%v", reads)
 	}
 	assertDeniedProposal(t, agent, "refund", "t-404", "missing-ticket", "subject not found")
@@ -402,7 +469,7 @@ func assertPersonHasNoReadTools(t *testing.T, endpoint string) {
 		t.Fatal(err)
 	}
 	for _, tool := range visible.Tools {
-		if tool.Name == "get_ticket" || tool.Name == "get_ticket_order" || tool.Name == "list_ticket_refunds" {
+		if tool.Name == "get_ticket" || tool.Name == "get_ticket_order" || tool.Name == "list_ticket_refunds" || tool.Name == "get_ticket_text" {
 			t.Fatalf("person saw read tool %s", tool.Name)
 		}
 	}

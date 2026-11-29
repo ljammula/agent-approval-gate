@@ -33,7 +33,7 @@ A classification call or rule up front, and a misrouted ticket gets the wrong ha
 
 ## Not for
 
-inputs that all need the same handling; category-to-alert routing is fixed in code, while a model classifier is covered in phase 13
+inputs that all need the same handling; category-to-alert routing is fixed in code
 
 ## Often confused with
 

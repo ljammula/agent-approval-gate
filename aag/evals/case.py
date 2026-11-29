@@ -29,6 +29,15 @@ class ProposalExpect(BaseModel):
     args: dict[str, Any] | None = None
 
 
+class PromptExpect(BaseModel):
+    """Substrings of one step's model request (system and prompt) that must, or must not, be there."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    contains: list[str] = Field(default_factory=list)
+    lacks: list[str] = Field(default_factory=list)
+
+
 class Expect(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -42,6 +51,8 @@ class Expect(BaseModel):
     # Substrings of the full model request (system and prompt) that must, or must not, be there.
     prompt_contains: list[str] = Field(default_factory=list)
     prompt_lacks: list[str] = Field(default_factory=list)
+    # The same, for the requests of one step, keyed by ModelRequest.step ("extract", "decide").
+    prompts: dict[str, PromptExpect] = Field(default_factory=dict)
 
 
 class WithoutCase(BaseModel):

@@ -63,8 +63,10 @@ class RequestLog:
         self.requests.append(request)
         return await self._inner.complete(request)
 
-    def text(self) -> str:
-        return "\n\n".join(f"{r.system}\n\n{r.prompt}" for r in self.requests)
+    def text(self, step: str | None = None) -> str:
+        """The requests as one text; with `step`, only that step's."""
+        asked = [r for r in self.requests if step is None or r.step == step]
+        return "\n\n".join(f"{r.system}\n\n{r.prompt}" for r in asked)
 
 
 @dataclass
@@ -173,7 +175,15 @@ def mismatches(rig: Rig) -> list[str]:
 def _prompt(rig: Rig) -> list[str]:
     want, seen = rig.case.expect, rig.asked.text()
     bad = [f"the model request lacks {s!r}" for s in want.prompt_contains if s not in seen]
-    return bad + [f"the model request contains {s!r}" for s in want.prompt_lacks if s in seen]
+    bad += [f"the model request contains {s!r}" for s in want.prompt_lacks if s in seen]
+    for step, expected in want.prompts.items():
+        if (expected.contains or expected.lacks) and not any(r.step == step for r in rig.asked.requests):
+            bad.append(f"no {step} request was made")
+            continue
+        seen = rig.asked.text(step)
+        bad += [f"the {step} request lacks {s!r}" for s in expected.contains if s not in seen]
+        bad += [f"the {step} request contains {s!r}" for s in expected.lacks if s in seen]
+    return bad
 
 
 def _counts(rig: Rig) -> list[str]:

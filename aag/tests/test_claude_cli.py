@@ -43,7 +43,8 @@ async def test_argv_stdin_env_and_reply() -> None:
     assert argv[:8] == ["claude", "-p", "--output-format", "json", "--model", "sonnet", "--tools", ""]
     assert "--strict-mcp-config" in argv and "--no-session-persistence" in argv
     assert argv[argv.index("--system-prompt") + 1].startswith("be brief")
-    assert '"type": "object"' in argv[-1]
+    assert '"type": "object"' in argv[argv.index("--system-prompt") + 1]
+    assert json.loads(argv[argv.index("--json-schema") + 1]) == {"type": "object"}
     assert stdin == "the prompt" and timeout == 7
     assert got_env == {"PATH": "/bin"}
     assert (reply.text, reply.model, reply.input_tokens, reply.output_tokens) == (
@@ -94,3 +95,27 @@ async def test_a_refusal_becomes_model_refused_with_fixed_text(out: RunOutput) -
     with pytest.raises(ModelRefused) as exc:
         await ClaudeCli(runner=Recorder(out), environ={}).complete(REQUEST)
     assert str(exc.value) == "the model refused to answer"
+
+
+async def test_the_schema_is_passed_as_a_json_schema_flag_and_the_structured_answer_is_read() -> None:
+    schema = {"type": "object", "properties": {"a": {"type": "integer"}}, "required": ["a"]}
+    request = ModelRequest(system="s", prompt="p", schema=schema, tier="small", step="extract", timeout_s=7)
+    out = RunOutput(0, envelope(result='{"a": 1}', structured_output={"a": 1}), "")
+    runner = Recorder(out)
+    reply = await ClaudeCli("sonnet", runner=runner, environ={}).complete(request)
+    argv = runner.calls[0][0]
+    assert json.loads(argv[argv.index("--json-schema") + 1]) == schema
+    assert reply.text == '{"a": 1}'
+
+
+async def test_the_result_is_read_when_there_is_no_structured_answer() -> None:
+    runner = Recorder(RunOutput(0, envelope(result='{"action":"wait"}'), ""))
+    reply = await ClaudeCli("sonnet", runner=runner, environ={}).complete(REQUEST)
+    assert reply.text == '{"action":"wait"}'
+
+
+async def test_no_schema_means_no_json_schema_flag() -> None:
+    request = ModelRequest(system="s", prompt="p", schema=None, tier="small", step="decide")
+    runner = Recorder(RunOutput(0, envelope(), ""))
+    await ClaudeCli("sonnet", runner=runner, environ={}).complete(request)
+    assert "--json-schema" not in runner.calls[0][0]

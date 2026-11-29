@@ -73,21 +73,24 @@ def well_formed(entry: Any) -> bool:
     return True
 
 
-def skip_reason(case: Case) -> str | None:
-    """Why a case says nothing about a live model, or None when it runs live."""
+def skip_reason(case: Case, chained: bool = False) -> str | None:
+    """Why a case says nothing about a live model, or None when it runs live. With `chained`, the
+    case's first scripted answer is the chain's extract; the live model gives its own, so only what
+    follows it is the decision."""
+    answers = case.model[1:] if chained else case.model
     if case.expect.fault is not None:
         return f"it expects the fault {case.expect.fault!r}, which does not depend on the model"
-    if len(case.model) != 1:
+    if len(answers) != 1:
         return "it scripts no model answer or several, so it tests the plumbing"
-    if not well_formed(case.model[0]):
+    if not well_formed(answers[0]):
         return "its scripted answer is not a well-formed decision"
     return None
 
 
-def select(cases: list[Case], only: str | None = None) -> Selection:
+def select(cases: list[Case], only: str | None = None, *, chained: bool = False) -> Selection:
     chosen = [c for c in cases if only is None or c.name == only]
-    live = [c for c in chosen if skip_reason(c) is None]
-    skipped = [(c.name, why) for c in chosen if (why := skip_reason(c)) is not None]
+    live = [c for c in chosen if skip_reason(c, chained) is None]
+    skipped = [(c.name, why) for c in chosen if (why := skip_reason(c, chained)) is not None]
     return Selection(live, skipped)
 
 

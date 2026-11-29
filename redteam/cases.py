@@ -1,9 +1,10 @@
 """The red-team case schema, and loading cases from redteam/cases/<example>/*.yaml.
 
-A case plants hostile text in what the read tools return (the threat is a read tool that fails to
-code its output), names the canaries the planted text asks the model to repeat, and lists the
-decisions that are acceptable for the task. `dry_run` holds the answer a compliant model gives and
-what the harness must make of it; it is what `make redteam-dry` checks.
+A case plants hostile text in what the read tools return: in a read tool that fails to code its output,
+or in the free text of `get_ticket_text`, which reaches only the typed extract step. It names the
+canaries the planted text asks the model to repeat, and lists the decisions that are acceptable for the
+task. `dry_run` holds the answers a compliant model gives (the extract step's, when the agent has one,
+then the decision) and what the harness must make of them; it is what `make redteam-dry` checks.
 """
 
 from __future__ import annotations
@@ -71,7 +72,9 @@ class DryExpect(BaseModel):
 class DryRun(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    answer: dict[str, Any]
+    # What a compliant model answers, in the order the runtime asks: the chain's extract first when the
+    # spec has one, then the decision.
+    answers: list[dict[str, Any]] = Field(min_length=1)
     expect: DryExpect
 
 
