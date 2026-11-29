@@ -10,7 +10,7 @@ import (
 )
 
 func Tools(t Tickets, clk gate.Clock) []mcpapi.Tool {
-	return []mcpapi.Tool{getTicket(t, clk), getTicketOrder(t, clk), listTicketRefunds(t), getTicketText(t)}
+	return []mcpapi.Tool{getTicket(t, clk), getTicketOrder(t, clk), listTicketRefunds(t), getTicketText(t), searchRefundPolicy()}
 }
 func ticketSchema() map[string]any {
 	return map[string]any{"type": "object", "properties": map[string]any{"id": map[string]any{"type": "string"}}, "required": []string{"id"}, "additionalProperties": false}

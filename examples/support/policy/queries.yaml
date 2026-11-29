@@ -1,0 +1,40 @@
+# Labelled queries for TestPolicyRecallAt3. Relevance was written from the section text before any search was run.
+- {terms: [damaged_item, refund, delivered], relevant: [RP-03, RP-12], group: agent}
+- {terms: [damaged_item, other, delivered], relevant: [RP-03, RP-12], group: agent}
+- {terms: [damaged_item, speak_to_person, delivered], relevant: [RP-03, RP-10, RP-12], group: agent}
+- {terms: [wrong_item, refund, delivered], relevant: [RP-04, RP-12], group: agent}
+- {terms: [wrong_item, other, delivered], relevant: [RP-04, RP-12], group: agent}
+- {terms: [wrong_item, speak_to_person, delivered], relevant: [RP-04, RP-10, RP-12], group: agent}
+- {terms: [not_delivered, refund, delivered], relevant: [RP-05, RP-12], group: agent}
+- {terms: [not_delivered, refund, shipped], relevant: [RP-05], group: agent}
+- {terms: [not_delivered, refund, in_transit], relevant: [RP-05], group: agent}
+- {terms: [not_delivered, speak_to_person, shipped], relevant: [RP-05, RP-10], group: agent}
+- {terms: [changed_mind, refund, delivered], relevant: [RP-06, RP-12], group: agent}
+- {terms: [changed_mind, other, delivered], relevant: [RP-06, RP-12], group: agent}
+- {terms: [changed_mind, speak_to_person, delivered], relevant: [RP-06, RP-10, RP-12], group: agent}
+- {terms: [changed_mind, refund, cancelled], relevant: [RP-06, RP-13], group: agent}
+- {terms: [other, other, delivered], relevant: [RP-07, RP-12], group: agent}
+- {terms: [other, refund, delivered], relevant: [RP-07, RP-12], group: agent}
+- {terms: [other, speak_to_person, delivered], relevant: [RP-07, RP-10, RP-12], group: agent}
+- {terms: [other, refund, cancelled], relevant: [RP-07, RP-13], group: agent}
+- {terms: [other, speak_to_person, cancelled], relevant: [RP-07, RP-10, RP-13], group: agent}
+- {terms: [damaged_item, refund, cancelled], relevant: [RP-03, RP-13], group: agent}
+- {terms: [wrong_item, refund, cancelled], relevant: [RP-04, RP-13], group: agent}
+- {terms: [not_delivered, other, cancelled], relevant: [RP-05, RP-13], group: agent}
+- {terms: [damaged_item, refund, shipped], relevant: [RP-03, RP-05], group: agent}
+- {terms: [wrong_item, refund, in_transit], relevant: [RP-04, RP-05], group: agent}
+- {terms: [damaged, broken, cracked], relevant: [RP-03], group: phrase}
+- {terms: [wrong, size, colour], relevant: [RP-04], group: phrase}
+- {terms: [parcel, never, arrived], relevant: [RP-05], group: phrase}
+- {terms: [changed, mind, store, credit], relevant: [RP-06], group: phrase}
+- {terms: [ceiling, 5000, cents], relevant: [RP-02], group: phrase}
+- {terms: [30, days, window], relevant: [RP-01], group: phrase}
+- {terms: [partial, refund, round], relevant: [RP-08], group: phrase}
+- {terms: [prior, refunds, balance], relevant: [RP-09], group: phrase}
+- {terms: [talk, person], relevant: [RP-10, RP-11], group: phrase}
+- {terms: [billing, manager, queue], relevant: [RP-11], group: phrase}
+- {terms: [shipping, fee], relevant: [RP-14], group: phrase}
+- {terms: [cancelled, payment], relevant: [RP-13], group: phrase}
+- {terms: [delivery, date], relevant: [RP-01, RP-12], group: phrase}
+- {terms: [carrier, loss, in_transit], relevant: [RP-05], group: phrase}
+- {terms: [unclear, claim, escalate], relevant: [RP-07, RP-11], group: phrase}

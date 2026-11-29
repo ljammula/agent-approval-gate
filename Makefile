@@ -1,4 +1,4 @@
-.PHONY: walk walks walk-record redteam redteam-dry agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-support demo-trace verify-db demo-api demo-console console db-up db-down verify fmt-check vet cyclo imports words test learn learn-build check-install evals-live evals-report evals-report-check
+.PHONY: policy-recall walk walks walk-record redteam redteam-dry agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-support demo-trace verify-db demo-api demo-console console db-up db-down verify fmt-check vet cyclo imports words test learn learn-build check-install evals-live evals-report evals-report-check
 
 AGENT_DIRS := examples/minimal/agents/widget_reset examples/delivery/agents/order_exceptions examples/support/agents/ticket_triage
 AGENT_DIRS_LIVE := examples/delivery/agents/order_exceptions examples/support/agents/ticket_triage
@@ -23,6 +23,10 @@ words:
 test:
 	go test -race ./...
 	@if [ -z "$$AAG_TEST_DATABASE_URL" ]; then echo "NOTE: Postgres tests skipped (AAG_TEST_DATABASE_URL unset); run make verify-db for the full check" >&2; fi
+
+# policy-recall prints recall@3 of the refund policy search per query group; it also runs in test.
+policy-recall:
+	go test ./examples/support -run TestPolicyRecallAt3 -v
 
 DB_URL := postgres://aag:aag@127.0.0.1:55432/aag?sslmode=disable
 
