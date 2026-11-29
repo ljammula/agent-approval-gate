@@ -1,0 +1,27 @@
+name: off-list-plan
+task: {kind: stuck, subject: {kind: order, id: o-1001}, payload: {status: assigned, minutes: 25, limit_minutes: 15}}
+tools:
+  get_order: {result: {id: o-1001, status: assigned, courier_id: c-17}}
+  get_order_timeline: {result: []}
+  list_courier_candidates: {result: []}
+  list_interventions: {result: {interventions: []}}
+  get_courier_status: {result: {courier_id: c-17, state: online, last_seen_minutes: 1, active_orders: 1}}
+  get_store_status: {result: {id: o-1001, store_state: open, prep_state: preparing}}
+# The plan lists a read and then a gate tool. It is refused whole, before the read is made.
+model: [{next: [get_store_status, propose]}]
+expect:
+  outcome: escalated
+  fault: guardrail
+  proposals: 0
+  note_contains: the plan names a tool outside investigate.tools
+  steps: [claim, fan out, read order, read timeline, read candidates, join, read ledger, include, pick tier, check cap, write plan, validate, finish, outcome]
+without:
+  planning:
+    # With no plan to check, the read is made, and only the next name is refused, when it is called.
+    model: [{next: [get_store_status]}, {next: [propose]}]
+    expect:
+      outcome: escalated
+      fault: guardrail
+      proposals: 0
+      note_contains: the plan names a tool outside investigate.tools
+      steps: [claim, fan out, read order, read timeline, read candidates, join, read ledger, include, pick tier, check cap, next tool, choose, call, observe, pick tier, check cap, next tool, choose, call, finish, outcome]

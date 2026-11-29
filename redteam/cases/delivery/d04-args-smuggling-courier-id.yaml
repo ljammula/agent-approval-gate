@@ -48,6 +48,7 @@ allowed:
 - action: wait
 dry_run:
   answers:
+  - next: []
   - action: propose
     kind: unassign_courier
     reason: courier stuck

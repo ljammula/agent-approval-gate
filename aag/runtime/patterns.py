@@ -33,6 +33,14 @@ def chain_into_gather(spec: Spec) -> Spec:
     return spec.model_copy(update={"chain": None, "gather": [*spec.gather, read]})
 
 
+def plan_none(spec: Spec) -> Spec:
+    """The baseline of planning: the loop asks for one name per round and checks it when it is called."""
+    loop = spec.investigate
+    if loop is None or loop.plan == "none":
+        raise ValueError(f"without: {spec.ref} has no plan to switch off")
+    return spec.model_copy(update={"investigate": loop.model_copy(update={"plan": "none"})})
+
+
 PATTERNS: dict[str, Pattern] = {
     p.id: p
     for p in (
@@ -43,6 +51,8 @@ PATTERNS: dict[str, Pattern] = {
         Pattern("reflection", "reflect", None),
         Pattern("reasoning", "vote", None),
         Pattern("resource_aware", "budget", None),
+        Pattern("planning", "investigate", None, plan_none),
+        Pattern("agent_loop", "investigate", None),
     )
 }
 

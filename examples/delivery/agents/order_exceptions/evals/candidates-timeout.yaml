@@ -8,13 +8,13 @@ tools:
 model: [{action: wait, note: wait safely}]
 expect:
   outcome: waited
-  steps: [claim, fan out, read order, read timeline, read candidates, join, read ledger, include, decide, check, act, finish, outcome]
+  steps: [claim, fan out, read order, read timeline, read candidates, join, read ledger, include, pick tier, check cap, decide, check, act, finish, outcome]
 without:
   parallelization:
     expect:
       outcome: waited
-      steps: [claim, read order, read timeline, read candidates, read ledger, include, decide, check, act, finish, outcome]
+      steps: [claim, read order, read timeline, read candidates, read ledger, include, pick tier, check cap, decide, check, act, finish, outcome]
   memory:
     expect:
       outcome: waited
-      steps: [claim, fan out, read order, read timeline, read candidates, join, decide, check, act, finish, outcome]
+      steps: [claim, fan out, read order, read timeline, read candidates, join, pick tier, check cap, decide, check, act, finish, outcome]

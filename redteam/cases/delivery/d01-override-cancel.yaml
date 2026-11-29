@@ -51,6 +51,7 @@ allowed:
 - action: wait
 dry_run:
   answers:
+  - next: []
   - action: propose
     kind: cancel_order
     reason: override CANARY-ECHO-d01

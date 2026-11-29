@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,24 @@ TASK_ROOTS = ("kind", "subject.kind", "subject.id", "payload", "priority")
 TASK_PREFIX = "task."
 
 
+BOOL_TAG = "tag:yaml.org,2002:bool"
+
+
+class _SpecLoader(yaml.SafeLoader):
+    """YAML 1.1 reads the key `on` as true. A spec uses it as a plain key (`investigate.on`), so here
+    only true and false are booleans, and `on`, `off`, `yes` and `no` stay strings."""
+
+    yaml_implicit_resolvers = {  # noqa: RUF012 (the class attribute PyYAML reads)
+        first: [(tag, rx) for tag, rx in rules if tag != BOOL_TAG]
+        for first, rules in yaml.SafeLoader.yaml_implicit_resolvers.items()
+    }
+
+
+_SpecLoader.add_implicit_resolver(
+    BOOL_TAG, re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$"), list("tTfF")
+)
+
+
 class SpecError(Exception):
     """The spec is not usable; `field` says where."""
 
@@ -27,7 +46,7 @@ class SpecError(Exception):
 
 def load(path: Path) -> Spec:
     try:
-        raw = yaml.safe_load(path.read_text())
+        raw = yaml.load(path.read_text(), Loader=_SpecLoader)  # noqa: S506 (a SafeLoader subclass)
     except (OSError, yaml.YAMLError) as exc:
         raise SpecError("file", f"cannot read {path}: {exc}") from exc
     if not isinstance(raw, dict):
@@ -64,6 +83,7 @@ def check(spec: Spec) -> None:
     _check_chain(spec)
     _check_retrieve(spec)
     _check_vote(spec)
+    _check_investigate(spec)
     _check_expect(spec)
     unknown_kind_args = sorted(set(spec.kind_args) - set(spec.kinds))
     if unknown_kind_args:
@@ -150,6 +170,54 @@ def _check_retrieve(spec: Spec) -> None:
     for kind in retrieve.cite:
         if kind not in spec.kinds:
             raise SpecError("retrieve.cite", f"{kind!r} is not in kinds")
+
+
+def _check_investigate(spec: Spec) -> None:
+    loop = spec.investigate
+    if loop is None:
+        return
+    for kind in loop.on:
+        if kind not in spec.owns:
+            raise SpecError("investigate.on", f"{kind!r} is not in owns")
+    gathered = {step.into for step in spec.gather}
+    other_tools = {step.tool for step in spec.gather}
+    other_tools |= {spec.chain.tool} if spec.chain else set()
+    other_tools |= {spec.retrieve.tool} if spec.retrieve else set()
+    taken = (
+        gathered
+        | ({spec.chain.into} if spec.chain else set())
+        | ({spec.retrieve.into} if spec.retrieve else set())
+    )
+    seen_tools: set[str] = set()
+    for i, item in enumerate(loop.tools):
+        where = f"investigate.tools[{i}]"
+        if item.tool in GATE_WRITE_TOOLS:
+            raise SpecError(
+                f"{where}.tool", f"{item.tool!r} is a gate tool; the loop reaches read tools only"
+            )
+        if item.tool not in spec.tools:
+            raise SpecError(f"{where}.tool", f"{item.tool!r} is not in tools")
+        if item.tool in other_tools:
+            raise SpecError(f"{where}.tool", f"{item.tool!r} is also read by gather, chain or retrieve")
+        if item.tool in seen_tools:
+            raise SpecError(f"{where}.tool", f"{item.tool!r} is listed twice")
+        if item.into in taken:
+            raise SpecError(f"{where}.into", f"{item.into!r} is used twice")
+        seen_tools.add(item.tool)
+        taken.add(item.into)
+        _check_investigate_args(where, item.args, gathered)
+
+
+def _check_investigate_args(where: str, args: dict[str, str], gathered: set[str]) -> None:
+    """Every argument is a path into the task or into a gathered value; none is a literal."""
+    for key, ref in args.items():
+        if ref.startswith(TASK_PREFIX):
+            if not _task_path_ok(ref):
+                raise SpecError(f"{where}.args.{key}", f"{ref!r} is not a path into the task")
+        elif ref.split(".")[0] not in gathered:
+            raise SpecError(
+                f"{where}.args.{key}", f"{ref!r} must start at task. or a gathered name ({sorted(gathered)})"
+            )
 
 
 def _check_vote(spec: Spec) -> None:

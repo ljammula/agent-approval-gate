@@ -5,5 +5,5 @@ tools:
   get_order_timeline: {result: []}
   list_courier_candidates: {result: []}
   list_interventions: {result: {interventions: []}}
-model: [{action: wait, note: already delivered}]
+model: [{next: []}, {action: wait, note: already delivered}]
 expect: {outcome: waited}

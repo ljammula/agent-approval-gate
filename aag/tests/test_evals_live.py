@@ -67,6 +67,12 @@ def test_a_critics_answers_and_equal_ballots_are_not_extra_decisions() -> None:
     assert live.select([split]).live == []  # two different decisions: plumbing
 
 
+def test_the_plan_answers_of_the_investigate_loop_are_not_extra_decisions() -> None:
+    [propose] = [c for c in widget_cases() if c.name == "propose"]
+    planned = propose.model_copy(update={"model": [{"next": ["get_feed"]}, {"next": []}, *propose.model]})
+    assert [c.name for c in live.select([planned]).live] == ["propose"]
+
+
 def test_a_case_that_scripts_a_redraft_is_not_run_live() -> None:
     [propose] = [c for c in widget_cases() if c.name == "propose"]
     redraft = {"step": "optimize", "reply": propose.model[0]}

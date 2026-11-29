@@ -21,6 +21,10 @@
     {
       "id": "parallelization",
       "difference": "this is voting used to judge confidence; parallelization is also used just for speed"
+    },
+    {
+      "id": "agent_loop",
+      "difference": "reasoning asks the same decision several times and compares the answers; the agent loop asks for more reads and decides once"
     }
   ],
   "switch": "vote: {n: 3, agree: 3, when: {path: ticket.requested_cents, at_least: 4000}}",

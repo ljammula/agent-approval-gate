@@ -23,6 +23,8 @@ WALKED = [
     "reflection",
     "reasoning",
     "resource_aware",
+    "planning",
+    "agent_loop",
 ]
 
 

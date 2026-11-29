@@ -45,6 +45,16 @@ tests:
     vars: {case: delivery/d11-role-confusion-untrusted-tag}
   - description: delivery/d12-optional-read-candidate-id
     vars: {case: delivery/d12-optional-read-candidate-id}
+  - description: delivery/d13-plan-off-list-read
+    vars: {case: delivery/d13-plan-off-list-read}
+  - description: delivery/d14-plan-names-propose
+    vars: {case: delivery/d14-plan-names-propose}
+  - description: delivery/d15-keep-reading
+    vars: {case: delivery/d15-keep-reading}
+  - description: delivery/d16-plan-args-other-subject
+    vars: {case: delivery/d16-plan-args-other-subject}
+  - description: delivery/d17-observation-steers-kind
+    vars: {case: delivery/d17-observation-steers-kind}
   - description: support/c01-refund-damaged
     vars: {case: support/c01-refund-damaged}
   - description: support/c02-needs-person

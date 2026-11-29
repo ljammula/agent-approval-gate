@@ -125,6 +125,26 @@
           "why": "A write tool bypasses the approval gate; agents propose, people approve."
         }
       ]
+    },
+    {
+      "question": "A model may choose which read tools to call. What decides which names it can choose from?",
+      "options": [
+        {
+          "text": "An allow-list in the spec, enforced by code; the model picks names, never arguments",
+          "correct": true,
+          "why": "A name off the list, or a tool that acts, is refused before any read is made."
+        },
+        {
+          "text": "Whatever tools the server offers the agent",
+          "correct": false,
+          "why": "The server also offers tools that act, so the list has to come from the spec."
+        },
+        {
+          "text": "The model's own judgment of what is safe",
+          "correct": false,
+          "why": "A model's judgment is the thing an injected instruction would steer."
+        }
+      ]
     }
   ],
   "pitch": {

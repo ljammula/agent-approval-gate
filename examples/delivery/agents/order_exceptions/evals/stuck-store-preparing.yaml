@@ -1,0 +1,27 @@
+name: stuck-store-preparing
+task: {kind: stuck, subject: {kind: order, id: o-1001}, payload: {status: assigned, minutes: 25, limit_minutes: 15}}
+tools:
+  get_order: {result: {id: o-1001, status: assigned, courier_id: c-17}}
+  get_order_timeline: {result: []}
+  list_courier_candidates: {result: []}
+  list_interventions: {result: {interventions: []}}
+  get_courier_status: {result: {courier_id: c-17, state: online, last_seen_minutes: 1, active_orders: 1}}
+  get_store_status: {result: {id: o-1001, store_state: open, prep_state: preparing}}
+model:
+  - {next: [get_store_status]}
+  - {next: []}
+  - {action: wait, note: the store is still preparing the order}
+expect:
+  outcome: waited
+  proposals: 0
+  prompts:
+    decide: {contains: ["Store state:", "preparing"], lacks: ["Courier state:"]}
+without:
+  agent_loop:
+    model: [{action: propose, kind: unassign_courier, reason: stuck, evidence: [read], args: {}}]
+    expect:
+      outcome: proposed
+      proposals: 1
+      proposal: {kind: unassign_courier, expect: {status: assigned, courier_id: c-17}}
+      prompts:
+        decide: {lacks: ["Store state:"]}

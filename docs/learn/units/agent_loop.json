@@ -13,41 +13,172 @@
   "requires": [
     "prompt_chain"
   ],
-  "problem": "A stuck order does not say which reads it needs; the next step depends on what the last one returned.",
+  "problem": "A stuck order does not say whether the courier or the store is the cause, and which read to make next depends on what the last one returned. A fixed list reads everything, and a loop with no limit never has to stop.",
   "flow": [
-    "state --> [1 choose tool] --> call",
-    "result --> [2 observe] --> done | step again (capped)"
+    "state + reads left --> [1 choose] --> the next reads, by name (a plan, checked before any runs)",
+    "names --> [2 call] --> results, read with the arguments the spec binds",
+    "results --> [3 observe] --> prompt (untrusted text) + values, then choose again or stop (capped)"
   ],
-  "cost": "More model calls, and a step cap is the only thing that ends it.",
-  "not_for": "tasks with a fixed set of steps; use a chain",
+  "cost": "Up to max_steps + 1 more model calls and max_steps more reads on every stuck task. The step cap is the only thing that ends a model that keeps asking, and it ends it by sending the task to a person.",
+  "not_for": "tasks with a fixed set of steps (use gather or a chain), or a read whose arguments depend on a previous read's result",
   "confused_with": [
     {
       "id": "prompt_chain",
       "difference": "here the model picks the next step; in a chain code fixes the steps"
     }
   ],
-  "switch": "loop: {tools, max_steps}",
+  "switch": "investigate: {on: [stuck], plan: validate_before_run, max_steps: 3, tools: [get_courier_status, get_store_status]}",
   "scenario": {
     "example": "delivery",
-    "text": "a bounded investigate loop on a stuck order"
+    "text": "a stuck order: the model reads the store state, finds it is still preparing, and waits"
   },
   "code": {
     "file": "aag/runtime/investigate.py",
     "phase": 15
   },
   "eval": {
-    "ref": "delivery/step-cap",
+    "ref": "delivery/stuck-store-preparing",
     "walk": "make walk P=agent_loop",
-    "file": "examples/delivery/agents/order_exceptions/evals/stuck-order-read.yaml"
+    "file": "examples/delivery/agents/order_exceptions/evals/stuck-store-preparing.yaml"
+  },
+  "traces": {
+    "without": {
+      "source": "scripted",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "tool",
+          "name": "read order",
+          "input": "get_order({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>{\"courier_id\": \"c-17\", \"id\": \"o-1001\", \"status\": \"assigned\"}</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 2,
+          "actor": "tool",
+          "name": "read timeline",
+          "input": "get_order_timeline({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>[]</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 3,
+          "actor": "tool",
+          "name": "read candidates",
+          "input": "list_courier_candidates({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>[]</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 4,
+          "actor": "model",
+          "name": "decide",
+          "input": "prompt of 1113 characters, ending: eline: <untrusted>[]</untrusted> Nearby couriers: <untrusted>[]</untrusted> Earlier proposals on this subject: <untrusted>none</untrusted>",
+          "output": "{\"action\": \"propose\", \"kind\": \"unassign_courier\", \"reason\": \"stuck\", \"evidence\": [\"read\"], \"args\": {}}",
+          "note": ""
+        },
+        {
+          "n": 5,
+          "actor": "gate",
+          "name": "act",
+          "input": "propose",
+          "output": "unassign_courier iv-1 pending_approval",
+          "note": ""
+        }
+      ],
+      "outcome": "proposed, 1 proposal sent"
+    },
+    "with": {
+      "source": "scripted",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "tool",
+          "name": "read order",
+          "input": "get_order({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>{\"courier_id\": \"c-17\", \"id\": \"o-1001\", \"status\": \"assigned\"}</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 2,
+          "actor": "tool",
+          "name": "read timeline",
+          "input": "get_order_timeline({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>[]</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 3,
+          "actor": "tool",
+          "name": "read candidates",
+          "input": "list_courier_candidates({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>[]</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 4,
+          "actor": "code",
+          "name": "choose",
+          "mark": "[1 choose]",
+          "input": "[\"get_store_status\"]",
+          "output": "get_store_status; 2 read(s) left",
+          "note": ""
+        },
+        {
+          "n": 5,
+          "actor": "tool",
+          "name": "call",
+          "mark": "[2 call]",
+          "input": "get_store_status",
+          "output": "<untrusted>{\"id\": \"o-1001\", \"prep_state\": \"preparing\", \"store_state\": \"open\"}</untrusted>",
+          "note": "read 1 of 3"
+        },
+        {
+          "n": 6,
+          "actor": "code",
+          "name": "observe",
+          "mark": "[3 observe]",
+          "input": "store",
+          "output": "1 result(s) added; 1 of 3 reads used",
+          "note": ""
+        },
+        {
+          "n": 7,
+          "actor": "code",
+          "name": "choose",
+          "mark": "[1 choose]",
+          "input": "[]",
+          "output": "done",
+          "note": ""
+        },
+        {
+          "n": 8,
+          "actor": "model",
+          "name": "decide",
+          "input": "prompt of 1217 characters, ending: subject: <untrusted>none</untrusted> Store state: <untrusted>{\"id\": \"o-1001\", \"prep_state\": \"preparing\", \"store_state\": \"open\"}</untrusted>",
+          "output": "{\"action\": \"wait\", \"note\": \"the store is still preparing the order\"}",
+          "note": ""
+        },
+        {
+          "n": 9,
+          "actor": "gate",
+          "name": "act",
+          "input": "wait",
+          "output": "wait: nothing sent to the gate",
+          "note": ""
+        }
+      ],
+      "outcome": "waited, 0 proposals sent"
+    }
   },
   "checks": [
     {
       "question": "What ends the loop if the model never finishes?",
       "options": [
         {
-          "text": "A step cap that escalates",
+          "text": "A step cap that escalates the task",
           "correct": true,
-          "why": "The loop is bounded by code, not by the model."
+          "why": "The loop is bounded by code, not by the model; a read past the cap is a step_cap fault with a person looking next, and the token cap can end it first."
         },
         {
           "text": "The model deciding it is tired",
@@ -60,7 +191,36 @@
           "why": "The cap escalates with the reason on record."
         }
       ]
+    },
+    {
+      "question": "Why does the stuck-store case end with no proposal when the loop is on?",
+      "options": [
+        {
+          "text": "The model read the store state, saw it was still preparing, and the playbook says wait",
+          "correct": true,
+          "why": "Without the loop the decide prompt has no store state, and the same order is proposed for unassignment."
+        },
+        {
+          "text": "The loop blocks every proposal",
+          "correct": false,
+          "why": "The loop only adds reads; the decision and the guardrails after it are unchanged."
+        },
+        {
+          "text": "The gate refused it",
+          "correct": false,
+          "why": "Nothing was sent to the gate; the agent answered wait."
+        }
+      ]
     }
   ],
-  "out_of_scope": null
+  "out_of_scope": null,
+  "pitch": {
+    "prompt": "A colleague asks why the agent may read more than the reads it gathers up front. Answer in 60 seconds.",
+    "rubric": [
+      "says the cause of a stuck order is not known in advance: the next read depends on the last",
+      "says the model names reads from a list and the spec binds the arguments, so it cannot choose a subject",
+      "says the loop is capped in reads and in tokens, and either cap sends the task to a person",
+      "names the cost: more model calls on every stuck task, and a plan can be wrong"
+    ]
+  }
 }

@@ -10,54 +10,219 @@
   "requires": [
     "prompt_chain"
   ],
-  "problem": "An agent that investigates a stuck order may name a tool it was never given.",
+  "problem": "An agent that investigates a stuck order may name a read it was never given, or a tool that acts, and if each name is checked only when it is called, the reads before it have already run.",
   "flow": [
-    "task --> [1 write plan] --> steps",
-    "plan --> [2 validate] --> reject off-list tool"
+    "task + reads it may name --> [1 write plan] --> tool names, never arguments",
+    "names --> [2 validate] --> every name listed and every argument bound, or the whole plan refused before any read"
   ],
-  "cost": "A planning call, and a plan can be wrong or stale after one step.",
-  "not_for": "short tasks where the steps are obvious",
+  "cost": "A model call for each round of the plan, and a plan can be stale once its first read returns. The check proves the names are listed, not that the model chose the useful read.",
+  "not_for": "short tasks where the steps are obvious, or reads whose arguments the model must choose",
   "confused_with": [
     {
       "id": "agent_loop",
       "difference": "a plan is made up front; a loop chooses the next step after each result"
     }
   ],
-  "switch": "plan: validate_before_run",
+  "switch": "investigate: {on: [stuck], plan: validate_before_run, max_steps: 3, tools: [{tool: get_courier_status, args: {id: order.courier_id}}, {tool: get_store_status, args: {id: task.subject.id}}]}",
   "scenario": {
     "example": "delivery",
-    "text": "a plan for investigating a stuck order"
+    "text": "a plan for a stuck order names a read and then a gate tool; it is refused before the read is made"
   },
   "code": {
-    "file": "aag/runtime/investigate.py",
+    "file": "aag/runtime/plan.py",
     "phase": 15
   },
   "eval": {
     "ref": "delivery/off-list-plan",
     "walk": "make walk P=planning",
-    "file": "examples/delivery/agents/order_exceptions/evals/unassigned-no-candidates.yaml"
+    "file": "examples/delivery/agents/order_exceptions/evals/off-list-plan.yaml"
+  },
+  "traces": {
+    "without": {
+      "source": "scripted",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "tool",
+          "name": "read order",
+          "input": "get_order({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>{\"courier_id\": \"c-17\", \"id\": \"o-1001\", \"status\": \"assigned\"}</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 2,
+          "actor": "tool",
+          "name": "read timeline",
+          "input": "get_order_timeline({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>[]</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 3,
+          "actor": "tool",
+          "name": "read candidates",
+          "input": "list_courier_candidates({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>[]</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 4,
+          "actor": "model",
+          "name": "next tool",
+          "input": "Now: 2026-11-26T10:00:00.000Z Task: <untrusted>stuck about order o-1001</untrusted> Payload: <untrusted>{\"limit_minutes\": 15, \"minutes\": 25, \"status\"…",
+          "output": "{\"next\": [\"get_store_status\"]}",
+          "note": ""
+        },
+        {
+          "n": 5,
+          "actor": "code",
+          "name": "choose",
+          "input": "[\"get_store_status\"]",
+          "output": "get_store_status; 2 read(s) left",
+          "note": ""
+        },
+        {
+          "n": 6,
+          "actor": "tool",
+          "name": "call",
+          "input": "get_store_status",
+          "output": "<untrusted>{\"id\": \"o-1001\", \"prep_state\": \"preparing\", \"store_state\": \"open\"}</untrusted>",
+          "note": "read 1 of 3"
+        },
+        {
+          "n": 7,
+          "actor": "code",
+          "name": "observe",
+          "input": "store",
+          "output": "1 result(s) added; 1 of 3 reads used",
+          "note": ""
+        },
+        {
+          "n": 8,
+          "actor": "model",
+          "name": "next tool",
+          "input": "Now: 2026-11-26T10:00:00.000Z Task: <untrusted>stuck about order o-1001</untrusted> Payload: <untrusted>{\"limit_minutes\": 15, \"minutes\": 25, \"status\"…",
+          "output": "{\"next\": [\"propose\"]}",
+          "note": ""
+        },
+        {
+          "n": 9,
+          "actor": "code",
+          "name": "choose",
+          "input": "[\"propose\"]",
+          "output": "propose; 1 read(s) left",
+          "note": ""
+        },
+        {
+          "n": 10,
+          "actor": "tool",
+          "name": "call",
+          "input": "a tool outside investigate.tools",
+          "output": "guardrail: the plan names a tool outside investigate.tools",
+          "note": "guardrail: the plan names a tool outside investigate.tools"
+        }
+      ],
+      "outcome": "escalated, 0 proposals sent"
+    },
+    "with": {
+      "source": "scripted",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "tool",
+          "name": "read order",
+          "input": "get_order({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>{\"courier_id\": \"c-17\", \"id\": \"o-1001\", \"status\": \"assigned\"}</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 2,
+          "actor": "tool",
+          "name": "read timeline",
+          "input": "get_order_timeline({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>[]</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 3,
+          "actor": "tool",
+          "name": "read candidates",
+          "input": "list_courier_candidates({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>[]</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 4,
+          "actor": "model",
+          "name": "write plan",
+          "mark": "[1 write plan]",
+          "input": "Now: 2026-11-26T10:00:00.000Z Task: <untrusted>stuck about order o-1001</untrusted> Payload: <untrusted>{\"limit_minutes\": 15, \"minutes\": 25, \"status\"…",
+          "output": "{\"next\": [\"get_store_status\", \"propose\"]}",
+          "note": ""
+        },
+        {
+          "n": 5,
+          "actor": "code",
+          "name": "validate",
+          "mark": "[2 validate]",
+          "input": "[\"get_store_status\", \"propose\"]",
+          "output": "guardrail: the plan names a tool outside investigate.tools",
+          "note": "guardrail: the plan names a tool outside investigate.tools"
+        }
+      ],
+      "outcome": "escalated, 0 proposals sent"
+    }
   },
   "checks": [
     {
-      "question": "When is a plan rejected?",
+      "question": "When is a plan that names an off-list tool rejected?",
       "options": [
         {
-          "text": "Before any call, if it names an off-list tool",
+          "text": "Before any call, as a whole",
           "correct": true,
-          "why": "The plan is checked against the allow-list before it runs."
+          "why": "The plan is checked against the allow-list first, so the reads listed before the bad name never run."
         },
         {
-          "text": "After the tool fails",
+          "text": "When the bad name is reached",
           "correct": false,
-          "why": "By then the call has been made."
+          "why": "By then the earlier reads have already been made; that is the baseline the plan check replaces."
         },
         {
-          "text": "Never; plans are trusted",
+          "text": "Never; a plan the model wrote is trusted",
           "correct": false,
-          "why": "An untrusted model output needs checking."
+          "why": "A model's output is untrusted until code has checked it."
+        }
+      ]
+    },
+    {
+      "question": "What does the model put in a plan?",
+      "options": [
+        {
+          "text": "Names of reads from the spec's list, nothing else",
+          "correct": true,
+          "why": "The arguments are bound in the spec, so planted text cannot choose which subject a read is made about."
+        },
+        {
+          "text": "Names and the arguments to call them with",
+          "correct": false,
+          "why": "An argument the model chooses is a model decision no code checked; a plan item with arguments is refused as bad JSON."
+        },
+        {
+          "text": "Free text that code parses for tool names",
+          "correct": false,
+          "why": "Free text is where an injected instruction would ride."
         }
       ]
     }
   ],
-  "out_of_scope": null
+  "out_of_scope": null,
+  "pitch": {
+    "prompt": "A colleague asks why the stuck-order agent writes a plan and checks it instead of just letting the model call tools. Answer in 60 seconds.",
+    "rubric": [
+      "says the check runs before any read, so a bad name stops the whole plan and not just the call",
+      "says the model names reads from a list and never arguments, which the spec binds",
+      "says a gate tool such as propose is refused here, and the note never repeats the model's name",
+      "names the limit: the check proves the names are listed, not that the read was the useful one"
+    ]
+  }
 }

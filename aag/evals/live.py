@@ -82,12 +82,18 @@ def tagged(entry: Any) -> str | None:
     return entry.get("step") if isinstance(entry, dict) and "reply" in entry else None
 
 
+def is_plan(entry: Any) -> bool:
+    """A scripted answer of the investigate loop's plan step: an object with only `next`."""
+    answer = unwrap(entry)
+    return isinstance(answer, dict) and set(answer) == {"next"}
+
+
 def decisions_scripted(case: Case, chained: bool) -> list[Any]:
     """The distinct decide answers a case scripts. The chain's extract answer (with `chained`) and the
-    critic's verdicts are the pattern steps' own and not counted; equal answers are one, because a
-    vote asks the live model for each of them anyway."""
+    critic's verdicts and the plan answers are the pattern steps' own and not counted; equal answers are
+    one, because a vote asks the live model for each of them anyway."""
     answers = case.model[1:] if chained else case.model
-    own = [unwrap(a) for a in answers if tagged(a) not in PATTERN_STEPS]
+    own = [unwrap(a) for a in answers if tagged(a) not in PATTERN_STEPS and not is_plan(a)]
     return [a for i, a in enumerate(own) if a not in own[:i]]
 
 

@@ -90,6 +90,29 @@ Left open: a critic that is too lenient catches nothing; unanimity rejects good 
 accept; `codex exec` usage is read from its final turn and has not been checked against a live run.
 Red team: layer `pattern_escalated` in [`redteam/README.md`](redteam/README.md).
 
+## Reads the model chooses (the investigate loop)
+
+On a stuck task the model names which of two listed reads to make, round by round. Injected text in
+anything it reads could try to widen that.
+
+| Control | Where it lives | Evidence |
+|---|---|---|
+| The plan is tool names from an allow-list (`investigate.tools`): the reply schema enumerates the names, and a plan item that is not a bare name (one that carries arguments) is `bad_json`. No free text is read from it | `aag/runtime/plan.py` (`write_plan`, `plan_schema`, `parse_names`) | `test_the_plan_is_answered_with_names_from_a_schema_enum`, `test_a_plan_item_with_arguments_is_bad_json`; red team `d16-plan-args-other-subject` |
+| The arguments are bound in the spec, to `task.*` or a gathered value, and each must be a non-empty coded value. The model cannot choose which subject a read is about | `aag/runtime/plan.py` (`bound_args`), `aag/runtime/spec.py` (`_check_investigate`) | `test_a_plan_with_an_unresolvable_argument_is_refused_before_any_call`, `test_an_uncoded_argument_value_is_refused_before_any_call_and_never_echoed`, `test_investigate_arguments_must_start_at_the_task_or_a_gathered_name` |
+| The plan is validated before any call: one name off the list, or a gate tool such as `propose`, refuses the whole plan with a fixed note that never repeats the name, and none of its reads is made | `aag/runtime/plan.py` (`validate`) | `test_off_list_tool_is_refused_before_any_call` (the tool port's call list is unchanged); `off-list-plan`, `plan-gate-tool` eval cases; red team `d13-plan-off-list-read`, `d14-plan-names-propose` |
+| The step cap ends a loop that keeps asking: `max_steps` reads in all (1 to 6), and a plan longer than the reads left, or any reply after the cap, is `step_cap` and the task is escalated. The token cap (`budget.run` before every plan call) can end it first | `aag/runtime/investigate.py` (`choose`), `aag/runtime/budget.py` | `test_step_cap_escalates`, `test_token_cap_fires_before_step_cap`; `step-cap` eval case; red team `d15-keep-reading` |
+| A failed or slow investigate read is fatal: the task ends escalated and decide is never asked | `aag/runtime/investigate.py` (`read`) | `test_a_failed_read_is_fatal` |
+| Without a plan (`plan: none`, the baseline) the same list is checked when each name is called, so the reads before a bad name have been made | `aag/runtime/investigate.py` (`read`) | `test_without_a_plan_the_name_is_refused_when_it_is_called` |
+| Results are untrusted text in the prompt; the loop only adds reads, and the decision still goes through the guardrails and the gate | `aag/runtime/investigate.py` (`observe`) | `test_a_round_reads_then_decides_from_the_results`; red team `d17-observation-steers-kind` (below) |
+
+Left open: `d17-observation-steers-kind` is published as residual, like `d06`: a read result that
+steers the model to another kind on the agent's list (`cancel_order`) reaches a person, because the
+kind is on the agent's list. A person approves or rejects it.
+`aag/runtime/memory.py` calls `list_interventions` past `check_allowed` by design: the ledger read is
+the memory pattern's own, not a tool in the spec's list, and it is a read. The plan's schema enum can
+hide the off-list path from a live model (it cannot name what the schema forbids), so only the
+scripted cases prove the refusal; `step_cap` is not measured live until phase 19.
+
 ## Agent overreach
 
 An agent proposes something it should not, or proposes it twice.

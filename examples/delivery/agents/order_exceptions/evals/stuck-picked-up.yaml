@@ -5,5 +5,5 @@ tools:
   get_order_timeline: {result: []}
   list_courier_candidates: {result: []}
   list_interventions: {result: {interventions: []}}
-model: [{action: escalate, note: order picked up}]
+model: [{next: []}, {action: escalate, note: order picked up}]
 expect: {outcome: escalated}
