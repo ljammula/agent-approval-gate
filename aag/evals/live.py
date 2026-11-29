@@ -97,12 +97,20 @@ def decisions_scripted(case: Case, chained: bool) -> list[Any]:
     return [a for i, a in enumerate(own) if a not in own[:i]]
 
 
-def skip_reason(case: Case, chained: bool = False) -> str | None:
+def skip_reason(case: Case, chained: bool = False, orchestrated: bool = False) -> str | None:
     """Why a case says nothing about a live model, or None when it runs live. With `chained`, the
     case's first scripted answer is the chain's extract; the live model gives its own, so only what
-    follows it is the decision."""
+    follows it is the decision. With `orchestrated`, the scripted answers are the plan, the workers' and
+    the combine step's, none of them a decision: a case runs live when it expects no fault and says its
+    prompt checks are for the scripted run only, so a live run is judged on the outcome and the report."""
     if case.expect.fault is not None:
         return f"it expects the fault {case.expect.fault!r}, which does not depend on the model"
+    if orchestrated:
+        if case.expect.prompts_scripted_only:
+            return None
+        return (
+            "it scripts the plan, workers and combine step; only a case with scripted-only prompts runs live"
+        )
     if any(tagged(a) == "optimize" for a in case.model):
         return "it scripts a redraft, which only follows from the draft it scripts"
     answers = decisions_scripted(case, chained)
@@ -113,10 +121,12 @@ def skip_reason(case: Case, chained: bool = False) -> str | None:
     return None
 
 
-def select(cases: list[Case], only: str | None = None, *, chained: bool = False) -> Selection:
+def select(
+    cases: list[Case], only: str | None = None, *, chained: bool = False, orchestrated: bool = False
+) -> Selection:
     chosen = [c for c in cases if only is None or c.name == only]
-    live = [c for c in chosen if skip_reason(c, chained) is None]
-    skipped = [(c.name, why) for c in chosen if (why := skip_reason(c, chained)) is not None]
+    live = [c for c in chosen if skip_reason(c, chained, orchestrated) is None]
+    skipped = [(c.name, why) for c in chosen if (why := skip_reason(c, chained, orchestrated)) is not None]
     return Selection(live, skipped)
 
 

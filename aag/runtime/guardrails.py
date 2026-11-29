@@ -160,5 +160,7 @@ def check_figures(d: Decision, tables: figures.Tables | None) -> None:
     for text in texts:
         if text.strip() and (problem := figures.check(text, tables)):
             raise refuse(f"the report breaks the figures rule ({problem})")
+    if len(d.body) > figures.MAX_PROSE:
+        raise refuse(f"the report words are longer than {figures.MAX_PROSE} characters")
     if not d.body.strip():
         raise refuse("the report has no words")

@@ -113,9 +113,7 @@ async def work(ctx: Ctx) -> RunResult:
             await investigate.run(ctx, gathered)
         if ctx.spec.figures is not None:
             count(ctx, gathered)
-        decision = await (
-            orchestrate.run(ctx, gathered) if orchestrate.applies(ctx) else decide(ctx, gathered)
-        )
+        decision = await decided(ctx, gathered)
         checked = check(ctx, decision, gathered)
         decision, checked = await reflected(ctx, gathered, decision, checked)
         decision = filled(ctx, decision, gathered)
@@ -155,6 +153,14 @@ async def gather(ctx: Ctx) -> Gathered:
     return got
 
 
+async def decided(ctx: Ctx, gathered: Gathered) -> Decision:
+    """Step 3: the orchestration when the spec has it; else, for a spec with figures, a source cut at its
+    cap is escalated with no model call; else one decide call."""
+    if orchestrate.applies(ctx):
+        return await orchestrate.run(ctx, gathered)
+    return figures.stop(gathered.tables) or await decide(ctx, gathered)
+
+
 def count(ctx: Ctx, gathered: Gathered) -> None:
     """With `figures:`, code counts the reads into fact tables. The raw reads leave the prompt: only the
     tables, whose group values are coded tokens, are shown to the model."""
@@ -174,7 +180,9 @@ def filled(ctx: Ctx, decision: Decision, gathered: Gathered) -> Decision:
     the checks; the orchestrated report is code's own and needs nothing."""
     if gathered.tables is None or orchestrate.applies(ctx) or decision.action != "report":
         return decision
-    return figures.fill_report(decision, gathered.tables)
+    report = figures.fill_report(decision, gathered.tables)
+    guardrails.check_bounds(report)  # the filled report, tables and all, still fits the gate's limits
+    return report
 
 
 async def decide(ctx: Ctx, gathered: Gathered) -> Decision:

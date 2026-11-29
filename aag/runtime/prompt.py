@@ -32,6 +32,15 @@ def _kind_description(spec: Spec, kind: str) -> str:
 
 def build(spec: Spec, task: Task, gathered: list[tuple[str, str]]) -> str:
     """The prompt for one task. `gathered` holds (label, text), first read first, already wrapped."""
+    if spec.figures is not None:  # only the period reaches the model: never the subject or the payload
+        return "\n\n".join(
+            [
+                f"Now: {task.claimed_at}",
+                f"Period: {figures.period_of(task.payload)}",
+                f"Playbook:\n{spec.playbook_text.get(task.kind, '').strip()}",
+                *(f"{label}:\n{text}" for label, text in gathered),
+            ]
+        )
     subject = f"{task.subject.kind} {task.subject.id}"
     parts = [
         f"Now: {task.claimed_at}",

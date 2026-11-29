@@ -14,8 +14,10 @@ AGENTS = {
     "minimal": "examples/minimal/agents/widget_reset",
     "support": "examples/support/agents/ticket_triage",
     "delivery": "examples/delivery/agents/order_exceptions",
+    "brief": "examples/delivery/agents/ops_brief",
 }
 LIVE = {
+    "brief": ["brief-live"],
     "minimal": ["propose", "wait"],
     "support": [
         "claim-mismatch", "needs-person", "order-read-timeout", "policy-cited", "policy-miss",
@@ -29,6 +31,16 @@ LIVE = {
     ],
 }  # fmt: skip
 NOT_LIVE = {
+    "brief": [
+        "brief-tries-propose",
+        "brief-workers",
+        "combine-invents-number",
+        "empty-period",
+        "ledger-full",
+        "plan-four-workers",
+        "unknown-fact",
+        "worker-invents-number",
+    ],
     "minimal": ["bad-json", "model-error", "off-list-kind", "tool-timeout"],
     "support": [
         "bad-json",
@@ -61,7 +73,9 @@ NOT_LIVE = {
 def test_the_live_selection_is_pinned(example: str) -> None:
     spec = spec_mod.load(ROOT / AGENTS[example] / "spec.yaml")
     selection = live.select(
-        case_mod.load_dir(ROOT / AGENTS[example] / "evals"), chained=spec.chain is not None
+        case_mod.load_dir(ROOT / AGENTS[example] / "evals"),
+        chained=spec.chain is not None,
+        orchestrated=spec.orchestrate is not None,
     )
     assert sorted(c.name for c in selection.live) == LIVE[example]
     assert sorted(name for name, _ in selection.skipped) == NOT_LIVE[example]

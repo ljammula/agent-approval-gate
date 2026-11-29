@@ -59,7 +59,7 @@
           "n": 2,
           "actor": "tool",
           "name": "read outcomes",
-          "input": "list_outcomes({\"since\": \"task.payload.period_start\"})",
+          "input": "list_outcomes({\"since\": \"task.payload.period_start\", \"until\": \"task.payload.period_end\"})",
           "output": "<untrusted>{\"outcomes\": [{\"deadline\": null, \"executed_at\": \"2026-11-25T09:05:00Z\", \"goal\": \"order_unassigned\", \"intervention_id\": \"iv-1\", \"kind\": \"un…",
           "note": ""
         },
@@ -67,7 +67,7 @@
           "n": 3,
           "actor": "model",
           "name": "decide",
-          "input": "prompt of 1370 characters, ending: count=1 misses (counted by status, reason) misses.F1 status=met reason=none count=2 misses.F2 status=missed reason=deadline_passed count=1",
+          "input": "prompt of 1213 characters, ending: count=1 misses (counted by status, reason) misses.F1 status=met reason=none count=2 misses.F2 status=missed reason=deadline_passed count=1",
           "output": "{\"action\": \"report\", \"title\": \"Daily brief\", \"body\": \"Unassign courier actions dominated, {decisions.F1} executed. {goals.F2} goal was missed.\", \"evi…",
           "note": ""
         },
@@ -97,7 +97,7 @@
           "n": 2,
           "actor": "tool",
           "name": "read outcomes",
-          "input": "list_outcomes({\"since\": \"task.payload.period_start\"})",
+          "input": "list_outcomes({\"since\": \"task.payload.period_start\", \"until\": \"task.payload.period_end\"})",
           "output": "<untrusted>{\"outcomes\": [{\"deadline\": null, \"executed_at\": \"2026-11-25T09:05:00Z\", \"goal\": \"order_unassigned\", \"intervention_id\": \"iv-1\", \"kind\": \"un…",
           "note": ""
         },
@@ -115,7 +115,7 @@
           "actor": "model",
           "name": "plan",
           "mark": "[2 plan]",
-          "input": "Now: 2026-11-26T10:00:00.000Z Task: <untrusted>daily_brief about period 2026-11-25T00:00:00Z</untrusted> Payload: <untrusted>{\"kind\": \"daily_brief\", …",
+          "input": "Now: 2026-11-26T10:00:00.000Z Period: 2026-11-25T00:00:00Z to 2026-11-26T00:00:00Z Playbook: Write the daily brief for the period in the payload from…",
           "output": "{\"workers\": [\"decisions\", \"goals\"]}",
           "note": ""
         },
@@ -142,7 +142,7 @@
           "actor": "model",
           "name": "combine",
           "mark": "[5 combine]",
-          "input": "Now: 2026-11-26T10:00:00.000Z Task: <untrusted>daily_brief about period 2026-11-25T00:00:00Z</untrusted> Payload: <untrusted>{\"kind\": \"daily_brief\", …",
+          "input": "Now: 2026-11-26T10:00:00.000Z Period: 2026-11-25T00:00:00Z to 2026-11-26T00:00:00Z Playbook: Write the daily brief for the period in the payload from…",
           "output": "[\"Executed unassign courier actions dominated the period ({decisions.F1}).\", \"{goals.F1} goals were met; {goals.F2} was missed.\"]",
           "note": ""
         },

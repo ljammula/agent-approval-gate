@@ -9,7 +9,7 @@ tools: [list_ledger, list_outcomes]
 # The period comes from the scheduled task's payload; neither read takes anything else.
 gather:
   - {tool: list_ledger, args: {since: task.payload.period_start, until: task.payload.period_end}, into: ledger, label: Ledger of the period, untrusted: true}
-  - {tool: list_outcomes, args: {since: task.payload.period_start}, into: outcomes, label: Outcomes of actions executed in the period, untrusted: true}
+  - {tool: list_outcomes, args: {since: task.payload.period_start, until: task.payload.period_end}, into: outcomes, label: Outcomes of actions executed in the period, untrusted: true}
 # A brief proposes nothing: no kinds, and the gate has none to allow this agent either.
 kinds: []
 playbooks:

@@ -22,8 +22,8 @@ lines --> [6 ground] --> code checks them, fills in the counts and writes the re
 ## Without (scripted: recorded from a run with the scripted model)
 
 1. tool `read ledger`: in: list_ledger({"since": "task.payload.period_start", "until": "task.payload.period_end"}); out: <untrusted>{"full": false, "interventions": [{"created_at": "2026-11-25T09:00:00Z", "decided_at": null, "expires_at": "2026-11-25T10:00:00Z", "id": "….
-2. tool `read outcomes`: in: list_outcomes({"since": "task.payload.period_start"}); out: <untrusted>{"outcomes": [{"deadline": null, "executed_at": "2026-11-25T09:05:00Z", "goal": "order_unassigned", "intervention_id": "iv-1", "kind": "un….
-3. model `decide`: in: prompt of 1370 characters, ending: count=1 misses (counted by status, reason) misses.F1 status=met reason=none count=2 misses.F2 status=missed reason=deadline_passed count=1; out: {"action": "report", "title": "Daily brief", "body": "Unassign courier actions dominated, {decisions.F1} executed. {goals.F2} goal was missed.", "evi….
+2. tool `read outcomes`: in: list_outcomes({"since": "task.payload.period_start", "until": "task.payload.period_end"}); out: <untrusted>{"outcomes": [{"deadline": null, "executed_at": "2026-11-25T09:05:00Z", "goal": "order_unassigned", "intervention_id": "iv-1", "kind": "un….
+3. model `decide`: in: prompt of 1213 characters, ending: count=1 misses (counted by status, reason) misses.F1 status=met reason=none count=2 misses.F2 status=missed reason=deadline_passed count=1; out: {"action": "report", "title": "Daily brief", "body": "Unassign courier actions dominated, {decisions.F1} executed. {goals.F2} goal was missed.", "evi….
 4. gate `act`: in: report; out: report rep-1.
 
 Outcome: reported, 0 proposals sent
@@ -31,12 +31,12 @@ Outcome: reported, 0 proposals sent
 ## With (scripted: recorded from a run with the scripted model)
 
 1. tool `read ledger`: in: list_ledger({"since": "task.payload.period_start", "until": "task.payload.period_end"}); out: <untrusted>{"full": false, "interventions": [{"created_at": "2026-11-25T09:00:00Z", "decided_at": null, "expires_at": "2026-11-25T10:00:00Z", "id": "….
-2. tool `read outcomes`: in: list_outcomes({"since": "task.payload.period_start"}); out: <untrusted>{"outcomes": [{"deadline": null, "executed_at": "2026-11-25T09:05:00Z", "goal": "order_unassigned", "intervention_id": "iv-1", "kind": "un….
+2. tool `read outcomes`: in: list_outcomes({"since": "task.payload.period_start", "until": "task.payload.period_end"}); out: <untrusted>{"outcomes": [{"deadline": null, "executed_at": "2026-11-25T09:05:00Z", "goal": "order_unassigned", "intervention_id": "iv-1", "kind": "un….
 3. code `slice`: in: decisions, goals, misses; out: decisions: 3 fact(s); goals: 2 fact(s); misses: 2 fact(s).
-4. model `plan`: in: Now: 2026-11-26T10:00:00.000Z Task: <untrusted>daily_brief about period 2026-11-25T00:00:00Z</untrusted> Payload: <untrusted>{"kind": "daily_brief", …; out: {"workers": ["decisions", "goals"]}.
+4. model `plan`: in: Now: 2026-11-26T10:00:00.000Z Period: 2026-11-25T00:00:00Z to 2026-11-26T00:00:00Z Playbook: Write the daily brief for the period in the payload from…; out: {"workers": ["decisions", "goals"]}.
 5. code `assign`: in: ["decisions", "goals"]; out: 2 worker(s) of at most 3.
 6. model `work`: in: decisions, goals; out: decisions: kept; goals: kept.
-7. model `combine`: in: Now: 2026-11-26T10:00:00.000Z Task: <untrusted>daily_brief about period 2026-11-25T00:00:00Z</untrusted> Payload: <untrusted>{"kind": "daily_brief", …; out: ["Executed unassign courier actions dominated the period ({decisions.F1}).", "{goals.F1} goals were met; {goals.F2} was missed."].
+7. model `combine`: in: Now: 2026-11-26T10:00:00.000Z Period: 2026-11-25T00:00:00Z to 2026-11-26T00:00:00Z Playbook: Write the daily brief for the period in the payload from…; out: ["Executed unassign courier actions dominated the period ({decisions.F1}).", "{goals.F1} goals were met; {goals.F2} was missed."].
 8. code `ground`: in: ["Executed unassign courier actions dominated the period ({decisions.F1}).", "{goals.F1} goals were met; {goals.F2} was missed."]; out: report: Daily brief 2026-11-25. 0 of 2 findings dropped
 9. gate `act`: in: report; out: report rep-1.
 

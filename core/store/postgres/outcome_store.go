@@ -163,6 +163,9 @@ func outcomeWhere(f outcome.Filter) (string, []any) {
 	if !f.Since.IsZero() {
 		add("executed_at >= $%d", micro(f.Since))
 	}
+	if !f.Until.IsZero() {
+		add("executed_at < $%d", micro(f.Until))
+	}
 	if len(conds) == 0 {
 		return "", args
 	}

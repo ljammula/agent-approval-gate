@@ -63,13 +63,13 @@ def _read_playbooks(spec: Spec, base: Path) -> dict[str, str]:
 def check(spec: Spec) -> None:
     """Refuse a spec that cannot work, naming the field. `load` runs it; so does an ablation."""
     _check_tools(spec)
+    _check_orchestrate(spec)
+    _check_figures(spec)
     _check_gather(spec)
     _check_chain(spec)
     _check_retrieve(spec)
     _check_vote(spec)
     _check_investigate(spec)
-    _check_orchestrate(spec)
-    _check_figures(spec)
     _check_expect(spec)
     unknown_kind_args = sorted(set(spec.kind_args) - set(spec.kinds))
     if unknown_kind_args:
@@ -209,6 +209,7 @@ def _check_figures(spec: Spec) -> None:
         return
     if spec.output != "report":
         raise SpecError("figures", "figures count the facts of a report; the spec must have output: report")
+    _check_figures_alone(spec)
     gathered = {step.into for step in spec.gather}
     for name, item in figs.slices.items():
         where = f"figures.slices.{name}"
@@ -228,6 +229,19 @@ def _check_figures(spec: Spec) -> None:
             raise SpecError(f"{where}.by", "a field is listed twice")
 
 
+def _check_figures_alone(spec: Spec) -> None:
+    """Figures replace the prompt's reads with count tables, and a redraft would be prose no one checked,
+    so a spec that also adds text to the prompt or revises a draft is refused."""
+    used = {
+        "memory": spec.memory != "none", "chain": spec.chain is not None,
+        "retrieve": spec.retrieve is not None, "investigate": spec.investigate is not None,
+        "vote": spec.vote is not None, "reflect": spec.reflect is not None,
+    }  # fmt: skip
+    for field, on in used.items():
+        if on:
+            raise SpecError(field, "is not supported with figures: the prompt holds the count tables only")
+
+
 def _check_orchestrate(spec: Spec) -> None:
     if spec.orchestrate is None:
         return
@@ -239,6 +253,8 @@ def _check_orchestrate(spec: Spec) -> None:
         )
     if spec.figures is None:
         raise SpecError("orchestrate", "the workers need `figures` to say what they may state")
+    if spec.orchestrate.max_workers > len(spec.figures.slices):
+        raise SpecError("orchestrate.max_workers", "is more than the number of figures slices")
 
 
 def _check_investigate_args(where: str, args: dict[str, str], gathered: set[str]) -> None:

@@ -169,7 +169,8 @@ func matches(o outcome.Outcome, f outcome.Filter) bool {
 	case f.Status != "" && o.Status != f.Status,
 		f.Kind != "" && o.Kind != f.Kind,
 		f.Subject != nil && o.Subject != *f.Subject,
-		!f.Since.IsZero() && o.ExecutedAt.Before(micro(f.Since)):
+		!f.Since.IsZero() && o.ExecutedAt.Before(micro(f.Since)),
+		!f.Until.IsZero() && !o.ExecutedAt.Before(micro(f.Until)):
 		return false
 	}
 	return true

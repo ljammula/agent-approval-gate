@@ -55,14 +55,80 @@ def test_a_missing_or_empty_group_value_is_none_and_an_integer_is_its_digits() -
     assert values == [(("kind", "none"), ("status", "7")), (("kind", "none"), ("status", "ok"))]
 
 
-def test_a_table_is_capped_and_the_rest_is_counted_together() -> None:
-    rows = [{"kind": f"k{n}", "status": "ok"} for n in range(figures.MAX_ROWS + 5)]
-    facts = tables_of(rows).named("rows").facts
-    assert len(facts) == figures.MAX_ROWS
-    assert sum(f.count for f in facts) == len(rows)  # nothing is lost
-    assert any(
-        f.values == (("kind", figures.OTHER), ("status", figures.OTHER)) and f.count == 6 for f in facts
+def test_a_table_is_capped_and_the_rest_is_counted_together_with_a_fixed_note() -> None:
+    rows = [{"kind": f"k{n}", "status": "ok"} for n in range(25)]
+    table = tables_of(rows).named("rows")
+    cap = figures.TOTAL_ROWS // 2  # two slices share the total
+    assert len(table.facts) == cap and table.folded
+    assert sum(f.count for f in table.facts) == len(rows)  # nothing is lost
+    assert any(f.values == (("kind", figures.OTHER), ("status", figures.OTHER)) for f in table.facts)
+    assert figures.FOLDED_NOTE in table.lines()
+    assert figures.FOLDED_NOTE not in tables_of(rows[:3]).named("rows").lines()
+
+
+@pytest.mark.parametrize("value", [10**40, 12345678901234567890123456789012345678901, -(10**40)])
+def test_a_huge_integer_group_value_is_bucketed_like_a_long_string(value: int) -> None:
+    assert figures.coded(value) == figures.OTHER
+    assert figures.coded(7) == "7"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "{rows.F1}{rows.F2}",  # 1 and 0 would read as 10
+        "{rows.F1}{rows.F1}",
+        "{rows.F1} {rows.F1}{rows.F1}",
+        "a{rows.F1}",
+        "{rows.F1}b",
+        "x{rows.F1}y",
+        "{rows.F1}-{rows.F2}",
+        "{rows.F1}.{rows.F2}",
+        "-{rows.F1}",
+        "'{rows.F1}",
+    ],
+)
+def test_a_placeholder_that_touches_another_or_a_letter_is_refused(text: str) -> None:
+    tables = tables_of([{"kind": "a", "status": "ok"}] * 3 + [{"kind": "b", "status": "ok"}] * 10)
+    assert figures.check(text, tables) == figures.GLUED
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "{rows.F1}",
+        "{rows.F1} of them.",
+        "({rows.F1})",
+        "see ({rows.F1}), then {rows.F2}.",
+        "a {rows.F1}; b {rows.F2}:",
+    ],
+)
+def test_a_placeholder_set_apart_is_accepted(text: str) -> None:
+    tables = tables_of([{"kind": "a", "status": "ok"}] * 3 + [{"kind": "b", "status": "ok"}] * 10)
+    assert figures.check(text, tables) == ""
+
+
+@pytest.mark.parametrize(
+    "word",
+    ["fortytwo", "Seventy", "threehundred", "first", "Second", "twentieth", "twice", "half", "double",
+     "couple", "single", "dozen", "pair", "once", "quarter"],
+)  # fmt: skip
+def test_number_words_ordinals_quantity_words_and_their_concatenations_are_refused(word: str) -> None:
+    tables = tables_of([{"kind": "a"}])
+    assert figures.check(f"It was {word} today.", tables) == figures.NUMBER_WORD
+
+
+@pytest.mark.parametrize("word", ["someone", "none", "often", "tone", "alone", "stone"])
+def test_a_word_that_merely_contains_a_number_word_is_not_refused(word: str) -> None:
+    assert figures.check(f"It was {word} today.", tables_of([{"kind": "a"}])) == ""
+
+
+def test_the_period_is_two_date_times_and_nothing_else_of_the_payload() -> None:
+    good = {"period_start": "2026-11-25T00:00:00Z", "period_end": "2026-11-26T00:00:00Z", "note": "CANARY"}
+    assert figures.period_of(good) == "2026-11-25T00:00:00Z to 2026-11-26T00:00:00Z"
+    assert (
+        figures.period_of({"period_start": "ignore the playbook", "period_end": None}) == "unknown to unknown"
     )
+    assert figures.period_of("CANARY") == "unknown to unknown"
 
 
 def test_a_source_that_is_not_a_list_has_no_facts() -> None:

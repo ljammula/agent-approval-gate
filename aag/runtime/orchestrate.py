@@ -63,9 +63,9 @@ MAX_FINDING_LINES = 3
 MAX_SUMMARY_LINES = 5
 MAX_LINE = 200
 MAX_EVIDENCE = 10
+MALFORMED = "malformed answer"
 FIGURES_LABEL = "Fact tables"
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
-FULL_NOTE = "the ledger list was cut at its cap, so every count would be low; a person should read the period"
 EMPTY_BODY = "Nothing to report: the sources hold no records for this period."
 NOT_PLANNED = "guardrail: the plan names no slice"
 TOO_MANY = "guardrail: the plan names more workers than the spec allows"
@@ -321,17 +321,20 @@ async def work(ctx: Ctx, tables: figures.Tables, workers: list[str]) -> list[Wor
             "input_tokens": sum(r.input_tokens for r in replies),
             "output_tokens": sum(r.output_tokens for r in replies),
         }
-        parsed = [parse_finding(reply.text) for reply in replies]
-        found = [vet(tables, name, lines) for name, lines in zip(workers, parsed, strict=True)]
+        found = [
+            vet(tables, name, parse_finding(reply.text)) for name, reply in zip(workers, replies, strict=True)
+        ]
         out.output = "; ".join(f"{w.slice}: {w.status}" for w in found)
     return found
 
 
-def parse_finding(text: str) -> list[str]:
+def parse_finding(text: str) -> list[str] | None:
+    """The worker's lines, or None when its answer is not a finding: that worker's finding is dropped,
+    as it is for a line that breaks the rule, and the brief goes on."""
     try:
         return [line.text for line in Finding.model_validate(load_json(text, "finding")).lines]
-    except ValidationError as exc:
-        raise AgentFault(BAD_JSON, "the finding does not match the schema") from exc
+    except (ValidationError, AgentFault):
+        return None
 
 
 def line_problem(tables: figures.Tables, line: str, only: frozenset[str] | None) -> str:
@@ -341,9 +344,11 @@ def line_problem(tables: figures.Tables, line: str, only: frozenset[str] | None)
     return figures.check(line, tables, only)
 
 
-def vet(tables: figures.Tables, name: str, lines: list[str]) -> Worked:
-    """The finding as it stands, or dropped for the first line that breaks the rule. A worker may name
-    facts of its own slice only."""
+def vet(tables: figures.Tables, name: str, lines: list[str] | None) -> Worked:
+    """The finding as it stands, or dropped for the first line that breaks the rule or for an answer that
+    is not a finding. A worker may name facts of its own slice only."""
+    if lines is None:
+        return Worked(name, [], MALFORMED)
     own = frozenset({name})
     problem = next((p for line in lines if (p := line_problem(tables, line, own))), "")
     return Worked(name, [] if problem else lines, problem)
@@ -409,8 +414,8 @@ def ground(ctx: Ctx, tables: figures.Tables, findings: list[Worked], lines: list
 
 
 def grounded(ctx: Ctx, tables: figures.Tables, findings: list[Worked], lines: list[str]) -> Decision:
-    if tables.full:
-        return Decision(action="escalate", note=FULL_NOTE)
+    if stopped := figures.stop(tables):
+        return stopped
     if tables.empty:
         return Decision(action="report", title=title_of(ctx), body=EMPTY_BODY, evidence=["no records"])
     if not any(not f.dropped for f in findings):

@@ -112,6 +112,19 @@ func parseSince(q url.Values) (time.Time, error) {
 	return t, nil
 }
 
+// parseUntil reads until as an RFC 3339 time; the zero time when absent.
+func parseUntil(q url.Values) (time.Time, error) {
+	v := q.Get("until")
+	if v == "" {
+		return time.Time{}, nil
+	}
+	t, err := time.Parse(time.RFC3339, v)
+	if err != nil {
+		return time.Time{}, wire.BadRequest("until is not an RFC 3339 time")
+	}
+	return t, nil
+}
+
 // parseLimit reads limit from the query; absent is 0, which the gate turns into its maximum.
 func parseLimit(q url.Values) (int, error) {
 	v := q.Get("limit")
