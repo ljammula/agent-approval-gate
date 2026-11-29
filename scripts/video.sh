@@ -12,6 +12,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 out=${OUT:-${TMPDIR:-/tmp}/aag-v1.mp4}
 run_id=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
 project="aag-video-$run_id"
+export AAG_SUPPORT_PORT=
 compose(){ docker compose -p "$project" -f "$root/deploy/compose.yaml" --profile support "$@"; }
 tmp=$(mktemp -d)
 chrome_pid=""
@@ -45,7 +46,6 @@ chrome=$(find_chrome)
 
 person_token=dev-only-support-person-token-000000000001
 agent_token=dev-only-ticket-agent-token-000000000001
-base=http://127.0.0.1:8091
 refund_reason="damaged item, eligible for a partial refund"
 reject_reason="second proposal made for this video through the agent API, to show a reject"
 
@@ -64,6 +64,10 @@ compose up -d --build --wait
 jaeger_port=$(compose port jaeger 16686 | sed 's/.*://')
 [ -n "$jaeger_port" ] || fail "no host port for Jaeger"
 jaeger="http://127.0.0.1:$jaeger_port"
+# Docker picks the host port unless AAG_SUPPORT_PORT is set; read back what it chose.
+support_port=$(compose port support-server 8090 | sed 's/.*://')
+[ -n "$support_port" ] || fail "no host port for the support server"
+base=http://127.0.0.1:$support_port
 (cd "$root" && go build -o "$tmp/aagctl" ./cmd/aagctl)
 ctl() { "$tmp/aagctl" -token "$agent_token" -url "$base/mcp" call "$1" "$2"; }
 api() { curl -fsS -H "Authorization: Bearer $person_token" "$base$1"; }
@@ -135,6 +139,11 @@ write_context "$jaeger/trace/$propose_trace" "$jaeger/trace/$approve_trace"
 echo "restarting the server for a second proposal"
 compose stop support-agent >/dev/null 2>&1
 compose restart support-server >/dev/null 2>&1
+# A restart can give the server a new free host port; read it back and update the recorder's context.
+support_port=$(compose port support-server 8090 | sed 's/.*://')
+[ -n "$support_port" ] || fail "no host port for the support server after the restart"
+base=http://127.0.0.1:$support_port
+jq --arg base "$base" '.base = $base' "$tmp/context.json" >"$tmp/context.new" && mv "$tmp/context.new" "$tmp/context.json"
 n=0
 until curl -fsS "$base/healthz" >/dev/null 2>&1; do
 	n=$((n+1)); [ "$n" -lt 60 ] || fail "the server did not come back in 60 s"

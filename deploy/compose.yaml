@@ -39,7 +39,7 @@ services:
       AAG_DATABASE_URL: postgres://aag:aag@postgres:5432/aag?sslmode=disable
       AAG_DEV_TOKENS: /etc/aag/tokens.dev.json
       OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
-    ports: ["127.0.0.1:8090:8090"]
+    ports: ["127.0.0.1:${AAG_DELIVERY_PORT-8090}:8090"] # set but empty: a free port (docker compose port delivery-server 8090)
     depends_on:
       postgres: {condition: service_healthy}
       collector: {condition: service_started}
@@ -79,7 +79,7 @@ services:
       AAG_DATABASE_URL: postgres://aag:aag@postgres:5432/aag?sslmode=disable
       AAG_DEV_TOKENS: /etc/aag/tokens.dev.json
       OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
-    ports: ["127.0.0.1:8091:8090"]
+    ports: ["127.0.0.1:${AAG_SUPPORT_PORT-8091}:8090"] # set but empty: a free port (docker compose port support-server 8090)
     depends_on:
       postgres: {condition: service_healthy}
       collector: {condition: service_started}
