@@ -80,7 +80,7 @@ A failure is listed as it happened; no run is retried.
 
 Each pattern is switched off on a probe subset of its agent's live cases (`evals/matrix.yaml`, `make evals-patterns`). Both arms run the same cases, each with its own expectation, and are judged on the decision alone: the outcome, the proposal count, the kind, the args and the report body. The with-arm figures are those cases filtered from the agent's with file. A pair whose case files or models differ is refused, never reported. Cost is the API-equivalent mean per task; wall time is the nearest-rank p95 per task.
 
-Verdict rule: Let d = decision passes with the pattern minus without it, over the same cases and the same n. A win is d at least max(2, 10% of n); a loss is d at most minus that. Otherwise cost decides: a loss when the mean cost per task with the pattern is more than 1.10 times the baseline's, a win when it is less than 0.90 times, else a tie. A cost that is unknown (any run without one) cannot decide, so the result is a tie.
+Verdict rule: Let d = decision passes with the pattern minus without it, over the same cases and the same n. A win is d at least max(2, 10% of n); a loss is d at most minus that. Otherwise cost decides: a loss when the mean cost per task with the pattern is more than 1.10 times the baseline's, a win when it is less than 0.90 times, else a tie; but cost only decides when d is 0 or points the same way as d, so a smaller pass difference that cost opposes is a tie. A cost that is unknown (any run without one) cannot decide, so the result is a tie.
 
 No with/without runs are committed yet. Run `make evals-patterns`, then `make evals-report`.
 

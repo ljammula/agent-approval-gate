@@ -27,7 +27,7 @@ def run(
 def arm(
     passes: int, n: int = 10, *, pattern: str | None = None, sha: str = SHA, models: list[str] | None = None,
     cost: float | None = 0.1, started_at: str = "2026-11-30T10:00:00.000000+00:00",
-    cases: tuple[str, ...] = ("c1",),
+    cases: tuple[str, ...] = ("c1",), judge: str = "decision", spec: str = "s" * 64,
 ) -> dict[str, Any]:  # fmt: skip
     """An arm of `n` runs over `cases` (n split evenly), `passes` of them passing, in file order."""
     per_case = n // len(cases)
@@ -39,7 +39,8 @@ def arm(
             "schema": "live.v2", "started_at": started_at, "arm": "with" if pattern is None else "without",
             "without": pattern, "date": started_at[:10], "example": "support", "agent": "triage",
             "models": models if models is not None else ["m1"], "cases_sha256": sha, "repeats": per_case,
-            "cases_live": list(cases), "not_run_live": [], "setting": "claude-cli", "judge": "decision",
+            "cases_live": list(cases), "not_run_live": [], "setting": "claude-cli", "judge": judge,
+            "spec_sha256": spec,
         },
         "runs": runs,
     }  # fmt: skip
@@ -90,14 +91,36 @@ def test_mismatched_case_files_or_models_are_refused() -> None:
         pattern_stats(legacy, arm(8, pattern="retrieval", sha=""))
 
 
+def test_a_without_arm_with_a_case_the_with_arm_lacks_is_refused() -> None:
+    with pytest.raises(PairError, match="lacks: c9"):
+        pattern_stats(arm(8, cases=("c1",)), arm(8, 20, pattern="retrieval", cases=("c1", "c9")))
+
+
+def test_arms_judged_differently_or_on_different_specs_are_refused() -> None:
+    with pytest.raises(PairError, match="judged differently"):
+        pattern_stats(arm(8, judge="strict"), arm(8, pattern="retrieval"))
+    with pytest.raises(PairError, match="spec_sha256"):
+        pattern_stats(arm(8), arm(8, pattern="retrieval", spec="t" * 64))
+    missing = arm(8)
+    del missing["meta"]["spec_sha256"]
+    with pytest.raises(PairError, match="spec_sha256"):
+        pattern_stats(missing, arm(8, pattern="retrieval", spec=""))
+
+
+def test_cost_never_overrules_the_passes() -> None:
+    assert verdict(30, 10, 9, 0.2, 0.1) == "tie"  # one pass ahead, 2x dearer: not a loss
+    assert verdict(30, 9, 10, 0.05, 0.1) == "tie"  # one behind, cheaper: not a win
+    assert verdict(30, 11, 10, 0.05, 0.1) == "win"  # ahead and cheaper
+    assert verdict(30, 9, 10, 0.2, 0.1) == "loss"  # behind and dearer
+    assert "a smaller pass difference that cost opposes is a tie" in render.VERDICT_RULE
+
+
 def test_the_pair_is_compared_over_the_cases_both_ran() -> None:
     full = arm(10, 20, cases=("c1", "c2", "c3", "c4"))  # 5 runs of each
     probe = arm(2, 10, pattern="retrieval", cases=("c2", "c3"))
     s = pattern_stats(full, probe)
     assert s.cases == ["c2", "c3"] and s.n == 10
     assert s.pass_with == 5 and s.pass_without == 2  # the with file passes its first ten runs: c1, c2
-    with pytest.raises(PairError, match="no case in common"):
-        pattern_stats(arm(8, cases=("c1",)), arm(8, pattern="retrieval", cases=("c9",)))
     with pytest.raises(PairError, match="runs with"):
         pattern_stats(arm(8, 10), arm(4, 5, pattern="retrieval"))
 

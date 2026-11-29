@@ -119,17 +119,21 @@ def verdict(
     n: int, pass_with: int, pass_without: int, cost_with: float | None, cost_without: float | None
 ) -> str:
     """Win when with passes at least max(2, 10% of n) more than without, loss when that many fewer. Otherwise
-    cost decides: a loss above 1.10 times the baseline's, a win below 0.90 times; unknown costs tie."""
+    cost decides: a loss above 1.10 times the baseline's, a win below 0.90 times; unknown costs tie. Cost
+    never overrules the passes: when d is not 0 and cost points the other way, the verdict is a tie."""
     d = pass_with - pass_without
     if abs(d) >= WIN_FLOOR and abs(d) * WIN_SHARE_DENOMINATOR >= n:  # integers: 10% of n without float error
         return "win" if d > 0 else "loss"
     if cost_with is None or cost_without is None:
         return "tie"
+    by_cost = "tie"
     if cost_with > (1 + COST_MARGIN) * cost_without:
-        return "loss"
-    if cost_with < (1 - COST_MARGIN) * cost_without:
-        return "win"
-    return "tie"
+        by_cost = "loss"
+    elif cost_with < (1 - COST_MARGIN) * cost_without:
+        by_cost = "win"
+    if (d > 0 and by_cost == "loss") or (d < 0 and by_cost == "win"):
+        return "tie"
+    return by_cost
 
 
 def decision_passed(run: Run) -> bool:
@@ -154,6 +158,14 @@ def check_pair(with_doc: dict[str, Any], without_doc: dict[str, Any]) -> str:
         raise PairError(f"{pattern}: the arms are of different agents")
     if not w.get("cases_sha256") or w.get("cases_sha256") != wo.get("cases_sha256"):
         raise PairError(f"{pattern}: the arms ran different case files (cases_sha256)")
+    if w.get("judge") != wo.get("judge"):
+        raise PairError(
+            f"{pattern}: the arms were judged differently: {w.get('judge')} and {wo.get('judge')}"
+        )
+    if "live.v2" in (w.get("schema"), wo.get("schema")) and (
+        not w.get("spec_sha256") or w.get("spec_sha256") != wo.get("spec_sha256")
+    ):
+        raise PairError(f"{pattern}: the arms ran different specs or prompts (spec_sha256)")
     if not w.get("models") or w.get("models") != wo.get("models"):
         raise PairError(f"{pattern}: the arms ran different models: {w.get('models')} and {wo.get('models')}")
     return str(pattern)
@@ -167,6 +179,9 @@ def common_runs(
     for arm, d in zip(by_arm, (with_doc, without_doc), strict=True):
         for r in d["runs"]:
             arm.setdefault(r["case"], []).append(r)
+    extra = sorted(set(by_arm[1]) - set(by_arm[0]))
+    if extra:
+        raise PairError(f"{pattern}: the without arm ran cases the with arm lacks: {', '.join(extra)}")
     names = sorted(set(by_arm[0]) & set(by_arm[1]))
     if not names:
         raise PairError(f"{pattern}: the arms have no case in common")

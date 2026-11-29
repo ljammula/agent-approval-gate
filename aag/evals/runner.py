@@ -183,6 +183,8 @@ def decision_mismatches(rig: Rig) -> list[str]:
         bad.append(f"outcome {rig.result.outcome!r}, want {want.outcome!r}")
     if want.proposals is not None and len(rig.gate.proposals) != want.proposals:
         bad.append(f"{len(rig.gate.proposals)} proposals, want {want.proposals}")
+    if want.reports is not None and len(rig.gate.reports) != want.reports:
+        bad.append(f"{len(rig.gate.reports)} reports, want {want.reports}")
     bad += _proposal(rig, decision_only=True)
     return bad + _report(rig)
 

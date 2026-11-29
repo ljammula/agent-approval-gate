@@ -102,10 +102,25 @@ def check_agent(agent: MatrixAgent, root: Path) -> Spec:
 
 
 def plan(
-    matrix: Matrix, date: str, *, repeats: int | None = None, only: set[str] | None = None, root: Path = ROOT
+    matrix: Matrix,
+    date: str,
+    *,
+    repeats: int | None = None,
+    only: set[str] | None = None,
+    with_arm: bool = False,
+    root: Path = ROOT,
 ) -> list[Run]:
-    """Every run in order: per agent, the with arm, then one without arm per pattern. `only` keeps the
-    named patterns; the with arm then covers just their cases. `repeats` overrides the matrix."""
+    """Every run in order: per agent, the with arm, then one without arm per pattern. The with arm is always
+    the agent's full live selection, so its file is never partial. `only` keeps the named patterns and their
+    without arms alone; `with_arm` adds the full with arm of each agent they belong to. `repeats` overrides
+    the matrix."""
+    if repeats is not None and repeats < 1:
+        raise ValueError("--repeats must be at least 1")
+    known = {p for agent in matrix.agents for p in agent.without}
+    if only and (unknown := sorted(only - known)):
+        raise ValueError(
+            f"no agent in the matrix defines {', '.join(unknown)}; known: {', '.join(sorted(known))}"
+        )
     runs: list[Run] = []
     for agent in matrix.agents:
         chosen = {p: c for p, c in agent.without.items() if only is None or p in only}
@@ -116,12 +131,11 @@ def plan(
         n = repeats or agent.repeats or matrix.repeats
         example, name = agent_dir.parts[-3], spec.name
         kinds = live_cases(agent_dir, spec)
-        union = sorted({c for names in chosen.values() for c in names}) if only is not None else None
-        with_cases = union if union is not None else list(kinds)
-        runs.append(
-            Run(agent.dir, example, name, None, union, n, out_path(date, example, name, None),
-                calls(spec, kinds, with_cases, n))
-        )  # fmt: skip
+        if only is None or with_arm:
+            runs.append(
+                Run(agent.dir, example, name, None, None, n, out_path(date, example, name, None),
+                    calls(spec, kinds, list(kinds), n))
+            )  # fmt: skip
         for pattern_id, names in chosen.items():
             ablated = patterns.without(spec, pattern_id)
             runs.append(

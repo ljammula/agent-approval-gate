@@ -124,11 +124,11 @@ evals-live:
 
 # evals-patterns runs every with arm and every without arm of evals/matrix.yaml on a live model (never in
 # CI, never in verify), one file per arm. REPEATS overrides the matrix (default 5; ops_brief 10); PATTERN=<id>
-# runs one pattern's pair. DRY=1 prints the planned runs and the estimated `claude -p` calls and runs nothing.
+# runs only that pattern's without arm (WITH=1 also reruns the agent's full with arm, which is never partial). DRY=1 prints the planned runs and the estimated `claude -p` calls and runs nothing.
 evals-patterns:
 	uv run --locked python -m tools.evalsmatrix --date $(EVAL_DATE) $(if $(DRY),--dry-run) \
 		$(if $(filter command% environment%,$(origin REPEATS)),--repeats $(REPEATS)) \
-		$(if $(PATTERN),--pattern $(PATTERN))
+		$(if $(PATTERN),--pattern $(PATTERN)) $(if $(WITH),--with)
 
 evals-report:
 	uv run --locked python -m tools.evalsreport

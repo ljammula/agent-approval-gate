@@ -83,8 +83,9 @@ VERDICT_RULE = (
     "Let d = decision passes with the pattern minus without it, over the same cases and the same n. A win "
     "is d at least max(2, 10% of n); a loss is d at most minus that. Otherwise cost decides: a loss when "
     "the mean cost per task with the pattern is more than 1.10 times the baseline's, a win when it is less "
-    "than 0.90 times, else a tie. A cost that is unknown (any run without one) cannot decide, so the "
-    "result is a tie."
+    "than 0.90 times, else a tie; but cost only decides when d is 0 or points the same way as d, so a "
+    "smaller pass difference that cost opposes is a tie. A cost that is unknown (any run without one) "
+    "cannot decide, so the result is a tie."
 )
 PATTERN_NOTES = [
     "`resource_aware` off also drops the per-step model tiers, so its baseline runs every step on the small "

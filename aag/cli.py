@@ -204,7 +204,7 @@ async def eval_live(args: argparse.Namespace) -> int:
     print(f"live: {', '.join(c.name for c in selection.live) or 'none'}")
     for name, why in selection.skipped:
         print(f"not run live: {name} ({why})")
-    prov = provenance.collect(args.agent_dir / "evals", setting)
+    prov = provenance.collect(args.agent_dir, setting)
     runs = await live.run_live(
         spec, selection, model, probe, repeats=args.repeats, make_clock=SystemClock,
         on_run=lambda run: print_run(run, args.judge),

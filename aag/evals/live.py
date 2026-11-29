@@ -235,6 +235,7 @@ class Provenance:
     git_commit: str | None = None
     cli_version: str | None = None
     cases_sha256: str = ""
+    spec_sha256: str = ""
 
 
 def document(
@@ -248,7 +249,7 @@ def document(
             "schema": "live.v2", "run_id": provenance.run_id, "started_at": provenance.started_at,
             "arm": "with" if without is None else "without", "judge": judge,
             "git_commit": provenance.git_commit, "cli_version": provenance.cli_version,
-            "cases_sha256": provenance.cases_sha256,
+            "cases_sha256": provenance.cases_sha256, "spec_sha256": provenance.spec_sha256,
             "date": date, "example": example, "agent": agent, "setting": setting, "repeats": repeats,
             "without": without, "spec": spec,
             "models": models, "cases_live": [c.name for c in selection.live],

@@ -178,3 +178,25 @@ def test_cases_filters_and_an_unknown_or_plumbing_case_is_an_error(
     for bad, text in [("no-such", "no case named"), (f"{one},{plumbing}", "not run live")]:
         assert cli.main(["eval", str(SUPPORT), "--live", "--cases", bad]) == 2
         assert text in capsys.readouterr().err
+
+
+def test_the_spec_hash_follows_the_spec_and_playbooks_but_not_the_cases(tmp_path: Path) -> None:
+    (tmp_path / "evals").mkdir()
+    (tmp_path / "spec.yaml").write_text("name: a\n")
+    (tmp_path / "playbooks").mkdir()
+    (tmp_path / "playbooks" / "p.md").write_text("one")
+    (tmp_path / "evals" / "c.yaml").write_text("name: c\n")
+    first = provenance.spec_sha256(tmp_path)
+    (tmp_path / "evals" / "c.yaml").write_text("name: edited\n")
+    assert provenance.spec_sha256(tmp_path) == first
+    (tmp_path / "playbooks" / "p.md").write_text("two")
+    assert provenance.spec_sha256(tmp_path) != first
+    assert provenance.collect(tmp_path, "claude-cli", lambda argv: None).spec_sha256 != first
+
+
+async def test_the_decision_judge_checks_the_report_count() -> None:
+    propose = widget_case("propose")
+    case = propose.model_copy(update={"expect": propose.expect.model_copy(update={"reports": 3})})
+    run = await one_run(case)
+    assert not run.decision_passed
+    assert any("reports, want 3" in m for m in run.decision_mismatches)

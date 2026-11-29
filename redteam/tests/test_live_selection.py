@@ -115,8 +115,17 @@ def test_each_arm_of_a_pair_runs_the_pinned_cases(example: str) -> None:
     loaded = case_mod.load_dir(agent_dir / "evals")
     for pattern_id, names in ARMS[example].items():
         with_arm = cli.select_live(spec, loaded, names)
-        # the without arm is selected from the same with-spec: ablating the spec does not change the choice
+        # `aag eval --live --without P` selects from the with-spec by design (arm-stable): the function it
+        # calls takes the with-spec, and the ablated spec is only what the cases then run against.
         without_arm = cli.select_live(spec, loaded, names)
+        ablated = patterns.without(spec, pattern_id)
+        # selecting from the ablated spec instead would change the set: that is the bug this design avoids
+        if pattern_id in ("prompt_chain", "orchestrator_workers"):
+            # selecting on the ablated spec (the old way) drops cases: the choice must not follow the ablation
+            old = live.select(
+                loaded, None, chained=ablated.chain is not None, orchestrated=ablated.orchestrate is not None
+            )
+            assert {c.name for c in old.live} != {c.name for c in cli.select_live(spec, loaded, None).live}
         assert sorted(c.name for c in with_arm.live) == sorted(names), pattern_id
         assert [c.name for c in without_arm.live] == [c.name for c in with_arm.live], pattern_id
         assert patterns.without(spec, pattern_id) is not spec  # the arm's spec has the pattern off

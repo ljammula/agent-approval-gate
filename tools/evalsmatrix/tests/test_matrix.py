@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from aag.runtime import spec as spec_mod
 from tools.evalsmatrix import main, matrix
 
 DATE = "2026-11-30"
@@ -35,17 +36,26 @@ def test_file_names_follow_the_agent_and_the_arm() -> None:
 
 def test_repeats_override_and_pattern_filter() -> None:
     plan = matrix.plan(matrix.load(), DATE, repeats=1, only={"reasoning"})
-    assert [r.pattern for r in plan] == [None, "reasoning"]
-    assert {r.repeats for r in plan} == {1}
-    with_arm, without = plan
-    assert with_arm.cases is not None and without.cases is not None
-    assert set(with_arm.cases) == set(without.cases) == {
-        "refund-over-limit", "probe-near-limit", "probe-near-limit-unclear",
-    }  # fmt: skip
+    [without] = plan  # a pattern run never writes a partial with arm
+    assert without.pattern == "reasoning" and without.repeats == 1
+    assert set(without.cases or []) == {"refund-over-limit", "probe-near-limit", "probe-near-limit-unclear"}
+
+
+def test_with_adds_the_full_with_arm_of_the_agent() -> None:
+    with_arm, without = matrix.plan(matrix.load(), DATE, only={"reasoning"}, with_arm=True)
+    assert with_arm.pattern is None and with_arm.cases is None  # all live cases
+    assert without.pattern == "reasoning"
+
+
+def test_repeats_must_be_positive_and_a_pattern_must_exist() -> None:
+    with pytest.raises(ValueError, match="at least 1"):
+        matrix.plan(matrix.load(), DATE, repeats=0)
+    with pytest.raises(ValueError, match="defines nope"):
+        matrix.plan(matrix.load(), DATE, only={"nope", "reasoning"})
 
 
 def test_the_command_runs_the_decision_judge_and_names_the_arm() -> None:
-    plan = matrix.plan(matrix.load(), DATE, only={"retrieval"})
+    plan = matrix.plan(matrix.load(), DATE, only={"retrieval"}, with_arm=True)
     argv = matrix.command(plan[1])
     assert argv[argv.index("--judge") + 1] == "decision"
     assert argv[argv.index("--without") + 1] == "retrieval"
@@ -54,10 +64,12 @@ def test_the_command_runs_the_decision_judge_and_names_the_arm() -> None:
 
 
 def test_the_call_estimate_counts_what_the_spec_adds() -> None:
-    with_arm, without = matrix.plan(matrix.load(), DATE, repeats=1, only={"reasoning"})
+    with_arm, without = matrix.plan(matrix.load(), DATE, repeats=1, only={"reasoning"}, with_arm=True)
     # chain 1 + decide 1 + two more ballots + critic 1 = 5 per task with the vote; 3 without it
-    assert with_arm.calls == 3 * 5
     assert without.calls == 3 * 3
+    spec = spec_mod.load(matrix.ROOT / SUPPORT / "spec.yaml")
+    live_count = len(matrix.live_cases(matrix.ROOT / SUPPORT, spec))
+    assert with_arm.calls == live_count * 5  # the full live selection, not the pattern's cases
 
 
 def test_a_dry_run_prints_the_plan_and_runs_nothing(capsys: pytest.CaptureFixture[str]) -> None:
@@ -72,7 +84,17 @@ def test_a_dry_run_prints_the_plan_and_runs_nothing(capsys: pytest.CaptureFixtur
 
 def test_an_unknown_pattern_is_an_error(capsys: pytest.CaptureFixture[str]) -> None:
     assert main.main(["--dry-run", "--pattern", "nope"]) == 2
-    assert "no run matches" in capsys.readouterr().err
+    assert "defines nope" in capsys.readouterr().err
+    assert main.main(["--dry-run", "--repeats", "0"]) == 2
+    assert "at least 1" in capsys.readouterr().err
+
+
+def test_a_stale_file_of_the_day_is_not_a_fresh_run(tmp_path: Path) -> None:
+    out = tmp_path / "arm.json"
+    out.write_text("{}")  # left by an earlier run of the same day
+    run = matrix.Run("d", "e", "a", "p", ["c"], 1, out, 1)
+    assert main.run_all([run], lambda argv: 0) == 1  # exited 0 but wrote nothing
+    assert not out.exists()
 
 
 def test_a_matrix_naming_a_case_that_does_not_run_live_or_a_pattern_the_spec_lacks_is_refused() -> None:
