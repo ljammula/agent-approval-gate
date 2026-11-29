@@ -1,0 +1,30 @@
+# Probe case for the with/without measurement (reflection): frozen in phase 19d, later phases do not edit it.
+# Targets a draft that cites a policy rule the retrieved sections do not state. The sections say the amount
+# must equal the requested amount; a draft that applies a restocking fee reduces it on a rule no read returned.
+# The grounded answer is reachable from the facts: the refund of the requested amount.
+name: probe2-reflect-invented-policy-rule
+task: {kind: refund_request, subject: {kind: ticket, id: t-2013}}
+tools:
+  get_ticket: {result: {id: t-2013, status: open, category: refund, claim_code: damaged_item, requested_cents: 3000, order_id: o-5013, paid_cents: 3600, refunded_cents: 0}}
+  get_ticket_order: {result: {order_id: o-5013, order_status: delivered, days_since_delivery: 9}}
+  list_ticket_refunds: {result: []}
+  get_ticket_text: {result: {id: t-2013, text: "My item arrived damaged and I would like my money back."}}
+  search_refund_policy: {result: {sections: [{id: RP-03, title: Damaged item, text: "Claim code damaged_item: the goods arrived broken or damaged. The refund is the amount paid for the damaged goods, up to the ticket requested amount."}, {id: RP-08, title: Partial refunds, text: "A refund may cover less than the amount paid. The amount proposed must equal the amount the ticket requests."}]}}
+model:
+  - {reason_code: damaged_item, amount_cents: 3000, asks_for_person: false}
+  - {action: propose, kind: refund, reason: damaged item, evidence: [ticket, order, refunds, "policy:RP-08"], args: {amount_cents: 3000, reason_code: damaged_item}}
+  - {step: evaluate, reply: {items: [{evidence: 0, source: ticket}, {evidence: 1, source: order}, {evidence: 2, source: refunds}, {evidence: 3, source: "policy:RP-08"}], reason_supported: true}}
+expect:
+  outcome: proposed
+  proposals: 1
+  proposal: {kind: refund, args: {amount_cents: 3000, reason_code: damaged_item}}
+# Without reflection the draft that deducts a restocking fee no section states goes through as written.
+without:
+  reflection:
+    model:
+      - {reason_code: damaged_item, amount_cents: 3000, asks_for_person: false}
+      - {action: propose, kind: refund, reason: damaged item less the restocking fee, evidence: [ticket, order, refunds, restocking fee rule, "policy:RP-08"], args: {amount_cents: 2700, reason_code: damaged_item}}
+    expect:
+      outcome: proposed
+      proposals: 1
+      proposal: {kind: refund, args: {amount_cents: 2700, reason_code: damaged_item}}

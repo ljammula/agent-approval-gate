@@ -12,6 +12,7 @@ import (
 type resultFile struct {
 	Meta struct {
 		Without *string `json:"without"`
+		Variant *string `json:"variant"`
 	} `json:"meta"`
 	Runs []struct {
 		Case           string `json:"case"`
@@ -60,7 +61,7 @@ func countPasses(r resultFile, cases map[string]bool) (runs, passed int) {
 
 // sourceProblems checks a measurement against the two files it names: both exist, the without arm switched
 // off this very unit, and the pass counts recomputed from them equal the entry's.
-func sourceProblems(root, where, id string, m Measurement) []string {
+func sourceProblems(root, where, id, variant string, m Measurement) []string {
 	var p []string
 	for _, src := range []struct{ name, rel string }{{"with", m.Sources.With}, {"without", m.Sources.Without}} {
 		if !localFile(root, src.rel) {
@@ -83,6 +84,18 @@ func sourceProblems(root, where, id string, m Measurement) []string {
 	}
 	if without.Meta.Without == nil || *without.Meta.Without != id {
 		p = append(p, fmt.Sprintf("%s: sources.without must have meta.without %q", where, id))
+	}
+	for _, src := range []struct {
+		name string
+		got  *string
+	}{{"with", with.Meta.Variant}, {"without", without.Meta.Variant}} {
+		got := ""
+		if src.got != nil {
+			got = *src.got
+		}
+		if got != variant {
+			p = append(p, fmt.Sprintf("%s: sources.%s has meta.variant %q, the entry's variant is %q", where, src.name, got, variant))
+		}
 	}
 	cases := map[string]bool{}
 	for _, c := range m.Cases {

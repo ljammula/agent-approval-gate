@@ -19,7 +19,7 @@ answers --> [2 compare] --> all three agree | split: person
 1. tool `read ticket`: in: get_ticket({"id": "task.subject.id"}); out: <untrusted>{"category": "refund", "claim_code": "damaged_item", "id": "t-2008", "order_id": "o-5008", "paid_cents": 6000, "refunded_cents": 0, "reque….
 2. tool `read order`: in: get_ticket_order({"id": "task.subject.id"}); out: <untrusted>{"days_since_delivery": 4, "order_id": "o-5008", "order_status": "delivered"}</untrusted>.
 3. tool `read refunds`: in: list_ticket_refunds({"id": "task.subject.id"}); out: <untrusted>[]</untrusted>.
-4. model `decide`: in: prompt of 2582 characters, ending: y cover less than the amount paid. The amount proposed must equal the amount the ticket requests.", "title": "Partial refunds"}]</untrusted>; out: {"action": "propose", "kind": "refund", "reason": "damaged item", "evidence": ["ticket", "order", "refunds", "policy:RP-03"], "args": {"amount_cents"….
+4. model `decide`: in: prompt of 2669 characters, ending: y cover less than the amount paid. The amount proposed must equal the amount the ticket requests.", "title": "Partial refunds"}]</untrusted>; out: {"action": "propose", "kind": "refund", "reason": "damaged item", "evidence": ["ticket", "order", "refunds", "policy:RP-03"], "args": {"amount_cents"….
 5. gate `act`: in: propose; out: refund iv-1 pending_approval.
 
 Outcome: proposed, 1 proposal sent

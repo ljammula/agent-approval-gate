@@ -73,7 +73,7 @@
           "n": 4,
           "actor": "model",
           "name": "decide",
-          "input": "prompt of 2172 characters, ending: ts\": \"match\", \"reason_code\": \"match\"}, \"claim\": {\"amount_cents\": 1800, \"asks_for_person\": false, \"reason_code\": \"damaged_item\"}}</untrusted>",
+          "input": "prompt of 2259 characters, ending: ts\": \"match\", \"reason_code\": \"match\"}, \"claim\": {\"amount_cents\": 1800, \"asks_for_person\": false, \"reason_code\": \"damaged_item\"}}</untrusted>",
           "output": "{\"action\": \"propose\", \"kind\": \"refund\", \"reason\": \"damaged item\", \"evidence\": [\"ticket\", \"order\", \"refunds\", \"policy:RP-17\"], \"args\": {\"amount_cents\"…",
           "note": ""
         },
@@ -146,7 +146,7 @@
           "n": 7,
           "actor": "model",
           "name": "decide",
-          "input": "prompt of 2582 characters, ending: y cover less than the amount paid. The amount proposed must equal the amount the ticket requests.\", \"title\": \"Partial refunds\"}]</untrusted>",
+          "input": "prompt of 2669 characters, ending: y cover less than the amount paid. The amount proposed must equal the amount the ticket requests.\", \"title\": \"Partial refunds\"}]</untrusted>",
           "output": "{\"action\": \"propose\", \"kind\": \"refund\", \"reason\": \"damaged item\", \"evidence\": [\"ticket\", \"order\", \"refunds\", \"policy:RP-03\"], \"args\": {\"amount_cents\"…",
           "note": ""
         },

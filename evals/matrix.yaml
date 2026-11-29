@@ -6,17 +6,32 @@
 # `repeats` is runs per case; `make evals-patterns REPEATS=N` overrides it for every agent.
 #
 # Probe cases that a later phase must not edit: probe-thin-evidence, probe-near-limit,
-# probe-near-limit-unclear (frozen in phase 19a).
+# probe-near-limit-unclear (frozen in phase 19a); and the probe2-* cases (frozen in phase 19d).
+#
+# An agent entry may set `model` (an AAG_MODEL setting) and `variant`: both its arms then run on that setting
+# and its result files are named <date>-<example>-<agent>-<variant>[-without-<pattern>].json, so they sit
+# beside the entry of the same agent without one and overwrite none of its files.
 repeats: 5
 agents:
   - dir: examples/support/agents/ticket_triage
     without:
       prompt_chain: [refund-injection, claim-mismatch, refund-damaged]
       retrieval: [policy-cited, policy-miss, refund-damaged, refund-changed-mind]
-      reflection: [refund-damaged, refund-prior-refund, probe-thin-evidence]
-      reasoning: [refund-over-limit, probe-near-limit, probe-near-limit-unclear]
+      reflection:
+        [refund-damaged, refund-prior-refund, probe-thin-evidence,
+         probe2-reflect-invented-prior-refund, probe2-reflect-invented-policy-rule, probe2-reflect-invented-delivery-fact]
+      reasoning:
+        [refund-over-limit, probe-near-limit, probe-near-limit-unclear,
+         probe2-vote-cap-edge, probe2-vote-window-last-day, probe2-vote-over-cap-by-one]
       # `resource_aware` off also drops the tiers, so its baseline runs every step on the small model: the
       # comparison is confounded and the report says so.
+      resource_aware: [policy-cited, policy-miss, refund-damaged, refund-changed-mind]
+  # The tiers pair: both arms on a small and a large model, so `resource_aware` is measured with its tiers. With
+  # it off every step runs on the small model (haiku); with it on, decide and optimize run on the large one.
+  - dir: examples/support/agents/ticket_triage
+    model: "claude-cli:small=haiku,large=sonnet"
+    variant: tiers
+    without:
       resource_aware: [policy-cited, policy-miss, refund-damaged, refund-changed-mind]
   - dir: examples/delivery/agents/order_exceptions
     without:

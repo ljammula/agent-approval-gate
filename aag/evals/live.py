@@ -241,7 +241,7 @@ class Provenance:
 def document(
     *, date: str, example: str, agent: str, setting: str, repeats: int, selection: Selection,
     runs: list[LiveRun], without: str | None = None, spec: str = "", judge: str = "strict",
-    provenance: Provenance = Provenance(),
+    provenance: Provenance = Provenance(), variant: str | None = None,
 ) -> dict[str, Any]:  # fmt: skip
     models = sorted({m for r in runs for m in r.models})
     return {
@@ -251,7 +251,7 @@ def document(
             "git_commit": provenance.git_commit, "cli_version": provenance.cli_version,
             "cases_sha256": provenance.cases_sha256, "spec_sha256": provenance.spec_sha256,
             "date": date, "example": example, "agent": agent, "setting": setting, "repeats": repeats,
-            "without": without, "spec": spec,
+            "without": without, "variant": variant, "spec": spec,
             "models": models, "cases_live": [c.name for c in selection.live],
             "not_run_live": [{"case": name, "why": why} for name, why in selection.skipped],
         },

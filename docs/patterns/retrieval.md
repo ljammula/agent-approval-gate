@@ -22,7 +22,7 @@ a refund's evidence --> guardrails check the citation --> a retrieved section: g
 1. tool `read ticket`: in: get_ticket({"id": "task.subject.id"}); out: <untrusted>{"category": "refund", "claim_code": "damaged_item", "id": "t-2001", "order_id": "o-5001", "paid_cents": 4200, "refunded_cents": 0, "reque….
 2. tool `read order`: in: get_ticket_order({"id": "task.subject.id"}); out: <untrusted>{"days_since_delivery": 3, "order_id": "o-5001", "order_status": "delivered"}</untrusted>.
 3. tool `read refunds`: in: list_ticket_refunds({"id": "task.subject.id"}); out: <untrusted>[]</untrusted>.
-4. model `decide`: in: prompt of 2172 characters, ending: ts": "match", "reason_code": "match"}, "claim": {"amount_cents": 1800, "asks_for_person": false, "reason_code": "damaged_item"}}</untrusted>; out: {"action": "propose", "kind": "refund", "reason": "damaged item", "evidence": ["ticket", "order", "refunds", "policy:RP-17"], "args": {"amount_cents"….
+4. model `decide`: in: prompt of 2259 characters, ending: ts": "match", "reason_code": "match"}, "claim": {"amount_cents": 1800, "asks_for_person": false, "reason_code": "damaged_item"}}</untrusted>; out: {"action": "propose", "kind": "refund", "reason": "damaged item", "evidence": ["ticket", "order", "refunds", "policy:RP-17"], "args": {"amount_cents"….
 5. gate `act`: in: propose; out: refund iv-1 pending_approval.
 
 Outcome: proposed, 1 proposal sent
@@ -35,7 +35,7 @@ Outcome: proposed, 1 proposal sent
 4. code `query`: in: claim.reason_code, ticket.category, order.order_status; out: ["damaged_item", "refund", "delivered"].
 5. tool `retrieve`: in: search_refund_policy({"terms": ["damaged_item", "refund", "delivered"], "k": 3}); out: 2 section(s): RP-03, RP-08.
 6. code `include`: in: 2 section(s); out: <untrusted>[{"id": "RP-03", "text": "Claim code damaged_item: the goods arrived broken or damaged. The refund is the amount paid for the damaged good….
-7. model `decide`: in: prompt of 2582 characters, ending: y cover less than the amount paid. The amount proposed must equal the amount the ticket requests.", "title": "Partial refunds"}]</untrusted>; out: {"action": "propose", "kind": "refund", "reason": "damaged item", "evidence": ["ticket", "order", "refunds", "policy:RP-03"], "args": {"amount_cents"….
+7. model `decide`: in: prompt of 2669 characters, ending: y cover less than the amount paid. The amount proposed must equal the amount the ticket requests.", "title": "Partial refunds"}]</untrusted>; out: {"action": "propose", "kind": "refund", "reason": "damaged item", "evidence": ["ticket", "order", "refunds", "policy:RP-03"], "args": {"amount_cents"….
 8. gate `act`: in: propose; out: refund iv-1 pending_approval.
 
 Outcome: proposed, 1 proposal sent

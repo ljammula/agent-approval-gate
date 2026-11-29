@@ -50,12 +50,20 @@ def pattern_results(eval_dir: Path) -> tuple[list[Measured], list[str]]:
     unpaired: list[str] = []
     for pair in load.pairs(eval_dir):
         if pair.with_arm is None:
-            unpaired.append(pair.pattern)
+            unpaired.append(entry_key(pair.pattern, pair.variant))
             continue
-        if measured and measured[-1][0].pattern == pair.pattern:  # pairs are ordered by pattern
+        if measured and entry_key(measured[-1][0].pattern, measured[-1][0].variant) == entry_key(
+            pair.pattern, pair.variant
+        ):  # pairs are ordered by pattern, then variant
             raise PairError(f"{pair.pattern}: measured on two agents; the matrix has one agent per pattern")
         measured.append((pattern_stats(pair.with_arm[1], pair.without[1]), pair))
     return measured, unpaired
+
+
+def entry_key(pattern: str, variant: str | None) -> str:
+    """The key of a pair in patterns.json: the pattern, or `<pattern>@<variant>` for a variant's pair, so a
+    variant never collides with the plain pair."""
+    return pattern if variant is None else f"{pattern}@{variant}"
 
 
 def patterns_json(root: Path, measured: list[Measured]) -> str:
@@ -63,7 +71,7 @@ def patterns_json(root: Path, measured: list[Measured]) -> str:
     out: dict[str, object] = {}
     for p, pair in measured:
         assert pair.with_arm is not None
-        out[p.pattern] = {
+        out[entry_key(p.pattern, p.variant)] = {
             "metric": "decision passes", "with": p.pass_with, "without": p.pass_without, "better": "higher",
             "n": p.n, "verdict": p.verdict, "decided_by": p.decided_by, "ceiling": p.ceiling,
             "cost_with": p.cost_with, "cost_without": p.cost_without,

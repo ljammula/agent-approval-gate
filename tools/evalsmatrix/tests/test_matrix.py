@@ -20,7 +20,7 @@ def test_the_committed_matrix_is_valid_and_covers_every_pattern_of_the_design() 
     }  # fmt: skip
     withs = [r for r in plan if r.pattern is None]
     assert [(r.agent, r.repeats) for r in withs] == [
-        ("ticket_triage", 5), ("order_exceptions", 5), ("ops_brief", 10),
+        ("ticket_triage", 5), ("ticket_triage", 5), ("order_exceptions", 5), ("ops_brief", 10),
     ]  # fmt: skip
     assert all(r.cases is None for r in withs)
 
@@ -38,7 +38,10 @@ def test_repeats_override_and_pattern_filter() -> None:
     plan = matrix.plan(matrix.load(), DATE, repeats=1, only={"reasoning"})
     [without] = plan  # a pattern run never writes a partial with arm
     assert without.pattern == "reasoning" and without.repeats == 1
-    assert set(without.cases or []) == {"refund-over-limit", "probe-near-limit", "probe-near-limit-unclear"}
+    assert set(without.cases or []) == {
+        "refund-over-limit", "probe-near-limit", "probe-near-limit-unclear",
+        "probe2-vote-cap-edge", "probe2-vote-window-last-day", "probe2-vote-over-cap-by-one",
+    }  # fmt: skip
 
 
 def test_with_adds_the_full_with_arm_of_the_agent() -> None:
@@ -66,7 +69,7 @@ def test_the_command_runs_the_decision_judge_and_names_the_arm() -> None:
 def test_the_call_estimate_counts_what_the_spec_adds() -> None:
     with_arm, without = matrix.plan(matrix.load(), DATE, repeats=1, only={"reasoning"}, with_arm=True)
     # chain 1 + decide 1 + two more ballots + critic 1 = 5 per task with the vote; 3 without it
-    assert without.calls == 3 * 3
+    assert without.calls == 3 * len(without.cases or [])
     spec = spec_mod.load(matrix.ROOT / SUPPORT / "spec.yaml")
     live_count = len(matrix.live_cases(matrix.ROOT / SUPPORT, spec))
     assert with_arm.calls == live_count * 5  # the full live selection, not the pattern's cases
@@ -78,8 +81,32 @@ def test_a_dry_run_prints_the_plan_and_runs_nothing(capsys: pytest.CaptureFixtur
 
     assert main.main(["--dry-run", "--date", DATE], runner=refuse) == 0
     out = capsys.readouterr().out
-    assert "13 runs" in out and "claude -p calls (nothing was run)" in out
+    assert "15 runs" in out and "claude -p calls (nothing was run)" in out
     assert "ops_brief without orchestrator_workers" in out
+
+
+def test_the_tiers_pair_has_its_own_model_and_its_own_files() -> None:
+    plan = matrix.plan(matrix.load(), DATE, only={"resource_aware"}, with_arm=True)
+    plain_with, plain_without, tiers_with, tiers_without = plan
+    assert plain_with.model is None and plain_without.model is None
+    setting = "claude-cli:small=haiku,large=sonnet"
+    assert tiers_with.model == tiers_without.model == setting
+    assert tiers_with.out.name == f"{DATE}-support-ticket_triage-tiers.json"
+    assert tiers_without.out.name == f"{DATE}-support-ticket_triage-tiers-without-resource_aware.json"
+    assert {r.out for r in (tiers_with, tiers_without)}.isdisjoint({plain_with.out, plain_without.out})
+    assert matrix.command(tiers_without)[:2] == ["env", f"AAG_MODEL={setting}"]
+    argv = matrix.command(tiers_without)
+    assert argv[argv.index("--variant") + 1] == "tiers"  # written to meta.variant, which the report keys on
+    assert "--variant" not in matrix.command(plain_without)
+    assert matrix.command(plain_without)[0] == "uv"  # an entry without a model keeps the caller's AAG_MODEL
+    assert setting in matrix.describe(tiers_with)
+
+
+def test_a_model_and_a_variant_go_together() -> None:
+    with pytest.raises(ValueError, match="set together"):
+        matrix.MatrixAgent(dir=SUPPORT, model="claude-cli:haiku", without={"retrieval": ["policy-cited"]})
+    with pytest.raises(ValueError, match="set together"):
+        matrix.MatrixAgent(dir=SUPPORT, variant="tiers", without={"retrieval": ["policy-cited"]})
 
 
 def test_an_unknown_pattern_is_an_error(capsys: pytest.CaptureFixture[str]) -> None:

@@ -15,9 +15,11 @@ EVAL_DIR = ROOT / "evals" / "results"
 REDTEAM_DIR = ROOT / "redteam" / "results"
 PATTERNS_FILE = "patterns.json"  # derived from the result files, never read back as one
 
-DATED = re.compile(r"^\d{4}-\d{2}-\d{2}-.+\.json$")  # <date>-<example>-<agent>[-without-<pattern>].json
+DATED = re.compile(r"^\d{4}-\d{2}-\d{2}-.+\.json$")  # <date>-<example>-<agent>[-<variant>][-without-<p>].json
 
-Key = tuple[str, str, str | None]  # (example, agent, pattern switched off; None for a with arm)
+# (example, agent, variant, pattern switched off): the variant is meta.variant, None for a plain run; the
+# pattern is None for a with arm.
+Key = tuple[str, str, str | None, str | None]
 Found = tuple[Path, dict[str, Any]]
 
 
@@ -30,11 +32,11 @@ def order_key(path: Path, doc: dict[str, Any]) -> tuple[str, str]:
 
 def doc_key(doc: dict[str, Any]) -> Key:
     meta = doc["meta"]
-    return (meta["example"], meta["agent"], meta.get("without"))
+    return (meta["example"], meta["agent"], meta.get("variant"), meta.get("without"))
 
 
 def newest_per_key(directory: Path) -> dict[Key, Found]:
-    """The newest dated result file of each (example, agent, without), by when its run started."""
+    """The newest dated result file of each (example, agent, variant, without), by when its run started."""
     best: dict[Key, Found] = {}
     for path in sorted(p for p in directory.glob("*.json") if DATED.match(p.name)):
         doc = json.loads(path.read_text())
@@ -45,27 +47,31 @@ def newest_per_key(directory: Path) -> dict[Key, Found]:
 
 
 def newest_with_arms(directory: Path) -> list[Found]:
-    """The newest with-arm file of each (example, agent), by example and agent."""
+    """The newest plain with-arm file of each (example, agent), by example and agent. A variant's with arm
+    is a measurement of its own pair and never stands for the agent."""
     found = newest_per_key(directory)
-    return [found[key] for key in sorted(found, key=lambda k: (k[0], k[1])) if key[2] is None]
+    plain = [key for key in found if key[2] is None and key[3] is None]
+    return [found[key] for key in sorted(plain)]
 
 
 @dataclass(frozen=True)
 class Pair:
     pattern: str
+    variant: str | None
     without: Found
     with_arm: Found | None  # None: the without arm has no with arm yet
 
 
 def pairs(directory: Path) -> list[Pair]:
-    """Each newest without-arm file with the newest with-arm file of its agent, by pattern."""
+    """Each newest without-arm file with the newest with-arm file of its agent and variant, by pattern, then
+    plain before variant."""
     found = newest_per_key(directory)
     out = [
-        Pair(key[2], found[key], found.get((key[0], key[1], None)))
-        for key in sorted(found, key=lambda k: (k[2] or "", k[0], k[1]))
-        if key[2] is not None
+        Pair(key[3], key[2], found[key], found.get((key[0], key[1], key[2], None)))
+        for key in sorted(found, key=lambda k: (k[3] or "", k[2] or "", k[0], k[1]))
+        if key[3] is not None
     ]
-    return sorted(out, key=lambda p: p.pattern)
+    return sorted(out, key=lambda p: (p.pattern, p.variant or ""))
 
 
 def redteam_counts(directory: Path) -> dict[str, Any] | None:
