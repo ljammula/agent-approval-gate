@@ -28,5 +28,5 @@ Spec switch: `outcome: {goal, deadline}`
 
 Scenario (delivery): a reassigned order that should reach the customer by a deadline
 
-- Code: `core/outcome/outcome.go` (phase 16)
+- Code: [`core/outcome/outcome.go`](../../core/outcome/outcome.go)
 - Eval: `delivery/outcome-deadline` (phase 16)

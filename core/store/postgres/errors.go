@@ -44,6 +44,7 @@ const (
 	tasksPrimaryKey   = "tasks_pkey"
 	reportsPrimaryKey = "reports_pkey"
 	reportsTaskExists = "reports_task_exists"
+	outcomesExists    = "outcomes_intervention_exists"
 	foreignKeyViol    = "23503"
 	programLimit      = "54000"
 )
@@ -77,6 +78,15 @@ func mapReportError(err error) error {
 		return router.ErrTaskNotFound
 	case pg.Code == uniqueViolation && pg.ConstraintName == reportsPrimaryKey:
 		return fmt.Errorf("%w: report id is already stored", gate.ErrInvalid)
+	}
+	return err
+}
+
+// mapOutcomeError turns a refused insert into the gate error for the rule it broke.
+func mapOutcomeError(err error) error {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == foreignKeyViol && pg.ConstraintName == outcomesExists {
+		return gate.ErrNotFound
 	}
 	return err
 }

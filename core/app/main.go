@@ -16,6 +16,9 @@ import (
 	"github.com/ljammula/agent-approval-gate/core/gate"
 )
 
+// outcomeSweepEvery is how often the outcome sweep runs.
+const outcomeSweepEvery = 30 * time.Second
+
 type wallClock struct{}
 
 func (wallClock) Now() time.Time { return time.Now() }
@@ -58,12 +61,16 @@ func mainRun(name string, build func(gate.Clock) (Module, error)) error {
 	if err != nil {
 		return err
 	}
-	h, err := Handler(pool, tokens, wallClock{}, module, tokens)
+	built, err := Build(pool, tokens, wallClock{}, module, tokens)
 	if err != nil {
 		return err
 	}
 	log.Printf("%s starting", name)
-	return Serve(ctx, *addr, h)
+	// The sweep stops with ctx, before the deferred pool.Close; wait for it so no query meets a closed pool.
+	swept := make(chan struct{})
+	go func() { defer close(swept); built.Outcomes.Run(ctx, outcomeSweepEvery) }()
+	defer func() { stop(); <-swept }()
+	return Serve(ctx, *addr, built.Handler)
 }
 
 func envOr(key, fallback string) string {

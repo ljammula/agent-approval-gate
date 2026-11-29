@@ -27,7 +27,7 @@ func TestMigrateTwiceThenDownUp(t *testing.T) {
 	tables := func() int {
 		var n int
 		err := db.QueryRowContext(ctx, `SELECT count(*) FROM information_schema.tables
-WHERE table_schema = current_schema() AND table_name = 'interventions'`).Scan(&n)
+WHERE table_schema = current_schema() AND table_name IN ('interventions', 'outcomes')`).Scan(&n)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -36,20 +36,20 @@ WHERE table_schema = current_schema() AND table_name = 'interventions'`).Scan(&n
 	if err := postgres.Migrate(ctx, db); err != nil {
 		t.Fatalf("second Migrate: %v", err)
 	}
-	if got := tables(); got != 1 {
-		t.Fatalf("interventions tables after second Migrate = %d, want 1", got)
+	if got := tables(); got != 2 {
+		t.Fatalf("interventions and outcomes tables after second Migrate = %d, want 2", got)
 	}
 	if err := postgres.Rollback(ctx, db); err != nil {
 		t.Fatal(err)
 	}
 	if got := tables(); got != 0 {
-		t.Fatalf("interventions tables after Rollback = %d, want 0", got)
+		t.Fatalf("interventions and outcomes tables after Rollback = %d, want 0", got)
 	}
 	if err := postgres.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	if got := tables(); got != 1 {
-		t.Fatalf("interventions tables after Down then Up = %d, want 1", got)
+	if got := tables(); got != 2 {
+		t.Fatalf("interventions and outcomes tables after Down then Up = %d, want 2", got)
 	}
 }
 

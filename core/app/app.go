@@ -18,6 +18,8 @@ import (
 	"github.com/ljammula/agent-approval-gate/core/api/mcpapi"
 	"github.com/ljammula/agent-approval-gate/core/auth"
 	"github.com/ljammula/agent-approval-gate/core/gate"
+	"github.com/ljammula/agent-approval-gate/core/outcome"
+	"github.com/ljammula/agent-approval-gate/core/outcome/outcometest"
 	"github.com/ljammula/agent-approval-gate/core/report"
 	"github.com/ljammula/agent-approval-gate/core/router"
 	"github.com/ljammula/agent-approval-gate/core/store/postgres"
@@ -40,8 +42,25 @@ type Module struct {
 
 type TokenInfo interface{ Agents() []string }
 
-// Handler wires one business module to the durable gate, router, reports, and APIs.
+// App is a built application: the handler that serves it and the sweep that settles outcomes.
+type App struct {
+	Handler  http.Handler
+	Outcomes *outcome.Service
+}
+
+// Handler wires one business module to the durable gate, router, reports, and APIs. It is Build
+// for callers that serve requests and do not run the outcome sweep.
 func Handler(pool *pgxpool.Pool, a auth.Authenticator, clk gate.Clock, m Module, tokens TokenInfo) (http.Handler, error) {
+	built, err := Build(pool, a, clk, m, tokens)
+	if err != nil {
+		return nil, err
+	}
+	return built.Handler, nil
+}
+
+// Build wires one business module to the durable gate, router, reports, outcomes and APIs. With
+// no pool the outcomes are kept in memory.
+func Build(pool *pgxpool.Pool, a auth.Authenticator, clk gate.Clock, m Module, tokens TokenInfo) (*App, error) {
 	known := map[string]bool{}
 	if tokens != nil {
 		for _, id := range tokens.Agents() {
@@ -75,7 +94,16 @@ func Handler(pool *pgxpool.Pool, a auth.Authenticator, clk gate.Clock, m Module,
 		return nil, err
 	}
 	require := auth.Require(a)
-	return routes(require(httpapi.New(httpapi.Deps{Gate: g, Reports: reports})), require(mcp)), nil
+	h := routes(require(httpapi.New(httpapi.Deps{Gate: g, Reports: reports})), require(mcp))
+	return &App{Handler: h, Outcomes: outcome.New(gs, outcomeStore(pool, gs), clk, m.Actions)}, nil
+}
+
+// outcomeStore keeps outcomes in Postgres, or in memory when there is no pool.
+func outcomeStore(pool *pgxpool.Pool, gs gate.Store) outcome.Store {
+	if pool == nil {
+		return outcometest.NewMemStore(gs)
+	}
+	return postgres.NewOutcomeStore(pool)
 }
 
 // routes mounts the authenticated APIs, and the console and health check that need no token.
