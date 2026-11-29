@@ -12,9 +12,12 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/ljammula/agent-approval-gate/console"
+	"github.com/ljammula/agent-approval-gate/core/api/a2aapi"
 	"github.com/ljammula/agent-approval-gate/core/api/httpapi"
 	"github.com/ljammula/agent-approval-gate/core/api/mcpapi"
 	"github.com/ljammula/agent-approval-gate/core/auth"
@@ -38,6 +41,10 @@ type Module struct {
 	Tools     []mcpapi.Tool
 	Agents    []Agent
 	Scheduled map[string]time.Duration
+	// Inbox files and finds the requests that outside agents send over A2A. Nil: the agent card
+	// and /a2a are not served, and Card is ignored.
+	Inbox a2aapi.Inbox
+	Card  a2aapi.Card
 }
 
 type TokenInfo interface{ Agents() []string }
@@ -97,19 +104,47 @@ func Build(pool *pgxpool.Pool, a auth.Authenticator, clk gate.Clock, m Module, t
 	if err != nil {
 		return nil, err
 	}
-	require := auth.Require(a)
-	h := routes(require(httpapi.New(httpapi.Deps{Gate: g, Reports: reports, Outcomes: outs})), require(mcp))
+	rpc, card, err := a2aRoutes(m, g, a)
+	if err != nil {
+		return nil, err
+	}
+	h := routes(secure(a, httpapi.New(httpapi.Deps{Gate: g, Reports: reports, Outcomes: outs})), secure(a, mcp), rpc, card)
 	return &App{Handler: h, Outcomes: outcome.New(gs, outs, clk, m.Actions)}, nil
 }
 
-// routes mounts the authenticated APIs, and the console and health check that need no token.
-func routes(v1, mcp http.Handler) *http.ServeMux {
+// secure puts a handler behind a token and admits only the roles it was built for: an agent or a
+// person. It is an allow-list: the outside role, and any role added later, reaches nothing here
+// until this line names it. The people's API and the agent tools do not check roles themselves.
+func secure(a auth.Authenticator, h http.Handler) http.Handler {
+	return auth.Require(a)(auth.AllowRoles(gate.RoleAgent, gate.RolePerson)(h))
+}
+
+// a2aRoutes builds the inbox endpoint and its public card; both are nil without an Inbox.
+func a2aRoutes(m Module, ledger a2aapi.Ledger, a auth.Authenticator) (rpc, card http.Handler, err error) {
+	if m.Inbox == nil {
+		return nil, nil, nil
+	}
+	srv, err := a2aapi.New(a2aapi.Deps{Inbox: m.Inbox, Ledger: ledger, Card: m.Card})
+	if err != nil {
+		return nil, nil, err
+	}
+	return auth.Require(a)(auth.AllowRoles(auth.RoleOutside)(srv.RPCHandler())), srv.CardHandler(), nil
+}
+
+// routes mounts the authenticated APIs, the inbox when there is one, and the console, health
+// check and agent card that need no token.
+func routes(v1, mcp, rpc, card http.Handler) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.Handle("/console/", console.Handler())
 	mux.Handle("/console", http.RedirectHandler("/console/", http.StatusMovedPermanently))
 	mux.Handle("/v1/", extractTrace(v1))
 	mux.Handle("/mcp", extractTrace(mcp))
+	if rpc != nil {
+		// No method prefix: the role check runs before the method check, as on every route.
+		mux.Handle("/a2a", newRootSpan(rpc))
+		mux.Handle("GET /.well-known/agent-card.json", card)
+	}
 	return mux
 }
 
@@ -174,6 +209,22 @@ func serve(ctx context.Context, ln net.Listener, h http.Handler, shutdownTimeout
 func extractTrace(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := propagation.TraceContext{}.Extract(r.Context(), propagation.HeaderCarrier(r.Header))
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+// newRootSpan starts a fresh trace for a request from outside. An outside caller's traceparent
+// is not adopted as the parent: it would let a stranger place our spans in a trace of its choosing.
+// The caller's span context is kept as a link, so a person can still follow it.
+func newRootSpan(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		remote := trace.SpanContextFromContext(propagation.TraceContext{}.Extract(context.Background(), propagation.HeaderCarrier(r.Header)))
+		var links []trace.Link
+		if remote.IsValid() {
+			links = append(links, trace.Link{SpanContext: remote})
+		}
+		ctx, span := otel.Tracer("aag/a2a").Start(r.Context(), "a2a.request", trace.WithNewRoot(), trace.WithLinks(links...))
+		defer span.End()
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

@@ -28,5 +28,5 @@ Spec switch: `inbox: a2a`
 
 Scenario (support): an outside agent files a refund request
 
-- Code: `core/api/a2aapi/server.go` (phase 18)
+- Code: [`core/api/a2aapi/server.go`](../../core/api/a2aapi/server.go)
 - Eval: `support/a2a-refund` (phase 18)

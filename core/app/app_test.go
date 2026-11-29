@@ -12,13 +12,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.opentelemetry.io/otel/trace"
 
+	"github.com/ljammula/agent-approval-gate/core/api/a2aapi"
 	"github.com/ljammula/agent-approval-gate/core/api/apitest"
+	"github.com/ljammula/agent-approval-gate/core/api/httpapi"
 	"github.com/ljammula/agent-approval-gate/core/api/mcpapi"
 	"github.com/ljammula/agent-approval-gate/core/auth"
 	"github.com/ljammula/agent-approval-gate/core/gate"
@@ -27,7 +31,7 @@ import (
 
 func TestRoutesServeTheConsoleAndHealthWithoutATokenButNotTheAPI(t *testing.T) {
 	refuse := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) })
-	mux := routes(refuse, refuse)
+	mux := routes(refuse, refuse, nil, nil)
 	for path, want := range map[string]int{"/console/": 200, "/healthz": 200, "/v1/interventions": 401, "/mcp": 401} {
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
@@ -64,7 +68,7 @@ func TestProposeSpanIsAChildOfTheCallersTraceparent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(routes(http.NotFoundHandler(), auth.Require(rig.Tokens)(h)))
+	srv := httptest.NewServer(routes(http.NotFoundHandler(), secure(rig.Tokens, h), nil, nil))
 	t.Cleanup(srv.Close)
 
 	const traceID, spanID = "0af7651916cd43dd8448eb211c80319c", "b7ad6b7169203331"
@@ -210,4 +214,226 @@ func TestShutdownTimeoutCoversExecute(t *testing.T) {
 	if ShutdownTimeout < gate.ExecuteTimeout+10*time.Second {
 		t.Errorf("ShutdownTimeout = %v, want at least gate.ExecuteTimeout + 10s", ShutdownTimeout)
 	}
+}
+
+// stubInbox files nothing; the routing tests only need a port to mount.
+type stubInbox struct{}
+
+func (stubInbox) File(context.Context, gate.Principal, a2aapi.Request) (a2aapi.Filed, error) {
+	return a2aapi.Filed{TaskID: uuid.New(), Subject: gate.Subject{Kind: "widget", ID: "w1"}, At: apitest.Start}, nil
+}
+
+func (stubInbox) Find(context.Context, gate.Principal, uuid.UUID) (a2aapi.Filed, error) {
+	return a2aapi.Filed{}, a2aapi.ErrTaskNotFound
+}
+
+var testCard = a2aapi.Card{
+	Name: "Intake", Description: "files requests", Version: "0.1", URL: "http://example.test/a2a",
+	Skills: []a2aapi.Skill{{ID: "file", Name: "File", Description: "files a request", Tags: []string{"intake"}}},
+}
+
+const unknownRoleToken = "admin-x9-token-0123456789abcdef012345"
+
+// withUnknownRole adds one token whose role the app has never heard of.
+type withUnknownRole struct{ auth.Authenticator }
+
+func (w withUnknownRole) Authenticate(r *http.Request) (gate.Principal, error) {
+	if r.Header.Get("Authorization") == "Bearer "+unknownRoleToken {
+		return gate.Principal{ID: "x9", Role: "admin"}, nil
+	}
+	return w.Authenticator.Authenticate(r)
+}
+
+// inboxServer mounts the routes the way Build does, over the rig, with or without an inbox.
+func inboxServer(t *testing.T, inbox a2aapi.Inbox) (*httptest.Server, *apitest.Rig) {
+	t.Helper()
+	rig := apitest.NewRig(t)
+	authn := withUnknownRole{rig.Tokens}
+	mcpH, err := mcpapi.New(mcpapi.Deps{Gate: rig.Gate, Router: rig.Router, Reports: rig.Reports, Ledger: rig.Gate}, mcpapi.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v1 := httpapi.New(httpapi.Deps{Gate: rig.Gate, Reports: rig.Reports, Outcomes: rig.Outcomes})
+	rpc, card, err := a2aRoutes(Module{Inbox: inbox, Card: testCard}, rig.Gate, authn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(routes(secure(authn, v1), secure(authn, mcpH), rpc, card))
+	t.Cleanup(srv.Close)
+	return srv, rig
+}
+
+func status(t *testing.T, method, url, token, body string) int {
+	t.Helper()
+	req, err := http.NewRequest(method, url, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	req.Header.Set("A2A-Version", "1.0")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	return resp.StatusCode
+}
+
+func TestOutsideRoleGets403OnTheV1APIAndTheMCPEndpoint(t *testing.T) {
+	srv, rig := inboxServer(t, stubInbox{})
+	iv := rig.Propose(t, "k1")
+	for _, path := range []string{"/v1/me", "/v1/interventions", "/v1/interventions/" + iv.ID.String()} {
+		if got := status(t, "GET", srv.URL+path, apitest.OutsideToken, ""); got != http.StatusForbidden {
+			t.Errorf("outside GET %s = %d, want 403", path, got)
+		}
+		if got := status(t, "GET", srv.URL+path, apitest.PersonToken, ""); got != http.StatusOK {
+			t.Errorf("person GET %s = %d, want 200", path, got)
+		}
+	}
+	for _, path := range []string{"/v1/interventions/" + iv.ID.String() + "/approve", "/v1/interventions/" + iv.ID.String() + "/reject"} {
+		if got := status(t, "POST", srv.URL+path, apitest.OutsideToken, `{"note":"x"}`); got != http.StatusForbidden {
+			t.Errorf("outside POST %s = %d, want 403", path, got)
+		}
+	}
+	if got, _ := rig.Gate.Get(context.Background(), iv.ID); got.Status != gate.StatusPending {
+		t.Errorf("the outside call changed the intervention: %s", got.Status)
+	}
+}
+
+type bearerTransport struct{ token string }
+
+func (b bearerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer "+b.token)
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+func TestOutsideTokenCannotUseMCPAndProposeIsRefused(t *testing.T) {
+	srv, rig := inboxServer(t, stubInbox{})
+	tr := &mcp.StreamableClientTransport{
+		Endpoint: srv.URL + "/mcp", DisableStandaloneSSE: true,
+		HTTPClient: &http.Client{Transport: bearerTransport{apitest.OutsideToken}},
+	}
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(context.Background(), tr, nil)
+	if err == nil {
+		t.Cleanup(func() { _ = session.Close() })
+		if res, lerr := session.ListTools(context.Background(), nil); lerr == nil && len(res.Tools) > 0 {
+			t.Errorf("outside token lists %d tools", len(res.Tools))
+		}
+		res, cerr := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "propose", Arguments: map[string]any{
+			"kind": "reset", "subject": map[string]any{"kind": "widget", "id": "w1"}, "reason": "x",
+			"evidence": []string{"e"}, "expect": map[string]string{"state": "on"}, "args": map[string]any{}, "client_key": "k9",
+		}})
+		if cerr == nil && !res.IsError {
+			t.Errorf("outside token proposed: %+v", res)
+		}
+	}
+	if got, _ := rig.Gate.List(context.Background(), gate.Filter{}); len(got) != 0 {
+		t.Errorf("the outside token left %d interventions", len(got))
+	}
+	if got := status(t, "POST", srv.URL+"/mcp", apitest.OutsideToken, `{}`); got != http.StatusForbidden {
+		t.Errorf("outside POST /mcp = %d, want 403", got)
+	}
+}
+
+func TestInboxMountsTheCardAndA2AAndOnlyTheOutsideRoleUsesIt(t *testing.T) {
+	srv, _ := inboxServer(t, stubInbox{})
+	body := `{"jsonrpc":"2.0","id":1,"method":"GetTask","params":{"id":"` + uuid.NewString() + `"}}`
+	for _, c := range []struct {
+		method, path, token string
+		want                int
+	}{
+		{"GET", "/.well-known/agent-card.json", "", 200},
+		{"POST", "/a2a", apitest.OutsideToken, 200},
+		{"POST", "/a2a", apitest.AgentToken, 403},
+		{"POST", "/a2a", apitest.PersonToken, 403},
+		{"POST", "/a2a", "", 401},
+	} {
+		if got := status(t, c.method, srv.URL+c.path, c.token, body); got != c.want {
+			t.Errorf("%s %s with %.8q = %d, want %d", c.method, c.path, c.token, got, c.want)
+		}
+	}
+}
+
+func TestNilInboxMountsNeitherTheCardNorA2A(t *testing.T) {
+	srv, _ := inboxServer(t, nil)
+	for _, c := range []struct{ method, path string }{{"GET", "/.well-known/agent-card.json"}, {"POST", "/a2a"}} {
+		if got := status(t, c.method, srv.URL+c.path, apitest.OutsideToken, `{}`); got != http.StatusNotFound {
+			t.Errorf("%s %s = %d, want 404", c.method, c.path, got)
+		}
+	}
+}
+
+func TestBuildRefusesAnInboxWithAnIncompleteCard(t *testing.T) {
+	if _, _, err := a2aRoutes(Module{Inbox: stubInbox{}}, apitest.NewRig(t).Gate, nil); err == nil {
+		t.Error("an inbox with an empty card was accepted")
+	}
+}
+
+func TestAnUnknownRoleGets403EverywhereAndAnAgentOrPersonIsNotAnOutsideCaller(t *testing.T) {
+	srv, _ := inboxServer(t, stubInbox{})
+	for _, c := range []struct{ method, path string }{
+		{"GET", "/v1/me"}, {"GET", "/v1/interventions"}, {"POST", "/mcp"}, {"POST", "/a2a"}, {"GET", "/a2a"},
+	} {
+		if got := status(t, c.method, srv.URL+c.path, unknownRoleToken, `{}`); got != http.StatusForbidden {
+			t.Errorf("unknown role %s %s = %d, want 403", c.method, c.path, got)
+		}
+	}
+	// The role check runs before the method check on /a2a.
+	for token, want := range map[string]int{apitest.OutsideToken: 405, apitest.PersonToken: 403, "": 401} {
+		if got := status(t, "GET", srv.URL+"/a2a", token, ""); got != want {
+			t.Errorf("GET /a2a with %.8q = %d, want %d", token, got, want)
+		}
+	}
+}
+
+// spanInbox records the trace the request carried into the inbox.
+type spanInbox struct {
+	stubInbox
+	seen trace.SpanContext
+}
+
+func (s *spanInbox) File(ctx context.Context, by gate.Principal, r a2aapi.Request) (a2aapi.Filed, error) {
+	s.seen = trace.SpanContextFromContext(ctx)
+	return s.stubInbox.File(ctx, by, r)
+}
+
+func TestA2ARequestStartsANewTraceAndOnlyLinksTheCallers(t *testing.T) {
+	exp := tracetest.NewInMemoryExporter()
+	prev := otel.GetTracerProvider()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSyncer(exp)))
+	t.Cleanup(func() { otel.SetTracerProvider(prev) })
+
+	inbox := &spanInbox{}
+	srv, _ := inboxServer(t, inbox)
+	const traceID, spanID = "0af7651916cd43dd8448eb211c80319c", "b7ad6b7169203331"
+	body := `{"jsonrpc":"2.0","id":1,"method":"SendMessage","params":{"message":{"messageId":"m1","role":"ROLE_USER","parts":[{"data":{"claim_code":"late"}}]}}}`
+	req, _ := http.NewRequest("POST", srv.URL+"/a2a", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+apitest.OutsideToken)
+	req.Header.Set("A2A-Version", "1.0")
+	req.Header.Set("traceparent", "00-"+traceID+"-"+spanID+"-01")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+
+	if !inbox.seen.IsValid() || inbox.seen.TraceID().String() == traceID {
+		t.Fatalf("the inbox ran in trace %s, want a new trace that is not the caller's %s", inbox.seen.TraceID(), traceID)
+	}
+	for _, sp := range exp.GetSpans() {
+		if sp.Name != "a2a.request" {
+			continue
+		}
+		if sp.Parent.IsValid() || sp.SpanContext.TraceID().String() == traceID {
+			t.Errorf("a2a.request has parent %s in trace %s, want a new root", sp.Parent.SpanID(), sp.SpanContext.TraceID())
+		}
+		if len(sp.Links) != 1 || sp.Links[0].SpanContext.TraceID().String() != traceID || sp.Links[0].SpanContext.SpanID().String() != spanID {
+			t.Errorf("links = %+v, want one to the caller's span", sp.Links)
+		}
+		return
+	}
+	t.Error("no a2a.request span")
 }

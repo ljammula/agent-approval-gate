@@ -96,6 +96,14 @@ The alert payload goes to the model, so keep it coded like a tool result
 `person`). The credential sets the principal, never the request body. The gate then decides what
 that principal may do: agents propose and read; only people approve, reject and acknowledge.
 
+A third role, `outside`, is for another party's agent that sends requests over A2A (set
+`Module.Inbox` and `Module.Card`). It reaches `/a2a` and nothing else: `/v1` and `/mcp` admit only
+`agent` and `person`, and any other role gets 403. When you add a role, add it to the route that
+should admit it; a role no route names reaches nothing. An `Inbox` you write gives every filing its
+own subject and runs `a2aapitest.RunInboxContract` in its tests (`core/api/a2aapi/server.go`,
+`core/app/app.go`; tests `TestAnUnknownRoleGets403EverywhereAndAnAgentOrPersonIsNotAnOutsideCaller`,
+`TestFakeInboxMeetsTheInboxContract`).
+
 Today the only implementation is `auth.DevTokens`, a file of bearer tokens with no expiry and no
 revocation:
 

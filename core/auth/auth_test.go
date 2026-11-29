@@ -11,14 +11,15 @@ import (
 )
 
 const (
-	agentToken  = "agent-a1-token-0123456789abcdef0123"
-	personToken = "person-p1-token-0123456789abcdef01"
+	agentToken   = "agent-a1-token-0123456789abcdef0123"
+	personToken  = "person-p1-token-0123456789abcdef01"
+	outsideToken = "outside-o1-token-0123456789abcdef0"
 )
 
 func load(t *testing.T) *auth.DevTokens {
 	t.Helper()
 	d, err := auth.ParseDevTokens(strings.NewReader(
-		`{"tokens":[{"token":"` + agentToken + `","id":"a1","role":"agent"},{"token":"` + personToken + `","id":"p1","role":"person"}]}`))
+		`{"tokens":[{"token":"` + agentToken + `","id":"a1","role":"agent"},{"token":"` + personToken + `","id":"p1","role":"person"},{"token":"` + outsideToken + `","id":"o1","role":"outside"}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,6 +73,10 @@ func TestDevTokensAuthenticateByBearerToken(t *testing.T) {
 	if err != nil || got != (gate.Principal{ID: "p1", Role: gate.RolePerson}) {
 		t.Errorf("person token = %+v, %v", got, err)
 	}
+	got, err = d.Authenticate(request("Bearer " + outsideToken))
+	if err != nil || got != (gate.Principal{ID: "o1", Role: auth.RoleOutside}) {
+		t.Errorf("outside token = %+v, %v", got, err)
+	}
 	for name, header := range map[string]string{
 		"no header":      "",
 		"wrong token":    "Bearer " + agentToken + "x",
@@ -104,5 +109,34 @@ func TestRequireGivesTheHandlerThePrincipalOr401(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized || seen != (gate.Principal{}) ||
 		rec.Body.String() != `{"error":"unauthenticated"}`+"\n" || rec.Header().Get("WWW-Authenticate") == "" {
 		t.Errorf("wrong token: status %d, body %q, principal %+v", rec.Code, rec.Body.String(), seen)
+	}
+}
+
+// fixedRole authenticates every request as one principal, to reach a role the token file refuses.
+type fixedRole gate.Principal
+
+func (f fixedRole) Authenticate(*http.Request) (gate.Principal, error) { return gate.Principal(f), nil }
+
+func TestAllowRolesLetsOnlyTheListedRolesThrough(t *testing.T) {
+	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	h := auth.Require(load(t))(auth.AllowRoles(gate.RoleAgent, gate.RolePerson)(ok))
+	for token, want := range map[string]int{agentToken: 204, personToken: 204, outsideToken: 403, "wrong": 401} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, request("Bearer "+token))
+		if rec.Code != want {
+			t.Errorf("token %.8s: status %d, want %d", token, rec.Code, want)
+		}
+	}
+	for _, role := range []gate.Role{"admin", "", "AGENT"} {
+		rec := httptest.NewRecorder()
+		auth.Require(fixedRole{ID: "x1", Role: role})(auth.AllowRoles(gate.RoleAgent, gate.RolePerson)(ok)).ServeHTTP(rec, request(""))
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("role %q: status %d, want 403", role, rec.Code)
+		}
+	}
+	rec := httptest.NewRecorder()
+	auth.Require(load(t))(auth.AllowRoles(auth.RoleOutside)(ok)).ServeHTTP(rec, request("Bearer "+agentToken))
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("agent on an outside-only route: status %d, want 403", rec.Code)
 	}
 }
