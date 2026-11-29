@@ -5,8 +5,8 @@ a place in the code and a test or a measured run; a control with no evidence is 
 
 ## Reporting a vulnerability
 
-Use GitHub private vulnerability reporting on this repository (the owner enables it when the
-repository goes public).
+This repository is private. Report a vulnerability to the repository owner directly; do not open
+an issue or pull request with the details.
 
 ## Injected tool content
 
