@@ -2,8 +2,12 @@ package delivery
 
 import (
 	"context"
+	"errors"
 	"time"
 )
+
+// ErrNotFound is what a Reads or Orders implementation returns for an id it does not hold.
+var ErrNotFound = errors.New("not found")
 
 type Order struct {
 	ID, Status, CourierID, Zone       string

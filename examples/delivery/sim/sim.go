@@ -2,7 +2,6 @@ package sim
 
 import (
 	"context"
-	"errors"
 	"sort"
 	"sync"
 	"time"
@@ -10,7 +9,7 @@ import (
 	delivery "github.com/ljammula/agent-approval-gate/examples/delivery"
 )
 
-var ErrNotFound = errors.New("order not found")
+var ErrNotFound = delivery.ErrNotFound
 
 type Clock interface{ Now() time.Time }
 type customer struct{ name, phone, address, note string }
@@ -85,7 +84,13 @@ func (s *Simulator) CourierStatus(_ context.Context, id string) (delivery.Courie
 	if !ok {
 		return delivery.CourierStatus{}, ErrNotFound
 	}
-	return delivery.CourierStatus{CourierID: c.id, State: c.state, LastSeenMinutes: int(s.clock.Now().Sub(c.lastSeen) / time.Minute), ActiveOrders: c.active}, nil
+	state, minutes := c.state, 0
+	if c.lastSeen.IsZero() {
+		state = "other"
+	} else if m := int(s.clock.Now().Sub(c.lastSeen) / time.Minute); m > 0 {
+		minutes = m
+	}
+	return delivery.CourierStatus{CourierID: c.id, State: state, LastSeenMinutes: minutes, ActiveOrders: c.active}, nil
 }
 func (s *Simulator) StoreStatus(_ context.Context, orderID string) (delivery.StoreStatus, error) {
 	s.mu.Lock()

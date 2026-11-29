@@ -498,8 +498,13 @@ func readSnapshot(t *testing.T, s *sim.Simulator) string {
 		requireErrFree(t, err)
 		st, err := s.StoreStatus(ctx, id)
 		requireErrFree(t, err)
-		out = append(out, o, tl, st)
+		cands, err := s.Candidates(ctx, id)
+		requireErrFree(t, err)
+		out = append(out, o, tl, st, cands)
 	}
+	active, err := s.Active(ctx)
+	requireErrFree(t, err)
+	out = append(out, active)
 	for _, id := range []string{"c-17", "c-21", "c-30"} {
 		cs, err := s.CourierStatus(ctx, id)
 		requireErrFree(t, err)
@@ -594,5 +599,48 @@ func TestAssignCandidateLookupErrorIsNotARefusal(t *testing.T) {
 	err := assign.Execute(context.Background(), iv, gate.Observed{"status": "ready", "courier_id": ""}, "dispatcher")
 	if !errors.Is(err, down) || errors.Is(err, gate.ErrMoveRefused) {
 		t.Fatalf("Execute err=%v, want the lookup error, not a refusal", err)
+	}
+}
+
+type failingReads struct {
+	delivery.Reads
+	err error
+}
+
+func (f failingReads) Get(context.Context, string) (delivery.Order, error) {
+	return delivery.Order{}, f.err
+}
+func (f failingReads) CourierStatus(context.Context, string) (delivery.CourierStatus, error) {
+	return delivery.CourierStatus{}, f.err
+}
+func (f failingReads) StoreStatus(context.Context, string) (delivery.StoreStatus, error) {
+	return delivery.StoreStatus{}, f.err
+}
+
+func TestReadsMapOnlyNotFoundToSubjectNotFound(t *testing.T) {
+	_, c := rig()
+	down := errors.New("backend down")
+	for _, tc := range []struct{ err, want error }{{delivery.ErrNotFound, gate.ErrSubjectNotFound}, {down, down}} {
+		for _, tool := range delivery.Tools(failingReads{err: tc.err}, c) {
+			if tool.Name != "get_order" && tool.Name != "get_courier_status" && tool.Name != "get_store_status" {
+				continue
+			}
+			_, err := tool.Handle(context.Background(), gate.Principal{}, json.RawMessage(`{"id":"x"}`))
+			if !errors.Is(err, tc.want) || (tc.want == down && errors.Is(err, gate.ErrSubjectNotFound)) {
+				t.Fatalf("%s with %v: got %v, want %v", tool.Name, tc.err, err, tc.want)
+			}
+		}
+	}
+}
+
+func TestReadDescriptionsListTheEnumValues(t *testing.T) {
+	s, c := rig()
+	want := map[string][]string{"get_courier_status": {"online", "offline", "on_break", "other"}, "get_store_status": {"open", "closed", "paused", "not_started", "preparing", "ready", "other"}}
+	for _, tool := range delivery.Tools(s, c) {
+		for _, v := range want[tool.Name] {
+			if !strings.Contains(tool.Description, v) {
+				t.Errorf("%s description lacks %q", tool.Name, v)
+			}
+		}
 	}
 }
