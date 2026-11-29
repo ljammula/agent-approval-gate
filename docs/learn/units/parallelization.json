@@ -12,9 +12,9 @@
   "requires": [
     "prompt_chain"
   ],
-  "problem": "A stuck order needs four independent reads, and a sequential agent waits for each one before it starts the next.",
+  "problem": "A stuck order needs three independent reads, and a sequential agent waits for each one before it starts the next.",
   "flow": [
-    "task --> [1 fan out] --> read order | read courier | read alert history | read depot",
+    "task --> [1 fan out] --> read order | read timeline | read candidates",
     "reads --> [2 join] --> evidence"
   ],
   "cost": "More simultaneous calls; with voting, several model calls for one answer.",
@@ -25,7 +25,7 @@
       "difference": "here code fixes the parallel pieces ahead of time; there a model chooses them per task"
     }
   ],
-  "switch": "gather: parallel",
+  "switch": "gather_mode: parallel",
   "scenario": {
     "example": "delivery",
     "text": "gather what is known about a stuck order"
@@ -41,66 +41,114 @@
   },
   "traces": {
     "without": {
-      "source": "illustrative",
+      "source": "scripted",
       "steps": [
         {
           "n": 1,
           "actor": "tool",
           "name": "read order",
-          "input": "order id",
-          "output": "status",
-          "note": "waits to start until asked"
+          "input": "get_order({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>{\"courier_id\": \"\", \"id\": \"o-1003\", \"status\": \"ready\"}</untrusted>",
+          "note": ""
         },
         {
           "n": 2,
           "actor": "tool",
-          "name": "read courier",
-          "input": "order id",
-          "output": "courier position",
-          "note": "starts only after step 1 returned"
+          "name": "read timeline",
+          "input": "get_order_timeline({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>[]</untrusted>",
+          "note": ""
         },
         {
           "n": 3,
           "actor": "tool",
-          "name": "read alert history",
-          "input": "order id",
-          "output": "earlier alerts",
-          "note": "starts only after step 2 returned"
+          "name": "read candidates",
+          "input": "list_courier_candidates({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>{\"unavailable\": \"list_courier_candidates did not answer in 10 s\"}</untrusted>",
+          "note": "optional read failed; the run continues"
         },
         {
           "n": 4,
-          "actor": "tool",
-          "name": "read depot",
-          "input": "order id",
-          "output": "depot notes",
-          "note": "starts only after step 3 returned"
+          "actor": "model",
+          "name": "decide",
+          "input": "prompt of 658 characters, ending: \"unavailable\": \"list_courier_candidates did not answer in 10 s\"}</untrusted> Earlier proposals on this subject: <untrusted>none</untrusted>",
+          "output": "{\"action\": \"wait\", \"note\": \"wait safely\"}",
+          "note": ""
+        },
+        {
+          "n": 5,
+          "actor": "gate",
+          "name": "act",
+          "input": "wait",
+          "output": "wait: nothing sent to the gate",
+          "note": ""
         }
       ],
-      "outcome": "the same evidence, gathered one read after another"
+      "outcome": "waited, 0 proposals sent"
     },
     "with": {
-      "source": "illustrative",
+      "source": "scripted",
       "steps": [
         {
           "n": 1,
           "actor": "code",
           "name": "fan out",
           "mark": "[1 fan out]",
-          "input": "order id",
-          "output": "four reads started together",
-          "note": "the reads do not depend on each other"
+          "input": "order, timeline, candidates",
+          "output": "3 reads started together",
+          "note": ""
         },
         {
           "n": 2,
+          "actor": "tool",
+          "name": "read order",
+          "input": "get_order({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>{\"courier_id\": \"\", \"id\": \"o-1003\", \"status\": \"ready\"}</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 3,
+          "actor": "tool",
+          "name": "read timeline",
+          "input": "get_order_timeline({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>[]</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 4,
+          "actor": "tool",
+          "name": "read candidates",
+          "input": "list_courier_candidates({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>{\"unavailable\": \"list_courier_candidates did not answer in 10 s\"}</untrusted>",
+          "note": "optional read failed; the run continues"
+        },
+        {
+          "n": 5,
           "actor": "code",
           "name": "join",
           "mark": "[2 join]",
-          "input": "four results",
-          "output": "one evidence record, in a fixed order",
-          "note": "the result matches the sequential one"
+          "input": "3 results",
+          "output": "evidence: order, timeline, candidates",
+          "note": ""
+        },
+        {
+          "n": 6,
+          "actor": "model",
+          "name": "decide",
+          "input": "prompt of 658 characters, ending: \"unavailable\": \"list_courier_candidates did not answer in 10 s\"}</untrusted> Earlier proposals on this subject: <untrusted>none</untrusted>",
+          "output": "{\"action\": \"wait\", \"note\": \"wait safely\"}",
+          "note": ""
+        },
+        {
+          "n": 7,
+          "actor": "gate",
+          "name": "act",
+          "input": "wait",
+          "output": "wait: nothing sent to the gate",
+          "note": ""
         }
       ],
-      "outcome": "the same evidence, gathered together"
+      "outcome": "waited, 0 proposals sent"
     }
   },
   "checks": [
@@ -146,7 +194,7 @@
     }
   ],
   "pitch": {
-    "prompt": "A colleague asks why the agent reads four things at once. Answer in 60 seconds.",
+    "prompt": "A colleague asks why the agent reads three things at once. Answer in 60 seconds.",
     "rubric": [
       "names the wait in the sequential version",
       "says the reads do not depend on each other",

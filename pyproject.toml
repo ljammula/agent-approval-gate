@@ -81,7 +81,7 @@ forbidden_modules = ["aag.adapters"]
 [[tool.importlinter.contracts]]
 name = "mcp and opentelemetry are imported only in adapters"
 type = "forbidden"
-source_modules = ["aag.ports", "aag.runtime", "aag.evals", "aag.fakes", "aag.cli"]
+source_modules = ["aag.ports", "aag.runtime", "aag.evals", "aag.fakes", "aag.cli", "aag.walk"]
 forbidden_modules = ["mcp", "opentelemetry"]
 allow_indirect_imports = true
 

@@ -1,4 +1,4 @@
-"""The command line: `python -m aag work|eval|spec-check`."""
+"""The command line: `python -m aag work|eval|walk|spec-check`."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from aag import api
+from aag import api, walk
 from aag.adapters import recording, trace_jsonl
 from aag.adapters.clock import SystemClock
 from aag.adapters.mcp_http import McpClient, McpGate, McpTools
@@ -23,6 +23,8 @@ from aag.evals import case as cases
 from aag.evals import live, runner
 from aag.ports.model import Model
 from aag.ports.trace import TraceSink
+from aag.ports.types import Spec
+from aag.runtime import patterns
 from aag.runtime import spec as spec_mod
 
 DEFAULT_URL = "http://127.0.0.1:8090/mcp"
@@ -67,6 +69,14 @@ def parser() -> argparse.ArgumentParser:
     e.add_argument("--repeats", type=int, default=5, help="live runs per case (default 5)")
     e.add_argument("--json", type=Path, dest="json_out", help="write the live runs to this file")
     e.add_argument("--case", help="run only this case")
+    e.add_argument(
+        "--without", metavar="PATTERN", help="switch one pattern off, and run each case's `without` entry"
+    )
+    k = sub.add_parser("walk", help="run a pattern's case without and with it, and print the trace")
+    k.add_argument("--unit", required=True, type=Path, help="docs/learn/units/<id>.json")
+    k.add_argument("--live", action="store_true", help="use the live CLI model AAG_MODEL names")
+    k.add_argument("--json", action="store_true", dest="json_out", help="print trace.v1 JSONL")
+    k.add_argument("--write", action="store_true", help="record the traces into the unit file")
     c = sub.add_parser("spec-check", help="load a spec and report the first problem")
     c.add_argument("spec", type=Path)
     return p
@@ -77,10 +87,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command == "spec-check":
             return spec_check(args.spec)
+        if args.command == "walk":
+            return asyncio.run(walk.run(args.unit, live=args.live, as_json=args.json_out, write=args.write))
         if args.command == "eval":
             if args.live:
                 return asyncio.run(eval_live(args))
-            return asyncio.run(eval_dir(args.agent_dir))
+            return asyncio.run(eval_dir(args.agent_dir, args.without))
         return asyncio.run(work(args))
     except (spec_mod.SpecError, cases.CaseError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -97,9 +109,18 @@ def scripted_model(entries: list[Any]) -> Model:
     return ScriptedModel(entries)
 
 
-async def eval_dir(agent_dir: Path) -> int:
-    spec = spec_mod.load(agent_dir / "spec.yaml")
-    summary = await runner.run(spec, cases.load_dir(agent_dir / "evals"), scripted_model)
+def ablate(spec: Spec, loaded: list[cases.Case], pattern_id: str | None) -> tuple[Spec, list[cases.Case]]:
+    """The spec and cases as they run with one pattern switched off; unchanged when none is named."""
+    if pattern_id is None:
+        return spec, loaded
+    return patterns.without(spec, pattern_id), [c.ablated(pattern_id) for c in loaded]
+
+
+async def eval_dir(agent_dir: Path, without: str | None = None) -> int:
+    spec, loaded = ablate(
+        spec_mod.load(agent_dir / "spec.yaml"), cases.load_dir(agent_dir / "evals"), without
+    )
+    summary = await runner.run(spec, loaded, scripted_model)
     print("\n".join(summary.lines))
     return 0 if summary.passed else 1
 
@@ -121,8 +142,10 @@ async def eval_live(args: argparse.Namespace) -> int:
         raise ValueError("--repeats must be at least 1")
     setting = os.environ.get("AAG_MODEL") or "claude-cli"
     model, probe = recording.live_model(setting)
-    spec = spec_mod.load(args.agent_dir / "spec.yaml")
-    selection = live.select(cases.load_dir(args.agent_dir / "evals"), args.case)
+    spec, loaded = ablate(
+        spec_mod.load(args.agent_dir / "spec.yaml"), cases.load_dir(args.agent_dir / "evals"), args.without
+    )
+    selection = live.select(loaded, args.case)
     if args.case and not selection.live and not selection.skipped:
         raise ValueError(f"no case named {args.case!r}")
     if not selection.live:
@@ -141,6 +164,7 @@ async def eval_live(args: argparse.Namespace) -> int:
         doc = live.document(
             date=datetime.now(UTC).date().isoformat(), example=example_name(args.agent_dir),
             agent=spec.name, setting=setting, repeats=args.repeats, selection=selection, runs=runs,
+            without=args.without, spec=spec.ref,
         )  # fmt: skip
         args.json_out.parent.mkdir(parents=True, exist_ok=True)
         args.json_out.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n")

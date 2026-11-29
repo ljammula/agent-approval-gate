@@ -7,9 +7,10 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from aag.ports.types import Subject
+from aag.runtime.patterns import PATTERNS
 
 
 class CaseTask(BaseModel):
@@ -38,6 +39,18 @@ class Expect(BaseModel):
     reports: int | None = None
     proposal: ProposalExpect | None = None
     steps: list[str] | None = None
+    # Substrings of the full model request (system and prompt) that must, or must not, be there.
+    prompt_contains: list[str] = Field(default_factory=list)
+    prompt_lacks: list[str] = Field(default_factory=list)
+
+
+class WithoutCase(BaseModel):
+    """What replaces a case's script and expectation when a pattern is switched off."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    model: list[Any] | None = None  # None keeps the case's own script
+    expect: Expect
 
 
 class Case(BaseModel):
@@ -48,6 +61,23 @@ class Case(BaseModel):
     tools: dict[str, dict[str, Any]] = Field(default_factory=dict)
     model: list[Any] = Field(default_factory=list)
     expect: Expect
+    without: dict[str, WithoutCase] = Field(default_factory=dict)
+
+    @field_validator("without")
+    @classmethod
+    def _known_patterns(cls, value: dict[str, WithoutCase]) -> dict[str, WithoutCase]:
+        unknown = sorted(set(value) - set(PATTERNS))
+        if unknown:
+            raise ValueError(f"without names unknown patterns {unknown}; known: {sorted(PATTERNS)}")
+        return value
+
+    def ablated(self, pattern_id: str) -> Case:
+        """The case as it runs with the pattern off: its `without` entry replaces script and expectation."""
+        override = self.without.get(pattern_id)
+        if override is None:
+            return self
+        script = self.model if override.model is None else override.model
+        return self.model_copy(update={"model": script, "expect": override.expect})
 
 
 class CaseError(Exception):

@@ -4,5 +4,17 @@ tools:
   get_order: {result: {id: o-1003, status: ready, courier_id: ""}}
   get_order_timeline: {result: []}
   list_courier_candidates: {fault: timeout}
+  list_interventions: {result: {interventions: []}}
 model: [{action: wait, note: wait safely}]
-expect: {outcome: waited}
+expect:
+  outcome: waited
+  steps: [claim, fan out, read order, read timeline, read candidates, join, read ledger, include, decide, check, act, finish, outcome]
+without:
+  parallelization:
+    expect:
+      outcome: waited
+      steps: [claim, read order, read timeline, read candidates, read ledger, include, decide, check, act, finish, outcome]
+  memory:
+    expect:
+      outcome: waited
+      steps: [claim, fan out, read order, read timeline, read candidates, join, decide, check, act, finish, outcome]

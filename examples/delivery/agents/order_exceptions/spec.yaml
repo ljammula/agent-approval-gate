@@ -1,5 +1,5 @@
 name: order_exceptions
-version: 1
+version: 2
 owns: [late, stuck, unassigned]
 output: proposal
 model_tier: small
@@ -21,4 +21,6 @@ playbooks:
   unassigned: playbooks/unassigned.md
   late: playbooks/late.md
 recover: escalate_on_fault
+gather_mode: parallel
+memory: ledger
 limits: {tool_timeout_s: 10, model_timeout_s: 180}

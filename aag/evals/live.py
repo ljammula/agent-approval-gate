@@ -1,4 +1,4 @@
-"""Pattern: evaluation and monitoring, on a live model. Sources: Anthropic, "Building effective
+"""Variant of evaluation and monitoring, on a live model. Sources: Anthropic, "Building effective
 agents" (evals on the real model); Gulli, "Agentic Design Patterns" (Evaluation and Monitoring).
 
 Problem: a scripted case proves the plumbing, not that a live model chooses the right action. Some
@@ -155,12 +155,13 @@ async def run_live(
 
 def document(
     *, date: str, example: str, agent: str, setting: str, repeats: int, selection: Selection,
-    runs: list[LiveRun],
+    runs: list[LiveRun], without: str | None = None, spec: str = "",
 ) -> dict[str, Any]:  # fmt: skip
     models = sorted({m for r in runs for m in r.models})
     return {
         "meta": {
             "date": date, "example": example, "agent": agent, "setting": setting, "repeats": repeats,
+            "without": without, "spec": spec,
             "models": models, "cases_live": [c.name for c in selection.live],
             "not_run_live": [{"case": name, "why": why} for name, why in selection.skipped],
         },

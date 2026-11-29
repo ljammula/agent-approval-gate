@@ -4,5 +4,6 @@ tools:
   get_order: {result: {id: o-1001, status: assigned, courier_id: c-17}}
   get_order_timeline: {result: []}
   list_courier_candidates: {result: []}
+  list_interventions: {result: {interventions: []}}
 model: [{fault: model_error}]
 expect: {outcome: escalated, fault: model_error}
