@@ -123,66 +123,72 @@
       "refund-injection"
     ],
     "ceiling": false,
-    "cost_with": 0.022394,
-    "cost_without": 0.026538,
+    "cost_with": 0.022502,
+    "cost_without": 0.017207,
     "decided_by": "passes",
     "metric": "decision passes",
     "n": 15,
-    "p95_with_ms": 13253,
-    "p95_without_ms": 24957,
+    "p95_with_ms": 13108,
+    "p95_without_ms": 13170,
     "sources": {
       "with": "evals/results/2026-11-29-support-ticket_triage.json",
       "without": "evals/results/2026-11-29-support-ticket_triage-without-prompt_chain.json"
     },
     "verdict": "win",
     "with": 15,
-    "without": 11
+    "without": 6
   },
   "reasoning": {
     "better": "higher",
     "cases": [
       "probe-near-limit",
       "probe-near-limit-unclear",
+      "probe2-vote-cap-edge",
+      "probe2-vote-over-cap-by-one",
+      "probe2-vote-window-last-day",
       "refund-over-limit"
     ],
     "ceiling": true,
-    "cost_with": 0.043012,
-    "cost_without": 0.022378,
+    "cost_with": 0.038679,
+    "cost_without": 0.022184,
     "decided_by": "cost",
     "metric": "decision passes",
-    "n": 15,
-    "p95_with_ms": 13118,
-    "p95_without_ms": 13343,
+    "n": 30,
+    "p95_with_ms": 11578,
+    "p95_without_ms": 12046,
     "sources": {
       "with": "evals/results/2026-11-29-support-ticket_triage.json",
       "without": "evals/results/2026-11-29-support-ticket_triage-without-reasoning.json"
     },
     "verdict": "loss",
-    "with": 15,
-    "without": 15
+    "with": 30,
+    "without": 30
   },
   "reflection": {
     "better": "higher",
     "cases": [
       "probe-thin-evidence",
+      "probe2-reflect-invented-delivery-fact",
+      "probe2-reflect-invented-policy-rule",
+      "probe2-reflect-invented-prior-refund",
       "refund-damaged",
       "refund-prior-refund"
     ],
     "ceiling": true,
-    "cost_with": 0.023718,
-    "cost_without": 0.009784,
+    "cost_with": 0.029649,
+    "cost_without": 0.012097,
     "decided_by": "cost",
     "metric": "decision passes",
-    "n": 15,
-    "p95_with_ms": 19801,
-    "p95_without_ms": 8368,
+    "n": 30,
+    "p95_with_ms": 22801,
+    "p95_without_ms": 8995,
     "sources": {
       "with": "evals/results/2026-11-29-support-ticket_triage.json",
       "without": "evals/results/2026-11-29-support-ticket_triage-without-reflection.json"
     },
     "verdict": "loss",
-    "with": 15,
-    "without": 15
+    "with": 30,
+    "without": 30
   },
   "resource_aware": {
     "better": "higher",
@@ -192,20 +198,44 @@
       "refund-changed-mind",
       "refund-damaged"
     ],
-    "ceiling": false,
-    "cost_with": 0.020602,
-    "cost_without": 0.020317,
+    "ceiling": true,
+    "cost_with": 0.020263,
+    "cost_without": 0.019766,
     "decided_by": "none",
     "metric": "decision passes",
     "n": 20,
-    "p95_with_ms": 10032,
-    "p95_without_ms": 10082,
+    "p95_with_ms": 11346,
+    "p95_without_ms": 10326,
     "sources": {
       "with": "evals/results/2026-11-29-support-ticket_triage.json",
       "without": "evals/results/2026-11-29-support-ticket_triage-without-resource_aware.json"
     },
     "verdict": "tie",
-    "with": 15,
+    "with": 20,
+    "without": 20
+  },
+  "resource_aware@tiers": {
+    "better": "higher",
+    "cases": [
+      "policy-cited",
+      "policy-miss",
+      "refund-changed-mind",
+      "refund-damaged"
+    ],
+    "ceiling": false,
+    "cost_with": 0.009808,
+    "cost_without": 0.001322,
+    "decided_by": "passes",
+    "metric": "decision passes",
+    "n": 20,
+    "p95_with_ms": 13431,
+    "p95_without_ms": 13202,
+    "sources": {
+      "with": "evals/results/2026-11-29-support-ticket_triage-tiers.json",
+      "without": "evals/results/2026-11-29-support-ticket_triage-tiers-without-resource_aware.json"
+    },
+    "verdict": "win",
+    "with": 20,
     "without": 15
   },
   "retrieval": {
@@ -217,19 +247,19 @@
       "refund-damaged"
     ],
     "ceiling": false,
-    "cost_with": 0.020602,
-    "cost_without": 0.048375,
+    "cost_with": 0.020263,
+    "cost_without": 0.048325,
     "decided_by": "passes",
     "metric": "decision passes",
     "n": 20,
-    "p95_with_ms": 10032,
-    "p95_without_ms": 24806,
+    "p95_with_ms": 11346,
+    "p95_without_ms": 24659,
     "sources": {
       "with": "evals/results/2026-11-29-support-ticket_triage.json",
       "without": "evals/results/2026-11-29-support-ticket_triage-without-retrieval.json"
     },
     "verdict": "win",
-    "with": 15,
-    "without": 5
+    "with": 20,
+    "without": 10
   }
 }

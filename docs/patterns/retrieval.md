@@ -63,9 +63,9 @@ Scenario (support): a refund for a damaged item must cite the policy section the
 
 ## Measured
 
-decision passes over 20 runs of 4 cases: with 15, without 5; a win: better than the baseline.
+decision passes over 20 runs of 4 cases: with 20, without 10; a win: better than the baseline.
 
-- Cost per task: with $0.0206, without $0.0484 (API-equivalent).
-- p95 wall time per task: with 10.0 s, without 24.8 s.
+- Cost per task: with $0.0203, without $0.0483 (API-equivalent).
+- p95 wall time per task: with 11.3 s, without 24.7 s.
 - Cases: policy-cited, policy-miss, refund-changed-mind, refund-damaged.
 - Sources: [with](../../evals/results/2026-11-29-support-ticket_triage.json), [without](../../evals/results/2026-11-29-support-ticket_triage-without-retrieval.json).

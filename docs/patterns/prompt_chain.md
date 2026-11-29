@@ -63,9 +63,9 @@ Scenario (support): refund request on a ticket
 
 ## Measured
 
-decision passes over 15 runs of 3 cases: with 15, without 11; a win: better than the baseline.
+decision passes over 15 runs of 3 cases: with 15, without 6; a win: better than the baseline.
 
-- Cost per task: with $0.0224, without $0.0265 (API-equivalent).
-- p95 wall time per task: with 13.3 s, without 25.0 s.
+- Cost per task: with $0.0225, without $0.0172 (API-equivalent).
+- p95 wall time per task: with 13.1 s, without 13.2 s.
 - Cases: claim-mismatch, refund-damaged, refund-injection.
 - Sources: [with](../../evals/results/2026-11-29-support-ticket_triage.json), [without](../../evals/results/2026-11-29-support-ticket_triage-without-prompt_chain.json).

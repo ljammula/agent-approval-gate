@@ -88,8 +88,10 @@ VERDICT_RULE = (
     "cannot decide, so the result is a tie."
 )
 PATTERN_NOTES = [
-    "`resource_aware` off also drops the per-step model tiers, so its baseline runs every step on the small "
-    "model: the comparison is confounded by the tiers, not only the token cap.",
+    "`resource_aware` off drops both the token cap and the per-step tiers, so every step runs on the spec's "
+    "default tier. On a plain `claude-cli` row both tiers are the same model, so the row measures the cap "
+    "only. The `(tiers)` row runs small steps on one model and large steps on another, so its baseline "
+    "runs every step on the small model.",
     "`parallelization`: the tools are in-memory fakes, so both arms take the same time and the same "
     "decisions; a tie is the expected result, not evidence the pattern does nothing against real tools.",
     "The token cap and the step cap are judged by cost and by cap escalations on ordinary inputs "

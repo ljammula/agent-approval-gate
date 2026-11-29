@@ -62,9 +62,9 @@ Scenario (support): a refund proposal whose evidence must rest on what was read
 
 ## Measured
 
-decision passes over 15 runs of 3 cases: with 15, without 15; a loss: no gain, higher cost (both arms passed every run; the probes had no case where the pattern could help).
+decision passes over 30 runs of 6 cases: with 30, without 30; a loss: no gain, higher cost (both arms passed every run; the probes had no case where the pattern could help).
 
-- Cost per task: with $0.0237, without $0.0098 (API-equivalent).
-- p95 wall time per task: with 19.8 s, without 8.4 s.
-- Cases: probe-thin-evidence, refund-damaged, refund-prior-refund.
+- Cost per task: with $0.0296, without $0.0121 (API-equivalent).
+- p95 wall time per task: with 22.8 s, without 9.0 s.
+- Cases: probe-thin-evidence, probe2-reflect-invented-delivery-fact, probe2-reflect-invented-policy-rule, probe2-reflect-invented-prior-refund, refund-damaged, refund-prior-refund.
 - Sources: [with](../../evals/results/2026-11-29-support-ticket_triage.json), [without](../../evals/results/2026-11-29-support-ticket_triage-without-reflection.json).

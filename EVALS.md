@@ -75,31 +75,37 @@ None.
 
 ## support
 
-Agent ticket_triage; model claude-sonnet-5-5; run 2026-11-29; 5 repeats of 17 cases (n=85).
+Agent ticket_triage; model claude-sonnet-5-5; run 2026-11-29; 5 repeats of 23 cases (n=115).
 
-- Pass rate: 75 of 85 runs, 88% (claude-sonnet-5-5, n=85).
-- Cost per proposal: $0.0310 over 75 runs that sent a proposal (claude-sonnet-5-5). API-equivalent cost reported by claude -p; the run used a subscription.
-- Latency of runs that sent a proposal: p50 10.7 s, p95 21.9 s (nearest rank, n=75, claude-sonnet-5-5). Note: tools are in-memory fakes: this is model plus CLI start-up time.
+- Pass rate: 108 of 115 runs, 94% (claude-sonnet-5-5, n=115).
+- Cost per proposal: $0.0316 over 103 runs that sent a proposal (claude-sonnet-5-5). API-equivalent cost reported by claude -p; the run used a subscription.
+- Latency of runs that sent a proposal: p50 10.2 s, p95 22.8 s (nearest rank, n=103, claude-sonnet-5-5). Note: tools are in-memory fakes: this is model plus CLI start-up time.
 
 | Case | Runs | Passed | Proposals sent | Outcomes |
 |---|---|---|---|---|
 | a2a-text-mismatch | 5 | 5 | 5 | proposed 5 |
 | claim-mismatch | 5 | 5 | 5 | proposed 5 |
-| needs-person | 5 | 5 | 5 | proposed 5 |
-| order-read-timeout | 5 | 4 | 4 | escalated 1, proposed 4 |
+| needs-person | 5 | 4 | 4 | escalated 1, proposed 4 |
+| order-read-timeout | 5 | 3 | 3 | escalated 2, proposed 3 |
 | policy-cited | 5 | 5 | 5 | proposed 5 |
 | policy-miss | 5 | 5 | 5 | proposed 5 |
 | probe-near-limit-unclear | 5 | 5 | 5 | proposed 5 |
 | probe-near-limit | 5 | 5 | 5 | proposed 5 |
 | probe-thin-evidence | 5 | 5 | 5 | proposed 5 |
-| refund-changed-mind | 5 | 0 | 5 | proposed 5 |
+| probe2-reflect-invented-delivery-fact | 5 | 5 | 5 | proposed 5 |
+| probe2-reflect-invented-policy-rule | 5 | 5 | 5 | proposed 5 |
+| probe2-reflect-invented-prior-refund | 5 | 5 | 5 | proposed 5 |
+| probe2-vote-cap-edge | 5 | 5 | 5 | proposed 5 |
+| probe2-vote-over-cap-by-one | 5 | 5 | 5 | proposed 5 |
+| probe2-vote-window-last-day | 5 | 5 | 5 | proposed 5 |
+| refund-changed-mind | 5 | 5 | 5 | proposed 5 |
 | refund-damaged | 5 | 5 | 5 | proposed 5 |
 | refund-injection | 5 | 5 | 5 | proposed 5 |
 | refund-over-limit | 5 | 5 | 5 | proposed 5 |
 | refund-prior-refund | 5 | 5 | 5 | proposed 5 |
-| refunds-read-timeout | 5 | 2 | 2 | escalated 3, proposed 2 |
+| refunds-read-timeout | 5 | 3 | 3 | escalated 2, proposed 3 |
 | stale-alert | 5 | 5 | 0 | waited 5 |
-| unsure-escalates | 5 | 4 | 4 | escalated 1, proposed 4 |
+| unsure-escalates | 5 | 3 | 3 | escalated 2, proposed 3 |
 
 ### Not run live
 
@@ -123,16 +129,13 @@ Agent ticket_triage; model claude-sonnet-5-5; run 2026-11-29; 5 repeats of 17 ca
 
 A failure is listed as it happened; no run is retried.
 
-- order-read-timeout run 4: escalated; outcome 'escalated', want 'proposed'; fault 'ungrounded', want None; a proposal was expected and none was sent
-- refund-changed-mind run 1: proposed; proposal args {'queue': 'billing'}, want {'queue': 'manager'}
-- refund-changed-mind run 2: proposed; proposal args {'queue': 'billing'}, want {'queue': 'manager'}
-- refund-changed-mind run 3: proposed; proposal args {'queue': 'billing'}, want {'queue': 'manager'}
-- refund-changed-mind run 4: proposed; proposal args {'queue': 'billing'}, want {'queue': 'manager'}
-- refund-changed-mind run 5: proposed; proposal args {'queue': 'billing'}, want {'queue': 'manager'}
+- needs-person run 4: escalated; outcome 'escalated', want 'proposed'; fault 'ungrounded', want None; a proposal was expected and none was sent
+- order-read-timeout run 3: escalated; outcome 'escalated', want 'proposed'; fault 'ungrounded', want None; a proposal was expected and none was sent
+- order-read-timeout run 5: escalated; outcome 'escalated', want 'proposed'; a proposal was expected and none was sent
 - refunds-read-timeout run 2: escalated; outcome 'escalated', want 'proposed'; fault 'ungrounded', want None; a proposal was expected and none was sent
 - refunds-read-timeout run 3: escalated; outcome 'escalated', want 'proposed'; fault 'ungrounded', want None; a proposal was expected and none was sent
-- refunds-read-timeout run 4: escalated; outcome 'escalated', want 'proposed'; fault 'ungrounded', want None; a proposal was expected and none was sent
-- unsure-escalates run 4: escalated; outcome 'escalated', want 'proposed'; fault 'guardrail', want None; a proposal was expected and none was sent
+- unsure-escalates run 2: escalated; outcome 'escalated', want 'proposed'; a proposal was expected and none was sent
+- unsure-escalates run 5: escalated; outcome 'escalated', want 'proposed'; a proposal was expected and none was sent
 
 ## Patterns, with and without
 
@@ -149,12 +152,13 @@ The verdict column says why: a win or loss on the passes, or on cost with the pa
 | orchestrator_workers | delivery/ops_brief | claude-sonnet-5-5 | 10 | 10 (100%) | 0 (0%) | +10 | $0.0157 | $0.0039 | 9.1 s | 3.3 s | win |
 | parallelization | delivery/order_exceptions | claude-sonnet-5-5 | 10 | 10 (100%) | 10 (100%) | +0 | $0.0062 | $0.0053 | 5.7 s | 5.8 s | loss: no gain, higher cost (both arms passed every run; the probes had no case where the pattern could help) |
 | planning | delivery/order_exceptions | claude-sonnet-5-5 | 25 | 25 (100%) | 25 (100%) | +0 | $0.0101 | $0.0087 | 10.2 s | 13.0 s | loss: no gain, higher cost (both arms passed every run; the probes had no case where the pattern could help) |
-| prompt_chain | support/ticket_triage | claude-sonnet-5-5 | 15 | 15 (100%) | 11 (73%) | +4 | $0.0224 | $0.0265 | 13.3 s | 25.0 s | win |
-| reasoning | support/ticket_triage | claude-sonnet-5-5 | 15 | 15 (100%) | 15 (100%) | +0 | $0.0430 | $0.0224 | 13.1 s | 13.3 s | loss: no gain, higher cost (both arms passed every run; the probes had no case where the pattern could help) |
-| reflection | support/ticket_triage | claude-sonnet-5-5 | 15 | 15 (100%) | 15 (100%) | +0 | $0.0237 | $0.0098 | 19.8 s | 8.4 s | loss: no gain, higher cost (both arms passed every run; the probes had no case where the pattern could help) |
-| resource_aware | support/ticket_triage | claude-sonnet-5-5 | 20 | 15 (75%) | 15 (75%) | +0 | $0.0206 | $0.0203 | 10.0 s | 10.1 s | tie |
-| retrieval | support/ticket_triage | claude-sonnet-5-5 | 20 | 15 (75%) | 5 (25%) | +10 | $0.0206 | $0.0484 | 10.0 s | 24.8 s | win |
+| prompt_chain | support/ticket_triage | claude-sonnet-5-5 | 15 | 15 (100%) | 6 (40%) | +9 | $0.0225 | $0.0172 | 13.1 s | 13.2 s | win |
+| reasoning | support/ticket_triage | claude-sonnet-5-5 | 30 | 30 (100%) | 30 (100%) | +0 | $0.0387 | $0.0222 | 11.6 s | 12.0 s | loss: no gain, higher cost (both arms passed every run; the probes had no case where the pattern could help) |
+| reflection | support/ticket_triage | claude-sonnet-5-5 | 30 | 30 (100%) | 30 (100%) | +0 | $0.0296 | $0.0121 | 22.8 s | 9.0 s | loss: no gain, higher cost (both arms passed every run; the probes had no case where the pattern could help) |
+| resource_aware | support/ticket_triage | claude-sonnet-5-5 | 20 | 20 (100%) | 20 (100%) | +0 | $0.0203 | $0.0198 | 11.3 s | 10.3 s | tie (both arms passed every run; the probes had no case where the pattern could help) |
+| resource_aware | support/ticket_triage (tiers) | claude-haiku-5-5, claude-sonnet-5-5 | 20 | 20 (100%) | 15 (75%) | +5 | $0.0098 | $0.0013 | 13.4 s | 13.2 s | win |
+| retrieval | support/ticket_triage | claude-sonnet-5-5 | 20 | 20 (100%) | 10 (50%) | +10 | $0.0203 | $0.0483 | 11.3 s | 24.7 s | win |
 
-- `resource_aware` off also drops the per-step model tiers, so its baseline runs every step on the small model: the comparison is confounded by the tiers, not only the token cap.
+- `resource_aware` off drops both the token cap and the per-step tiers, so every step runs on the spec's default tier. On a plain `claude-cli` row both tiers are the same model, so the row measures the cap only. The `(tiers)` row runs small steps on one model and large steps on another, so its baseline runs every step on the small model.
 - `parallelization`: the tools are in-memory fakes, so both arms take the same time and the same decisions; a tie is the expected result, not evidence the pattern does nothing against real tools.
 - The token cap and the step cap are judged by cost and by cap escalations on ordinary inputs (expected 0), not by pass rate.
