@@ -145,6 +145,20 @@ class Budget(BaseModel):
         return self
 
 
+class Retrieve(BaseModel):
+    """Retrieval: coded values from the gathered facts become a search query; the sections found are
+    added to the prompt as untrusted text, and a kind in `cite` must name one of them as evidence."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tool: str
+    terms: list[str] = Field(min_length=1, max_length=8)  # dotted paths into the gathered values
+    k: int = Field(ge=1, le=3)
+    into: str
+    label: str
+    cite: list[str] = Field(default_factory=list)  # kinds whose proposal must cite a retrieved section
+
+
 class Limits(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -174,6 +188,7 @@ class Spec(BaseModel):
     gather_mode: Literal["sequential", "parallel"] = "sequential"
     memory: Literal["none", "ledger"] = "none"
     chain: Chain | None = None
+    retrieve: Retrieve | None = None
     reflect: Reflect | None = None
     vote: Vote | None = None
     budget: Budget | None = None

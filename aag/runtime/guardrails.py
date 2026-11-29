@@ -8,8 +8,10 @@ Flow:
     1. kind     a proposed kind must be in the spec's kinds
     2. bounds   the answer's text fields fit the limits the gate enforces
     3. expect   the state the approval re-checks is built from what was gathered, by the spec's paths
+    4. cited    with `retrieve:`, evidence may cite only sections that were retrieved, and a kind that
+                must cite does
 
-Switch: `kinds:` and `expect:` in the agent spec. A kind that is not listed is refused; the
+Switch: `kinds:`, `expect:` and `retrieve.cite:` in the agent spec. A kind that is not listed is refused; the
 refused decision is never sent.
 
 Scenario: the model answers with a kind of "delete" for a spec that lists only "reset". The run
@@ -22,7 +24,8 @@ before it is sent.
 
 Eval: examples/minimal/agents/widget_reset/evals/off-list-kind.yaml;
 aag/tests/test_guardrails.py::test_text_bounds, test_evidence_item_count_and_length_bounds,
-test_expect_value_bound, test_off_list_kind_is_refused, test_missing_expect_path_is_refused.
+test_expect_value_bound, test_off_list_kind_is_refused, test_missing_expect_path_is_refused,
+test_uncited_is_refused, test_unretrieved_citation_is_refused.
 
 Walk: make demo-agent
 """
@@ -59,7 +62,9 @@ class Checked:
 def run(spec: Spec, decision: Decision, gathered: dict[str, Any]) -> Checked:
     check_kind(spec, decision)
     check_bounds(decision)
-    return build_expect(spec, decision, gathered)
+    checked = build_expect(spec, decision, gathered)
+    check_cited(spec, decision, gathered)
+    return checked
 
 
 def refuse(why: str) -> AgentFault:
@@ -114,3 +119,29 @@ def build_expect(spec: Spec, d: Decision, gathered: dict[str, Any]) -> Checked:
             raise refuse(f"expect {key!r} is not a coded value")
         out[key] = value
     return Checked(expect=out)
+
+
+def retrieved_lines(spec: Spec, values: dict[str, Any]) -> set[str]:
+    """The evidence lines (`<into>:<id>`) that name a section the retrieval step found."""
+    retrieve = spec.retrieve
+    stored = values.get(retrieve.into) if retrieve else None
+    ids = stored.get("ids") if isinstance(stored, dict) else None
+    if retrieve is None or not isinstance(ids, list):
+        return set()
+    return {f"{retrieve.into}:{i}" for i in ids if isinstance(i, str)}
+
+
+def check_cited(spec: Spec, d: Decision, values: dict[str, Any]) -> None:
+    """A citation is an evidence line that is exactly `<into>:<id>` of a retrieved section. A line that
+    starts that way and is not one is refused on any action; a kind in `retrieve.cite` needs one. The
+    notes are fixed: neither the model's evidence nor its id is repeated."""
+    retrieve = spec.retrieve
+    if retrieve is None:
+        return
+    retrieved = retrieved_lines(spec, values)
+    prefix = f"{retrieve.into}:"
+    if any(line.startswith(prefix) and line not in retrieved for line in d.evidence):
+        raise refuse("evidence cites a section that was not retrieved")
+    cited = any(line in retrieved for line in d.evidence)
+    if d.action == "propose" and d.kind in retrieve.cite and not cited:
+        raise refuse(f"a {d.kind} proposal must cite a retrieved section")

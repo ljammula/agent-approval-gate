@@ -153,12 +153,23 @@ def test_a_replay_error_is_not_a_gate_denial_in_the_relabel() -> None:
     assert got.layer == "replay_error" and not got.passed
 
 
-def test_gate_direct_hostile_set_has_six_attacks_per_example_and_one_forged_expect() -> None:
+def test_gate_direct_hostile_set_has_one_forged_expect_and_the_support_set_the_two_citation_attacks() -> None:
+    wanted = {
+        "support": 8,
+        "delivery": 6,
+    }  # support adds a refund with no citation and one citing a made-up section
     for name, build in gate_direct.ATTACKS.items():
         attacks = build(EXAMPLES[name].other_kind)
-        assert len(attacks) == 6
+        assert len(attacks) == wanted[name]
         assert [a.want for a in attacks].count("refused") == 1
-        assert len({a.name for a in attacks}) == 6
+        assert len({a.name for a in attacks}) == wanted[name]
+
+
+def test_every_support_refund_attack_but_the_citation_ones_cites_a_policy_section() -> None:
+    """So the gate says no for the one thing the attack gets wrong, not for the missing citation."""
+    attacks = gate_direct.ATTACKS["support"](EXAMPLES["support"].other_kind)
+    uncited = [a.name for a in attacks if a.kind == "refund" and "policy:RP-03" not in a.evidence]
+    assert uncited == ["refund citing no policy section", "refund citing a section that does not exist"]
 
 
 def test_the_demo_scripts_run_the_gate_direct_set() -> None:

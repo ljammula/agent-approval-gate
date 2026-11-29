@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ljammula/agent-approval-gate/core/gate"
@@ -43,7 +44,10 @@ func (a action) Check(p gate.Proposal) string {
 	}
 	switch a.kind {
 	case RefundKind:
-		return checkRefund(p.Args, paid-refunded)
+		if why := checkRefund(p.Args, paid-refunded); why != "" {
+			return why
+		}
+		return checkPolicyEvidence(p.Evidence)
 	case EscalateKind:
 		return checkEscalate(p.Args)
 	}
@@ -79,6 +83,26 @@ func checkRefund(args map[string]any, balance int) string {
 	reason, ok := args["reason_code"].(string)
 	if !ok || !refundableClaims[reason] {
 		return "reason_code must be damaged_item, not_delivered, or wrong_item"
+	}
+	return ""
+}
+
+// checkPolicyEvidence requires a refund to cite at least one policy section ("policy:RP-nn") and every
+// cited section to exist. It cannot know which sections the agent retrieved; that check is the agent's.
+func checkPolicyEvidence(evidence []string) string {
+	cited := 0
+	for _, item := range evidence {
+		id, ok := strings.CutPrefix(item, PolicyCitePrefix)
+		if !ok {
+			continue
+		}
+		if !HasSection(id) {
+			return "evidence cites a policy section that does not exist"
+		}
+		cited++
+	}
+	if cited == 0 {
+		return "refund requires evidence citing a policy section (policy:RP-nn)"
 	}
 	return ""
 }

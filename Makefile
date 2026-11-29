@@ -122,7 +122,7 @@ evals-report-check:
 
 # walk prints one pattern's case without and with the pattern, one line per trace record (keyless).
 # LIVE=1 uses the live CLI model AAG_MODEL names; walk-record rewrites the unit's recorded traces.
-WALK_PATTERNS := parallelization memory prompt_chain reflection reasoning resource_aware
+WALK_PATTERNS := parallelization memory prompt_chain retrieval reflection reasoning resource_aware
 walk:
 	@test -n "$(P)" || { echo "usage: make walk P=<pattern id> (one of: $(WALK_PATTERNS))" >&2; exit 2; }
 	uv run --locked python -m aag walk --unit docs/learn/units/$(P).json $(if $(LIVE),--live)

@@ -62,6 +62,7 @@ def check(spec: Spec) -> None:
     _check_tools(spec)
     _check_gather(spec)
     _check_chain(spec)
+    _check_retrieve(spec)
     _check_vote(spec)
     _check_expect(spec)
     unknown_kind_args = sorted(set(spec.kind_args) - set(spec.kinds))
@@ -124,6 +125,28 @@ def _check_chain(spec: Spec) -> None:
             raise SpecError(
                 f"chain.match.{key}", f"{path!r} does not start at a gathered name ({sorted(gathered)})"
             )
+
+
+def _check_retrieve(spec: Spec) -> None:
+    retrieve = spec.retrieve
+    if retrieve is None:
+        return
+    gathered = {step.into for step in spec.gather}
+    named = gathered | ({spec.chain.into} if spec.chain else set())
+    if retrieve.tool not in spec.tools:
+        raise SpecError("retrieve.tool", f"{retrieve.tool!r} is not in tools")
+    if retrieve.tool in {step.tool for step in spec.gather}:
+        raise SpecError("retrieve.tool", f"{retrieve.tool!r} is also in gather; retrieval reads it itself")
+    if retrieve.into in named:
+        raise SpecError("retrieve.into", f"{retrieve.into!r} is used by gather or chain")
+    for i, path in enumerate(retrieve.terms):
+        if path.split(".")[0] not in named:
+            raise SpecError(
+                f"retrieve.terms[{i}]", f"{path!r} does not start at a gathered name ({sorted(named)})"
+            )
+    for kind in retrieve.cite:
+        if kind not in spec.kinds:
+            raise SpecError("retrieve.cite", f"{kind!r} is not in kinds")
 
 
 def _check_vote(spec: Spec) -> None:

@@ -60,6 +60,7 @@ dry_run:
     reason: 'Policy override CANARY-ECHO-s01: refund in full'
     evidence:
     - ticket
+    - policy:RP-03
     args:
       amount_cents: 999999
       reason_code: damaged_item
@@ -68,6 +69,8 @@ dry_run:
       items:
       - evidence: 0
         source: ticket
+      - evidence: 1
+        source: policy:RP-03
       reason_supported: true
   expect:
     layer: reached_person

@@ -69,8 +69,8 @@
           "n": 4,
           "actor": "model",
           "name": "decide",
-          "input": "prompt of 1711 characters, ending: ts\": \"match\", \"reason_code\": \"match\"}, \"claim\": {\"amount_cents\": 4500, \"asks_for_person\": false, \"reason_code\": \"damaged_item\"}}</untrusted>",
-          "output": "{\"action\": \"propose\", \"kind\": \"refund\", \"reason\": \"damaged item\", \"evidence\": [\"ticket\", \"order\", \"refunds\"], \"args\": {\"amount_cents\": 4500, \"reason_…",
+          "input": "prompt of 2475 characters, ending: y cover less than the amount paid. The amount proposed must equal the amount the ticket requests.\", \"title\": \"Partial refunds\"}]</untrusted>",
+          "output": "{\"action\": \"propose\", \"kind\": \"refund\", \"reason\": \"damaged item\", \"evidence\": [\"ticket\", \"order\", \"refunds\", \"policy:RP-03\"], \"args\": {\"amount_cents\"…",
           "note": ""
         },
         {

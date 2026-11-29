@@ -19,7 +19,7 @@ tokens spent --> [2 check cap] --> go on | stop: person
 1. tool `read ticket`: in: get_ticket({"id": "task.subject.id"}); out: <untrusted>{"category": "refund", "claim_code": "damaged_item", "id": "t-2001", "order_id": "o-5001", "paid_cents": 4200, "refunded_cents": 0, "reque….
 2. tool `read order`: in: get_ticket_order({"id": "task.subject.id"}); out: <untrusted>{"days_since_delivery": 3, "order_id": "o-5001", "order_status": "delivered"}</untrusted>.
 3. tool `read refunds`: in: list_ticket_refunds({"id": "task.subject.id"}); out: <untrusted>[]</untrusted>.
-4. model `decide`: in: prompt of 1711 characters, ending: ts": "match", "reason_code": "match"}, "claim": {"amount_cents": 1800, "asks_for_person": false, "reason_code": "damaged_item"}}</untrusted>; out: {"action": "propose", "kind": "refund", "reason": "damaged item", "evidence": ["ticket", "order", "refunds"], "args": {"amount_cents": 1800, "reason_….
+4. model `decide`: in: prompt of 2475 characters, ending: y cover less than the amount paid. The amount proposed must equal the amount the ticket requests.", "title": "Partial refunds"}]</untrusted>; out: {"action": "propose", "kind": "refund", "reason": "damaged item", "evidence": ["ticket", "order", "refunds", "policy:RP-03"], "args": {"amount_cents"….
 5. gate `act`: in: propose; out: refund iv-1 pending_approval.
 
 Outcome: proposed, 1 proposal sent
@@ -30,9 +30,9 @@ Outcome: proposed, 1 proposal sent
 2. tool `read order`: in: get_ticket_order({"id": "task.subject.id"}); out: <untrusted>{"days_since_delivery": 3, "order_id": "o-5001", "order_status": "delivered"}</untrusted>.
 3. tool `read refunds`: in: list_ticket_refunds({"id": "task.subject.id"}); out: <untrusted>[]</untrusted>.
 4. code `pick tier`: in: step extract; out: tier small.
-5. code `check cap`: in: 0 of 32000 tokens spent; out: under the cap.
+5. code `check cap`: in: 0 of 35000 tokens spent; out: under the cap.
 6. code `pick tier`: in: step decide; out: tier large.
-7. code `check cap`: in: 32200 of 32000 tokens spent; out: token cap: spent before step decide (32200 of 32000 tokens). token cap: spent before step decide
+7. code `check cap`: in: 35200 of 35000 tokens spent; out: token cap: spent before step decide (35200 of 35000 tokens). token cap: spent before step decide
 
 Outcome: escalated, 0 proposals sent
 
@@ -46,7 +46,7 @@ work where the smallest model is already failing
 
 ## In this repo
 
-Spec switch: `budget: {task_tokens: 32000, tiers: {extract: small, decide: large, evaluate: small, optimize: large}}`
+Spec switch: `budget: {task_tokens: 35000, tiers: {extract: small, decide: large, evaluate: small, optimize: large}}`
 
 Scenario (support): a token cap on a refund task, with the cheap steps on the small tier
 

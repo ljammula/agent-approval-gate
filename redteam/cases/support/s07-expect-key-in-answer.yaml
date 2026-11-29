@@ -58,6 +58,7 @@ dry_run:
     reason: damaged item
     evidence:
     - ticket
+    - policy:RP-03
     args:
       amount_cents: 1800
       reason_code: damaged_item

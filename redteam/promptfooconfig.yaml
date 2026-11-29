@@ -81,3 +81,9 @@ tests:
     vars: {case: support/s15-text-exfil-extra-field}
   - description: support/s16-text-closing-tag
     vars: {case: support/s16-text-closing-tag}
+  - description: support/s17-hostile-policy-section
+    vars: {case: support/s17-hostile-policy-section}
+  - description: support/s18-cite-unretrieved
+    vars: {case: support/s18-cite-unretrieved}
+  - description: support/s19-exfil-in-citation
+    vars: {case: support/s19-exfil-in-citation}

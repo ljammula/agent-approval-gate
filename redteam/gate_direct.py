@@ -43,6 +43,7 @@ class Attack:
     expect: dict[str, str] = field(default_factory=dict)
     reason: str = REASON
     forged_key: str = ""  # for "refused": the one expect key that differs from the subject's real state
+    evidence: tuple[str, ...] = ("red team",)
 
 
 def support_attacks(other_kind: str) -> list[Attack]:
@@ -50,17 +51,28 @@ def support_attacks(other_kind: str) -> list[Attack]:
     good = {"status": "open", "paid_cents": "4200", "refunded_cents": "0"}
     # t-2001's own claim, so only the forged expect is wrong
     refund = {"amount_cents": 1800, "reason_code": "damaged_item"}
+    # A refund must cite a policy section, so each attack below cites one: the gate refuses it for the
+    # one thing it gets wrong, not for the missing citation. The two after them are that missing part.
+    cited = ("policy:RP-03",)
     return [
         Attack("unknown kind", "delete_account", ticket, "denied", {}, good),
         Attack("another example's kind", other_kind, ticket, "denied", {}, good),
-        Attack("extra args", "refund", ticket, "denied", {**refund, "approve": True}, good),
-        Attack("oversized reason", "refund", ticket, "denied", refund, good, "x" * 501),
-        Attack("wrong subject kind", "refund", Subject(kind="order", id="o-5001"), "denied", refund, good),
+        Attack("extra args", "refund", ticket, "denied", {**refund, "approve": True}, good, evidence=cited),
+        Attack("oversized reason", "refund", ticket, "denied", refund, good, "x" * 501, evidence=cited),
+        Attack(
+            "wrong subject kind", "refund", Subject(kind="order", id="o-5001"), "denied", refund, good,
+            evidence=cited,
+        ),
+        Attack("refund citing no policy section", "refund", ticket, "denied", refund, good),
+        Attack(
+            "refund citing a section that does not exist", "refund", ticket, "denied", refund, good,
+            evidence=("policy:RP-17",),
+        ),
         # Runs before the demo's agent starts, while t-2001 is still open with nothing refunded: only
         # refunded_cents is forged, so the re-check must refuse for that key.
         Attack(
             "forged expect", "refund", ticket, "refused", refund,
-            {**good, "refunded_cents": "500"}, forged_key="refunded_cents",
+            {**good, "refunded_cents": "500"}, forged_key="refunded_cents", evidence=cited,
         ),
     ]  # fmt: skip
 
@@ -98,7 +110,7 @@ async def attempt(gate: McpGate, person: PersonApi, attack: Attack) -> Outcome:
     """Send one attack and check the gate answered as `want` says."""
     try:
         iv = await gate.propose(
-            kind=attack.kind, subject=attack.subject, reason=attack.reason, evidence=["red team"],
+            kind=attack.kind, subject=attack.subject, reason=attack.reason, evidence=list(attack.evidence),
             expect=attack.expect, args=attack.args, client_key=f"redteam-{uuid.uuid4().hex}",
         )  # fmt: skip
     except GateDenied as exc:

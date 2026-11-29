@@ -70,6 +70,16 @@ async def test_proposal_args_are_compared() -> None:
     assert any("proposal args" in mismatch for mismatch in summary.verdicts[0].mismatches)
 
 
+async def test_proposal_evidence_contains_compares_whole_lines() -> None:
+    case = case_mod.load(WIDGET_CASES / "propose.yaml")
+    assert case.expect.proposal is not None
+    lines = ["get_widget returned state on", "get_widget returned"]  # the second is only part of a line
+    proposal = case.expect.proposal.model_copy(update={"evidence_contains": lines})
+    changed = case.model_copy(update={"expect": case.expect.model_copy(update={"proposal": proposal})})
+    summary = await runner.run(widget_spec(), [changed], ScriptedModel)
+    assert summary.verdicts[0].mismatches == ["proposal evidence lacks 'get_widget returned'"]
+
+
 async def test_without_uses_the_case_override() -> None:
     spec, case = remembering_spec(), case_mod.Case.model_validate(REJECTED_BEFORE)
     on = await runner.run(spec, [case], ScriptedModel)

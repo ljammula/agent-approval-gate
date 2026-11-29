@@ -208,6 +208,9 @@ def _proposal(rig: Rig) -> list[str]:
         bad.append(f"proposal expect {sent['expect']}, want {want.expect}")
     if want.args is not None and sent["args"] != want.args:
         bad.append(f"proposal args {sent['args']}, want {want.args}")
+    bad += [
+        f"proposal evidence lacks {line!r}" for line in want.evidence_contains if line not in sent["evidence"]
+    ]
     return bad
 
 
