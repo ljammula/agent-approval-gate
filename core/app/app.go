@@ -15,6 +15,7 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 
 	"github.com/ljammula/agent-approval-gate/console"
+	"github.com/ljammula/agent-approval-gate/core/api/a2aapi"
 	"github.com/ljammula/agent-approval-gate/core/api/httpapi"
 	"github.com/ljammula/agent-approval-gate/core/api/mcpapi"
 	"github.com/ljammula/agent-approval-gate/core/auth"
@@ -38,6 +39,10 @@ type Module struct {
 	Tools     []mcpapi.Tool
 	Agents    []Agent
 	Scheduled map[string]time.Duration
+	// Inbox files and finds the requests that outside agents send over A2A. Nil: the agent card
+	// and /a2a are not served, and Card is ignored.
+	Inbox a2aapi.Inbox
+	Card  a2aapi.Card
 }
 
 type TokenInfo interface{ Agents() []string }
@@ -97,19 +102,45 @@ func Build(pool *pgxpool.Pool, a auth.Authenticator, clk gate.Clock, m Module, t
 	if err != nil {
 		return nil, err
 	}
-	require := auth.Require(a)
-	h := routes(require(httpapi.New(httpapi.Deps{Gate: g, Reports: reports, Outcomes: outs})), require(mcp))
+	rpc, card, err := a2aRoutes(m, g, a)
+	if err != nil {
+		return nil, err
+	}
+	h := routes(secure(a, httpapi.New(httpapi.Deps{Gate: g, Reports: reports, Outcomes: outs})), secure(a, mcp), rpc, card)
 	return &App{Handler: h, Outcomes: outcome.New(gs, outs, clk, m.Actions)}, nil
 }
 
-// routes mounts the authenticated APIs, and the console and health check that need no token.
-func routes(v1, mcp http.Handler) *http.ServeMux {
+// secure puts a handler behind a token and refuses the outside role: that role may reach /a2a
+// and nothing else, and the people's API and the agent tools do not check roles for themselves.
+func secure(a auth.Authenticator, h http.Handler) http.Handler {
+	return auth.Require(a)(auth.ForbidRole(auth.RoleOutside)(h))
+}
+
+// a2aRoutes builds the inbox endpoint and its public card; both are nil without an Inbox.
+func a2aRoutes(m Module, ledger a2aapi.Ledger, a auth.Authenticator) (rpc, card http.Handler, err error) {
+	if m.Inbox == nil {
+		return nil, nil, nil
+	}
+	srv, err := a2aapi.New(a2aapi.Deps{Inbox: m.Inbox, Ledger: ledger, Card: m.Card})
+	if err != nil {
+		return nil, nil, err
+	}
+	return auth.Require(a)(srv.RPCHandler()), srv.CardHandler(), nil
+}
+
+// routes mounts the authenticated APIs, the inbox when there is one, and the console, health
+// check and agent card that need no token.
+func routes(v1, mcp, rpc, card http.Handler) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.Handle("/console/", console.Handler())
 	mux.Handle("/console", http.RedirectHandler("/console/", http.StatusMovedPermanently))
 	mux.Handle("/v1/", extractTrace(v1))
 	mux.Handle("/mcp", extractTrace(mcp))
+	if rpc != nil {
+		mux.Handle("POST /a2a", extractTrace(rpc))
+		mux.Handle("GET /.well-known/agent-card.json", card)
+	}
 	return mux
 }
 

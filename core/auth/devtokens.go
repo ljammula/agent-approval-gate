@@ -36,7 +36,7 @@ type devTokenFile struct {
 }
 
 // ParseDevTokens reads {"tokens":[{"token":"...","id":"a1","role":"agent"}]}. It refuses an empty
-// id, a role other than agent or person, a token under MinTokenLen bytes, a token used twice, an id used twice (whatever its role)
+// id, a role other than agent, person or outside, a token under MinTokenLen bytes, a token used twice, an id used twice (whatever its role)
 // and a file with no tokens.
 func ParseDevTokens(r io.Reader) (*DevTokens, error) {
 	var f devTokenFile
@@ -74,7 +74,7 @@ func checkDevToken(token string, who gate.Principal) error {
 	switch {
 	case strings.TrimSpace(who.ID) == "":
 		return fmt.Errorf("empty id")
-	case who.Role != gate.RoleAgent && who.Role != gate.RolePerson:
+	case who.Role != gate.RoleAgent && who.Role != gate.RolePerson && who.Role != RoleOutside:
 		return fmt.Errorf("unknown role %q", who.Role)
 	case len(token) < MinTokenLen:
 		return fmt.Errorf("token is shorter than %d bytes", MinTokenLen)

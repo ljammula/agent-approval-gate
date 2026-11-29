@@ -1,6 +1,10 @@
 package auth
 
-import "net/http"
+import (
+	"net/http"
+
+	"github.com/ljammula/agent-approval-gate/core/gate"
+)
 
 // Require wraps a handler so that only an authenticated request reaches it, with the principal in
 // its context. Any other request gets 401 and the handler never runs.
@@ -24,4 +28,25 @@ func WriteUnauthorized(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusUnauthorized)
 	_, _ = w.Write([]byte(`{"error":"unauthenticated"}` + "\n"))
+}
+
+// ForbidRole wraps a handler so that a principal with the given role gets 403 and the handler
+// never runs. Put it inside Require: a request without a principal is that middleware's 401.
+func ForbidRole(role gate.Role) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if p, ok := PrincipalFrom(r.Context()); ok && p.Role == role {
+				WriteForbidden(w)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// WriteForbidden answers 403 with a JSON body.
+func WriteForbidden(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusForbidden)
+	_, _ = w.Write([]byte(`{"error":"forbidden"}` + "\n"))
 }

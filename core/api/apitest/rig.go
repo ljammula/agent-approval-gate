@@ -24,17 +24,21 @@ import (
 
 // The bearer tokens of the rig's principals.
 const (
-	AgentToken   = "agent-a1-token-0123456789abcdef0123"
-	Agent2Token  = "agent-a2-token-0123456789abcdef0123"
-	PersonToken  = "person-p1-token-0123456789abcdef01"
-	Person2Token = "person-p2-token-0123456789abcdef01"
+	AgentToken    = "agent-a1-token-0123456789abcdef0123"
+	Agent2Token   = "agent-a2-token-0123456789abcdef0123"
+	PersonToken   = "person-p1-token-0123456789abcdef01"
+	Person2Token  = "person-p2-token-0123456789abcdef01"
+	OutsideToken  = "outside-o1-token-0123456789abcdef0"
+	Outside2Token = "outside-o2-token-0123456789abcdef0"
 )
 
 // Principals of the rig.
 var (
-	Agent  = gate.Principal{ID: "a1", Role: gate.RoleAgent}
-	Agent2 = gate.Principal{ID: "a2", Role: gate.RoleAgent}
-	Person = gate.Principal{ID: "p1", Role: gate.RolePerson}
+	Agent    = gate.Principal{ID: "a1", Role: gate.RoleAgent}
+	Agent2   = gate.Principal{ID: "a2", Role: gate.RoleAgent}
+	Person   = gate.Principal{ID: "p1", Role: gate.RolePerson}
+	Outside  = gate.Principal{ID: "o1", Role: auth.RoleOutside}
+	Outside2 = gate.Principal{ID: "o2", Role: auth.RoleOutside}
 )
 
 // Start is the time of the rig's clock.
@@ -127,6 +131,7 @@ func devTokens(t *testing.T) *auth.DevTokens {
 	file := `{"tokens":[` + strings.Join([]string{
 		entry(AgentToken, "a1", "agent"), entry(Agent2Token, "a2", "agent"),
 		entry(PersonToken, "p1", "person"), entry(Person2Token, "p2", "person"),
+		entry(OutsideToken, "o1", "outside"), entry(Outside2Token, "o2", "outside"),
 	}, ",") + `]}`
 	d, err := auth.ParseDevTokens(strings.NewReader(file))
 	if err != nil {
