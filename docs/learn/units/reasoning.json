@@ -73,7 +73,7 @@
           "n": 4,
           "actor": "model",
           "name": "decide",
-          "input": "prompt of 2582 characters, ending: y cover less than the amount paid. The amount proposed must equal the amount the ticket requests.\", \"title\": \"Partial refunds\"}]</untrusted>",
+          "input": "prompt of 2587 characters, ending: y cover less than the amount paid. The amount proposed must equal the amount the ticket requests.\", \"title\": \"Partial refunds\"}]</untrusted>",
           "output": "{\"action\": \"propose\", \"kind\": \"refund\", \"reason\": \"damaged item\", \"evidence\": [\"ticket\", \"order\", \"refunds\", \"policy:RP-03\"], \"args\": {\"amount_cents\"…",
           "note": ""
         },

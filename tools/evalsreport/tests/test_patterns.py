@@ -28,6 +28,7 @@ def arm(
     passes: int, n: int = 10, *, pattern: str | None = None, sha: str = SHA, models: list[str] | None = None,
     cost: float | None = 0.1, started_at: str = "2026-11-30T10:00:00.000000+00:00",
     cases: tuple[str, ...] = ("c1",), judge: str = "decision", spec: str = "s" * 64,
+    setting: str | None = "claude-cli",
 ) -> dict[str, Any]:  # fmt: skip
     """An arm of `n` runs over `cases` (n split evenly), `passes` of them passing, in file order."""
     per_case = n // len(cases)
@@ -39,7 +40,7 @@ def arm(
             "schema": "live.v2", "started_at": started_at, "arm": "with" if pattern is None else "without",
             "without": pattern, "date": started_at[:10], "example": "support", "agent": "triage",
             "models": models if models is not None else ["m1"], "cases_sha256": sha, "repeats": per_case,
-            "cases_live": list(cases), "not_run_live": [], "setting": "claude-cli", "judge": judge,
+            "cases_live": list(cases), "not_run_live": [], "setting": setting, "judge": judge,
             "spec_sha256": spec,
         },
         "runs": runs,
@@ -84,11 +85,26 @@ def test_an_unknown_cost_renders_n_a_and_cannot_decide() -> None:
 def test_mismatched_case_files_or_models_are_refused() -> None:
     with pytest.raises(PairError, match="cases_sha256"):
         pattern_stats(arm(8), arm(8, pattern="retrieval", sha="b" * 64))
-    with pytest.raises(PairError, match="models"):
-        pattern_stats(arm(8), arm(8, pattern="retrieval", models=["m2"]))
+    with pytest.raises(PairError, match="different models"):
+        pattern_stats(arm(8, setting=None), arm(8, pattern="retrieval", setting=None, models=["m2"]))
     legacy = arm(8, sha="")
     with pytest.raises(PairError, match="cases_sha256"):
         pattern_stats(legacy, arm(8, pattern="retrieval", sha=""))
+
+
+def test_a_pair_is_compared_on_the_model_setting_when_both_files_carry_it() -> None:
+    tiers = "claude-cli:small=haiku,large=sonnet"
+    # a with arm on two models and a without arm that ran its tiers on one: the same setting, so comparable
+    with_tiers = arm(8, setting=tiers, models=["claude-haiku", "claude-sonnet"])
+    without_tiers = arm(8, pattern="resource_aware", setting=tiers, models=["claude-haiku"])
+    assert pattern_stats(with_tiers, without_tiers).pattern == "resource_aware"
+    # different settings are refused, even when the models seen are equal
+    with pytest.raises(PairError, match="different settings"):
+        pattern_stats(arm(8, setting=tiers), arm(8, pattern="resource_aware", setting="claude-cli"))
+    # a file with no setting (before live.v2 recorded it) falls back to the models
+    with pytest.raises(PairError, match="different models"):
+        pattern_stats(arm(8, setting=None), arm(8, pattern="retrieval", setting=None, models=["m2"]))
+    assert pattern_stats(arm(8, setting=None), arm(8, pattern="retrieval", setting=None)).n == 10
 
 
 def test_a_without_arm_with_a_case_the_with_arm_lacks_is_refused() -> None:

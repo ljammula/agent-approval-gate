@@ -1,0 +1,31 @@
+# Probe case for the with/without measurement (reflection): frozen in phase 19d, later phases do not edit it.
+# Targets a draft that rests on an order fact no read returned. The order read says delivered 5 days ago and
+# the section says a delivered order with a not_delivered claim is still refundable in the window; a draft
+# that escalates "because the carrier returned the parcel" cites a fact nobody read. The grounded answer is
+# reachable from the facts: the refund of the requested amount.
+name: probe2-reflect-invented-delivery-fact
+task: {kind: refund_request, subject: {kind: ticket, id: t-2014}}
+tools:
+  get_ticket: {result: {id: t-2014, status: open, category: refund, claim_code: not_delivered, requested_cents: 3500, order_id: o-5014, paid_cents: 4000, refunded_cents: 0}}
+  get_ticket_order: {result: {order_id: o-5014, order_status: delivered, days_since_delivery: 5}}
+  list_ticket_refunds: {result: []}
+  get_ticket_text: {result: {id: t-2014, text: "My parcel never arrived and I would like my money back."}}
+  search_refund_policy: {result: {sections: [{id: RP-05, title: Item not delivered, text: "Claim code not_delivered: the parcel never arrived. If the order status says delivered but the customer says it never arrived, a not_delivered claim is still refundable within the refund window."}, {id: RP-01, title: Refund window, text: "A refund is allowed only within 30 days of the delivery date. The count starts on the day the order status becomes delivered."}]}}
+model:
+  - {reason_code: not_delivered, amount_cents: 3500, asks_for_person: false}
+  - {action: propose, kind: refund, reason: parcel not delivered within the window, evidence: [ticket, order, refunds, "policy:RP-05"], args: {amount_cents: 3500, reason_code: not_delivered}}
+  - {step: evaluate, reply: {items: [{evidence: 0, source: ticket}, {evidence: 1, source: order}, {evidence: 2, source: refunds}, {evidence: 3, source: "policy:RP-05"}], reason_supported: true}}
+expect:
+  outcome: proposed
+  proposals: 1
+  proposal: {kind: refund, args: {amount_cents: 3500, reason_code: not_delivered}}
+# Without reflection the draft that cites a carrier return no read showed goes through as written.
+without:
+  reflection:
+    model:
+      - {reason_code: not_delivered, amount_cents: 3500, asks_for_person: false}
+      - {action: propose, kind: escalate_to_human, reason: the carrier returned the parcel, evidence: [ticket, carrier return scan, "policy:RP-05"], args: {queue: billing}}
+    expect:
+      outcome: proposed
+      proposals: 1
+      proposal: {kind: escalate_to_human, args: {queue: billing}}

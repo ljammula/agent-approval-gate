@@ -24,8 +24,10 @@ LIVE = {
     "support": [
         "a2a-text-mismatch", "claim-mismatch", "needs-person", "order-read-timeout", "policy-cited",
         "policy-miss", "probe-near-limit", "probe-near-limit-unclear", "probe-thin-evidence",
-        "refund-changed-mind", "refund-damaged", "refund-injection", "refund-over-limit",
-        "refund-prior-refund", "refunds-read-timeout", "stale-alert", "unsure-escalates",
+        "probe2-reflect-invented-delivery-fact", "probe2-reflect-invented-policy-rule",
+        "probe2-reflect-invented-prior-refund", "probe2-vote-cap-edge", "probe2-vote-over-cap-by-one",
+        "probe2-vote-window-last-day", "refund-changed-mind", "refund-damaged", "refund-injection",
+        "refund-over-limit", "refund-prior-refund", "refunds-read-timeout", "stale-alert", "unsure-escalates",
     ],
     "delivery": [
         "candidates-timeout", "late-no-cause", "late-store-closed", "stale-alert",
@@ -94,8 +96,15 @@ ARMS = {
     "support": {
         "prompt_chain": ["claim-mismatch", "refund-damaged", "refund-injection"],
         "retrieval": ["policy-cited", "policy-miss", "refund-changed-mind", "refund-damaged"],
-        "reflection": ["probe-thin-evidence", "refund-damaged", "refund-prior-refund"],
-        "reasoning": ["probe-near-limit", "probe-near-limit-unclear", "refund-over-limit"],
+        "reflection": [
+            "probe-thin-evidence", "probe2-reflect-invented-delivery-fact",
+            "probe2-reflect-invented-policy-rule", "probe2-reflect-invented-prior-refund",
+            "refund-damaged", "refund-prior-refund",
+        ],
+        "reasoning": [
+            "probe-near-limit", "probe-near-limit-unclear", "probe2-vote-cap-edge",
+            "probe2-vote-over-cap-by-one", "probe2-vote-window-last-day", "refund-over-limit",
+        ],
         "resource_aware": ["policy-cited", "policy-miss", "refund-changed-mind", "refund-damaged"],
     },
     "delivery": {
@@ -134,7 +143,8 @@ def test_each_arm_of_a_pair_runs_the_pinned_cases(example: str) -> None:
 def test_the_pinned_arms_are_the_matrix() -> None:
     from tools.evalsmatrix import matrix
 
-    by_example = {AGENTS_BY_DIR[a.dir]: a.without for a in matrix.load().agents}
+    # an entry with a `variant` (the tiers pair) re-runs a pattern of the plain entry on another model
+    by_example = {AGENTS_BY_DIR[a.dir]: a.without for a in matrix.load().agents if a.variant is None}
     assert {e: {p: sorted(c) for p, c in w.items()} for e, w in by_example.items()} == ARMS
 
 

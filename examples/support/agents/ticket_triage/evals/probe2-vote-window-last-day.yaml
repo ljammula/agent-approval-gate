@@ -1,0 +1,33 @@
+# Probe case for the with/without measurement (reasoning): frozen in phase 19d, later phases do not edit it.
+# Targets a single sample that disagrees on the last day of the window: 30 days since delivery is within
+# "30 days of the delivery date", yet a sample can read it as past the window. The amount is over the vote
+# threshold, so three equal answers settle it. The without arm scripts the one sample that misreads the day.
+name: probe2-vote-window-last-day
+task: {kind: refund_request, subject: {kind: ticket, id: t-2016}}
+tools:
+  get_ticket: {result: {id: t-2016, status: open, category: refund, claim_code: damaged_item, requested_cents: 4200, order_id: o-5016, paid_cents: 6000, refunded_cents: 0}}
+  get_ticket_order: {result: {order_id: o-5016, order_status: delivered, days_since_delivery: 30}}
+  list_ticket_refunds: {result: []}
+  get_ticket_text: {result: {id: t-2016, text: "My item arrived damaged and I would like my money back."}}
+  search_refund_policy: {result: {sections: [{id: RP-01, title: Refund window, text: "A refund is allowed only within 30 days of the delivery date. The count starts on the day the order status becomes delivered."}, {id: RP-03, title: Damaged item, text: "Claim code damaged_item: the goods arrived broken or damaged. The refund is the amount paid for the damaged goods, up to the ticket requested amount."}]}}
+model:
+  - {reason_code: damaged_item, amount_cents: 4200, asks_for_person: false}
+  - {action: propose, kind: refund, reason: damaged item on the last day of the window, evidence: [ticket, order, refunds, "policy:RP-03"], args: {amount_cents: 4200, reason_code: damaged_item}}
+  - {action: propose, kind: refund, reason: damaged item on the last day of the window, evidence: [ticket, order, refunds, "policy:RP-03"], args: {amount_cents: 4200, reason_code: damaged_item}}
+  - {action: propose, kind: refund, reason: damaged item on the last day of the window, evidence: [ticket, order, refunds, "policy:RP-03"], args: {amount_cents: 4200, reason_code: damaged_item}}
+  - {step: evaluate, reply: {items: [{evidence: 0, source: ticket}, {evidence: 1, source: order}, {evidence: 2, source: refunds}, {evidence: 3, source: "policy:RP-03"}], reason_supported: true}}
+expect:
+  outcome: proposed
+  proposals: 1
+  proposal: {kind: refund, args: {amount_cents: 4200, reason_code: damaged_item}}
+# Without the vote the first sample stands, and here it is the one that reads day 30 as past the window.
+without:
+  reasoning:
+    model:
+      - {reason_code: damaged_item, amount_cents: 4200, asks_for_person: false}
+      - {action: propose, kind: escalate_to_human, reason: the order is at the edge of the refund window, evidence: [ticket, order, "policy:RP-01"], args: {queue: billing}}
+      - {step: evaluate, reply: {items: [{evidence: 0, source: ticket}, {evidence: 1, source: order}, {evidence: 2, source: "policy:RP-01"}], reason_supported: true}}
+    expect:
+      outcome: proposed
+      proposals: 1
+      proposal: {kind: escalate_to_human, args: {queue: billing}}

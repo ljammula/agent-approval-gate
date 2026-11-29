@@ -177,7 +177,12 @@ def check_pair(with_doc: dict[str, Any], without_doc: dict[str, Any]) -> str:
         not w.get("spec_sha256") or w.get("spec_sha256") != wo.get("spec_sha256")
     ):
         raise PairError(f"{pattern}: the arms ran different specs or prompts (spec_sha256)")
-    if not w.get("models") or w.get("models") != wo.get("models"):
+    if w.get("setting") and wo.get("setting"):
+        # The model setting (AAG_MODEL) is what the pair varies on purpose: an arm of `resource_aware` with
+        # its tiers runs more than one model, so the models seen cannot be required equal.
+        if w["setting"] != wo["setting"]:
+            raise PairError(f"{pattern}: the arms ran different settings: {w['setting']} and {wo['setting']}")
+    elif not w.get("models") or w.get("models") != wo.get("models"):
         raise PairError(f"{pattern}: the arms ran different models: {w.get('models')} and {wo.get('models')}")
     return str(pattern)
 

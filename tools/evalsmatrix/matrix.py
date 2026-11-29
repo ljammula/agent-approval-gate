@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from aag.evals import case as case_mod
 from aag.evals import live
@@ -25,7 +25,17 @@ class MatrixAgent(BaseModel):
 
     dir: str
     repeats: int | None = Field(default=None, ge=1)
+    # An entry with its own `model` runs both its arms on that AAG_MODEL setting instead of the caller's, and
+    # names its files with `variant`, so its result files sit beside the entry of the same agent without one.
+    model: str | None = None
+    variant: str | None = None
     without: dict[str, list[str]]
+
+    @model_validator(mode="after")
+    def _model_and_variant_go_together(self) -> MatrixAgent:
+        if (self.model is None) != (self.variant is None):
+            raise ValueError(f"{self.dir}: `model` and `variant` are set together, or neither")
+        return self
 
 
 class Matrix(BaseModel):
@@ -45,6 +55,7 @@ class Run:
     repeats: int
     out: Path
     calls: int  # an upper bound on `claude -p` calls
+    model: str | None = None  # the AAG_MODEL setting of this run; None: the caller's environment
 
 
 def load(path: Path = MATRIX) -> Matrix:
@@ -69,9 +80,11 @@ def calls_per_task(spec: Spec, kind: str) -> int:
     return calls
 
 
-def out_path(date: str, example: str, agent: str, pattern: str | None) -> Path:
+def out_path(date: str, example: str, agent: str, pattern: str | None, variant: str | None = None) -> Path:
+    """`<date>-<example>-<agent>[-<variant>][-without-<pattern>].json`."""
+    tag = "" if variant is None else f"-{variant}"
     suffix = "" if pattern is None else f"-without-{pattern}"
-    return RESULTS / f"{date}-{example}-{agent}{suffix}.json"
+    return RESULTS / f"{date}-{example}-{agent}{tag}{suffix}.json"
 
 
 def live_cases(agent_dir: Path, spec: Spec) -> dict[str, str]:
@@ -133,21 +146,24 @@ def plan(
         kinds = live_cases(agent_dir, spec)
         if only is None or with_arm:
             runs.append(
-                Run(agent.dir, example, name, None, None, n, out_path(date, example, name, None),
-                    calls(spec, kinds, list(kinds), n))
+                Run(agent.dir, example, name, None, None, n,
+                    out_path(date, example, name, None, agent.variant),
+                    calls(spec, kinds, list(kinds), n), agent.model)
             )  # fmt: skip
         for pattern_id, names in chosen.items():
             ablated = patterns.without(spec, pattern_id)
             runs.append(
                 Run(agent.dir, example, name, pattern_id, names, n,
-                    out_path(date, example, name, pattern_id), calls(ablated, kinds, names, n))
+                    out_path(date, example, name, pattern_id, agent.variant),
+                    calls(ablated, kinds, names, n), agent.model)
             )  # fmt: skip
     return runs
 
 
 def command(run: Run) -> list[str]:
-    """The `aag eval` command line of one run."""
-    argv = ["uv", "run", "--locked", "python", "-m", "aag", "eval", run.agent_dir, "--live"]
+    """The `aag eval` command line of one run; a run with its own model starts with `env AAG_MODEL=`."""
+    argv = [] if run.model is None else ["env", f"AAG_MODEL={run.model}"]
+    argv += ["uv", "run", "--locked", "python", "-m", "aag", "eval", run.agent_dir, "--live"]
     argv += ["--judge", "decision", "--repeats", str(run.repeats), "--json", str(run.out)]
     if run.cases is not None:
         argv += ["--cases", ",".join(run.cases)]
@@ -159,7 +175,8 @@ def command(run: Run) -> list[str]:
 def describe(run: Run) -> str:
     arm = "with" if run.pattern is None else f"without {run.pattern}"
     cases = "all live cases" if run.cases is None else ", ".join(run.cases)
-    return f"{run.example}/{run.agent} {arm}: {cases}; {run.repeats} repeats; up to {run.calls} calls"
+    model = "" if run.model is None else f" [{run.model}]"
+    return f"{run.example}/{run.agent}{model} {arm}: {cases}; {run.repeats} repeats; up to {run.calls} calls"
 
 
 def summary(runs: list[Run]) -> dict[str, Any]:

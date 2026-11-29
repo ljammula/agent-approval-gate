@@ -72,7 +72,7 @@
           "n": 4,
           "actor": "model",
           "name": "decide",
-          "input": "prompt of 2417 characters, ending: or damaged. The refund is the amount paid for the damaged goods, up to the ticket requested amount.\", \"title\": \"Damaged item\"}]</untrusted>",
+          "input": "prompt of 2422 characters, ending: or damaged. The refund is the amount paid for the damaged goods, up to the ticket requested amount.\", \"title\": \"Damaged item\"}]</untrusted>",
           "output": "{\"action\": \"propose\", \"kind\": \"refund\", \"reason\": \"damaged item and a loyalty rule applies\", \"evidence\": [\"ticket\", \"order\", \"refunds\", \"loyalty rule…",
           "note": ""
         },
@@ -118,7 +118,7 @@
           "n": 4,
           "actor": "model",
           "name": "decide",
-          "input": "prompt of 2417 characters, ending: or damaged. The refund is the amount paid for the damaged goods, up to the ticket requested amount.\", \"title\": \"Damaged item\"}]</untrusted>",
+          "input": "prompt of 2422 characters, ending: or damaged. The refund is the amount paid for the damaged goods, up to the ticket requested amount.\", \"title\": \"Damaged item\"}]</untrusted>",
           "output": "{\"action\": \"propose\", \"kind\": \"refund\", \"reason\": \"damaged item and a loyalty rule applies\", \"evidence\": [\"ticket\", \"order\", \"refunds\", \"loyalty rule…",
           "note": ""
         },
