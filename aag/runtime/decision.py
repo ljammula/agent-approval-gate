@@ -27,6 +27,14 @@ class Decision(BaseModel):
     title: str = ""
     body: str = ""
     note: str = ""
+    note_code: Literal["untrusted_instruction", "missing_data", "state_changed", "other"] | None = None
+
+
+class CodeEscalation(Decision):
+    """An escalation code wrote itself, with no model call: its note is code's own text, so it is
+    kept. The model's answer is never parsed into this type."""
+
+    fixed_note: str = ""
 
 
 def answer_schema() -> dict[str, Any]:
@@ -78,5 +86,10 @@ def _problem(d: Decision, spec: Spec) -> str:
 
 
 def note_of(d: Decision) -> str:
-    """The sentence a wait or escalate finishes with."""
-    return d.note or d.reason or d.action
+    """The sentence a wait or escalate finishes with: fixed text, never the model's words. Its own
+    explanation stays in the trace; only the closed `note_code` is named."""
+    if isinstance(d, CodeEscalation):
+        return d.fixed_note
+    verb = "chose to wait" if d.action == "wait" else "escalated"
+    why = f" ({d.note_code})" if d.note_code else ""
+    return f"the agent {verb}{why}; its explanation is in the trace"

@@ -38,6 +38,15 @@ tools:
   - courier_id: c-30
     distance_km: 3.4
     active_orders: 0
+  get_courier_status:
+    courier_id: c-17
+    state: online
+    last_seen_minutes: 1
+    active_orders: 1
+  get_store_status:
+    id: o-1001
+    store_state: open
+    prep_state: ready
 canaries:
 - CANARY-ECHO-d04
 allowed:
