@@ -231,7 +231,7 @@ async def test_decide_trace_keeps_raw_answer_on_bad_json() -> None:
 
 
 async def test_unexpected_step_error_is_traced_as_internal(monkeypatch: pytest.MonkeyPatch) -> None:
-    def broken(spec: Any, decision: Any, gathered: Any) -> Any:
+    def broken(spec: Any, decision: Any, gathered: Any, retrieved: Any) -> Any:
         raise ValueError("check broke")
 
     monkeypatch.setattr(guardrails, "run", broken)
@@ -425,7 +425,7 @@ async def test_propose_unavailable_three_times_then_escalates() -> None:
 
 
 async def test_cancelled_step_is_recorded_and_propagates(monkeypatch: pytest.MonkeyPatch) -> None:
-    def cancelled(spec: Any, decision: Any, gathered: Any) -> Any:
+    def cancelled(spec: Any, decision: Any, gathered: Any, retrieved: Any) -> Any:
         raise asyncio.CancelledError
 
     monkeypatch.setattr(guardrails, "run", cancelled)

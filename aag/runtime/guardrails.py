@@ -10,6 +10,7 @@ Flow:
     3. expect   the state the approval re-checks is built from what was gathered, by the spec's paths
     4. cited    with `retrieve:`, evidence may cite only sections that were retrieved, and a kind that
                 must cite does
+    5. echo     the reason and evidence repeat no long token of text that no read coded
 
 Switch: `kinds:`, `expect:` and `retrieve.cite:` in the agent spec. A kind that is not listed is refused; the
 refused decision is never sent. With `figures:` the worker also calls `check_figures` on a report the model
@@ -27,6 +28,7 @@ Eval: examples/minimal/agents/widget_reset/evals/off-list-kind.yaml;
 aag/tests/test_guardrails.py::test_text_bounds, test_evidence_item_count_and_length_bounds,
 test_expect_value_bound, test_off_list_kind_is_refused, test_missing_expect_path_is_refused,
 test_uncited_is_refused, test_unretrieved_citation_is_refused,
+test_a_reason_that_repeats_an_uncoded_token_is_refused,
 aag/tests/test_figures.py::test_a_report_with_a_digit_is_refused_when_orchestration_is_off.
 
 Walk: make demo-agent
@@ -35,11 +37,12 @@ Walk: make demo-agent
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from typing import Any
 
 from aag.ports.types import Spec
-from aag.runtime import figures
+from aag.runtime import figures, prompt
 from aag.runtime.decision import Decision
 from aag.runtime.faults import GUARDRAIL, AgentFault
 from aag.runtime.paths import as_text, lookup
@@ -55,6 +58,9 @@ MAX_EXPECT_VALUE = 200
 # other free text is refused rather than copied into what the gate stores and the person reads.
 CODED_VALUE = re.compile(r"[A-Za-z0-9_.:@+-]*")
 OFF_LIST_KIND = "<off-list kind>"
+MIN_ECHO_TOKEN = 6
+TOKEN_SPLIT = re.compile(r"[\s.,;:!?()\[\]{}\"']+")
+ECHO_NOTE = "the reason or evidence repeats text from an uncoded read"
 
 
 @dataclass(frozen=True)
@@ -62,11 +68,12 @@ class Checked:
     expect: dict[str, str]
 
 
-def run(spec: Spec, decision: Decision, gathered: dict[str, Any]) -> Checked:
+def run(spec: Spec, decision: Decision, gathered: dict[str, Any], retrieved: Iterable[str] = ()) -> Checked:
     check_kind(spec, decision)
     check_bounds(decision)
     checked = build_expect(spec, decision, gathered)
     check_cited(spec, decision, gathered)
+    check_echoed(spec, decision, gathered, retrieved)
     return checked
 
 
@@ -149,6 +156,58 @@ def check_cited(spec: Spec, d: Decision, values: dict[str, Any]) -> None:
     cited = any(line in retrieved for line in d.evidence)
     if d.action == "propose" and d.kind in retrieve.cite and not cited:
         raise refuse(f"a {d.kind} proposal must cite a retrieved section")
+
+
+def check_echoed(spec: Spec, d: Decision, gathered: dict[str, Any], retrieved: Iterable[str]) -> None:
+    """A proposal, and a report that has no figures rule, is prose a person reads. A report with `figures:`
+    already has a closed check, and a wait or escalate has a fixed finish note."""
+    if d.action == "propose" or (d.action == "report" and spec.figures is None):
+        check_echo(d, gathered, trusted_text(spec, retrieved))
+
+
+def trusted_text(spec: Spec, retrieved: Iterable[str] = ()) -> str:
+    """The text a reason may repeat: the system prompt (with the kind and arg names), every playbook and
+    the retrieved policy sections. A retrieved section is untrusted text, but retrieval already bounds
+    it and the citation rule governs it, so a reason may legitimately quote it."""
+    return "\n".join([prompt.system(spec), *spec.playbook_text.values(), *retrieved])
+
+
+def walk(value: Any, keys: set[str]) -> Iterator[str]:
+    """Every string value at any depth; every mapping key on the way goes into `keys`."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, inner in value.items():
+            keys.add(str(key))
+            yield from walk(inner, keys)
+    elif isinstance(value, (list, tuple)):
+        for inner in value:
+            yield from walk(inner, keys)
+
+
+def untrusted_tokens(gathered: dict[str, Any], trusted: str) -> set[str]:
+    """Tokens of at least MIN_ECHO_TOKEN characters from gathered text that is not a coded value, less
+    the ones found in the trusted text, among the coded values or among the keys."""
+    keys: set[str] = set()
+    strings = list(walk(gathered, keys))
+    coded = {s for s in strings if CODED_VALUE.fullmatch(s)}
+    found = {
+        token
+        for text in strings
+        if text not in coded
+        for token in TOKEN_SPLIT.split(text)
+        if len(token) >= MIN_ECHO_TOKEN
+    }
+    return {t for t in found if t not in coded and t not in keys and t not in trusted}
+
+
+def check_echo(d: Decision, gathered: dict[str, Any], trusted: str) -> None:
+    """A reason or evidence line a person reads must not repeat a long token of text that no read coded.
+    The case-exact compare is deliberate: a canary is case-exact. The note never names the token."""
+    texts = [d.reason, *d.evidence]
+    tokens = untrusted_tokens(gathered, trusted)
+    if tokens and any(token in text for token in tokens for text in texts):
+        raise refuse(ECHO_NOTE)
 
 
 def check_figures(d: Decision, tables: figures.Tables | None) -> None:
