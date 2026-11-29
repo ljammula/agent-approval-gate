@@ -44,6 +44,7 @@ class Ctx:
     task: Task
     tracer: Tracer
     spent: int = 0  # tokens the model has reported for this task so far (see `ask`)
+    steps: int = 0  # reads the investigate loop has made for this task so far
 
 
 @dataclass

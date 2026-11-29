@@ -45,6 +45,7 @@ questions with one obvious answer
 ## Often confused with
 
 - [parallelization](parallelization.md): this is voting used to judge confidence; parallelization is also used just for speed
+- [agent_loop](agent_loop.md): reasoning asks the same decision several times and compares the answers; the agent loop asks for more reads and decides once
 
 ## In this repo
 

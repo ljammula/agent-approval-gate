@@ -93,7 +93,7 @@ class Chain(BaseModel):
     match: dict[str, str] = Field(default_factory=dict)  # claim field -> dotted path into the gathered values
 
 
-MODEL_STEPS = ("extract", "decide", "evaluate", "optimize")  # the steps that call the model
+MODEL_STEPS = ("extract", "decide", "evaluate", "optimize", "investigate")  # the steps that call the model
 
 
 class Reflect(BaseModel):
@@ -160,6 +160,29 @@ class Retrieve(BaseModel):
     kinds: list[str] = Field(default_factory=list)  # task kinds that search; none listed: every task does
 
 
+class InvestigateTool(BaseModel):
+    """One read the investigate loop may name. Its arguments are fixed here, never chosen by the model:
+    each is a path into the task (`task.<path>`) or into a gathered value (`<into>.<path>`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tool: str
+    args: dict[str, str] = Field(default_factory=dict)
+    into: str
+    label: str
+
+
+class Investigate(BaseModel):
+    """The investigate loop: the model names which listed reads to make, round by round, within a cap."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kinds: list[str] = Field(min_length=1)  # the task kinds that investigate
+    plan: Literal["validate_before_run", "none"] = "validate_before_run"
+    max_steps: int = Field(ge=1, le=6)  # reads in all, over every round
+    tools: list[InvestigateTool] = Field(min_length=1)
+
+
 class Limits(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -193,6 +216,7 @@ class Spec(BaseModel):
     reflect: Reflect | None = None
     vote: Vote | None = None
     budget: Budget | None = None
+    investigate: Investigate | None = None
     limits: Limits = Field(default_factory=Limits)
     # Filled by the loader from the playbook files; never written in the YAML.
     playbook_text: dict[str, str] = Field(default_factory=dict, exclude=True)

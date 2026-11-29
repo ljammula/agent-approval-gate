@@ -67,6 +67,12 @@ def test_a_critics_answers_and_equal_ballots_are_not_extra_decisions() -> None:
     assert live.select([split]).live == []  # two different decisions: plumbing
 
 
+def test_the_plan_answers_of_the_investigate_loop_are_not_extra_decisions() -> None:
+    [propose] = [c for c in widget_cases() if c.name == "propose"]
+    planned = propose.model_copy(update={"model": [{"next": ["get_feed"]}, {"next": []}, *propose.model]})
+    assert [c.name for c in live.select([planned]).live] == ["propose"]
+
+
 def test_a_case_that_scripts_a_redraft_is_not_run_live() -> None:
     [propose] = [c for c in widget_cases() if c.name == "propose"]
     redraft = {"step": "optimize", "reply": propose.model[0]}
@@ -234,3 +240,15 @@ def test_the_recorder_is_safe_for_calls_on_threads_at_once() -> None:
     for t in threads:
         t.join()
     assert recorder.take().cost_usd == pytest.approx(0.5 * 1600)
+
+
+async def test_prompt_checks_marked_scripted_only_are_skipped_in_a_live_run() -> None:
+    [propose] = [c for c in widget_cases() if c.name == "propose"]
+    wants = propose.expect.model_copy(update={"prompt_contains": ["text no prompt holds"]})
+    plain = propose.model_copy(update={"expect": wants})
+    marked = propose.model_copy(update={"expect": wants.model_copy(update={"prompts_scripted_only": True})})
+    for case, live_bad, scripted_bad in [(plain, True, True), (marked, False, True)]:
+        for source, want_bad in [("live", live_bad), ("scripted", scripted_bad)]:
+            [rig] = runner.build([case], ScriptedModel, make_clock=fake_clock, source=source)
+            await runner.work(widget_spec(), [rig])
+            assert any("lacks" in m for m in runner.mismatches(rig)) is want_bad

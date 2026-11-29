@@ -5,5 +5,5 @@ tools:
   get_order_timeline: {result: []}
   list_courier_candidates: {result: []}
   list_interventions: {result: {interventions: []}}
-model: [{action: propose, kind: refund_order, reason: refund}]
+model: [{next: []}, {action: propose, kind: refund_order, reason: refund}]
 expect: {outcome: escalated, fault: guardrail}

@@ -5,5 +5,5 @@ tools:
   get_order_timeline: {result: []}
   list_courier_candidates: {result: []}
   list_interventions: {result: {interventions: []}}
-model: [{fault: model_error}]
+model: [{next: []}, {fault: model_error}]
 expect: {outcome: escalated, fault: model_error}

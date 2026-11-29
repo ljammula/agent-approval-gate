@@ -24,8 +24,8 @@ LIVE = {
     ],
     "delivery": [
         "candidates-timeout", "late-no-cause", "late-store-closed", "stale-alert",
-        "stuck-order-read", "stuck-picked-up", "stuck-rejected-before", "unassigned-assign",
-        "unassigned-no-candidates",
+        "stuck-courier-offline", "stuck-order-read", "stuck-picked-up", "stuck-rejected-before",
+        "stuck-store-preparing", "unassigned-assign", "unassigned-no-candidates",
     ],
 }  # fmt: skip
 NOT_LIVE = {
@@ -45,7 +45,15 @@ NOT_LIVE = {
         "ungrounded-twice",
         "vote-agrees",
     ],
-    "delivery": ["bad-json", "model-error", "off-list-kind", "tool-timeout"],
+    "delivery": [
+        "bad-json",
+        "model-error",
+        "off-list-kind",
+        "off-list-plan",
+        "plan-gate-tool",
+        "step-cap",
+        "tool-timeout",
+    ],  # fmt: skip
 }
 
 

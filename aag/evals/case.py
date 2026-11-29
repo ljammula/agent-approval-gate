@@ -54,6 +54,9 @@ class Expect(BaseModel):
     prompt_lacks: list[str] = Field(default_factory=list)
     # The same, for the requests of one step, keyed by ModelRequest.step ("extract", "decide").
     prompts: dict[str, PromptExpect] = Field(default_factory=dict)
+    # A live model chooses its own reads, so what the prompt holds is not fixed: with this set, the prompt
+    # checks above run in a scripted run only, and a live run checks the outcome alone.
+    prompts_scripted_only: bool = False
 
 
 class WithoutCase(BaseModel):

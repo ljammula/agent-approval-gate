@@ -11,6 +11,7 @@ GUARDRAIL = "guardrail"
 UNGROUNDED = "ungrounded"  # reflection: the draft is still not grounded after its one revision
 SPLIT_VOTE = "split_vote"  # voting: too few ballots agree
 TOKEN_CAP = "token_cap"  # the task has spent its token budget
+STEP_CAP = "step_cap"  # the investigate loop has used its reads
 GATE_DENIED = "gate_denied"
 GATE_UNAVAILABLE = "gate_unavailable"
 FINISH_FAILED = "finish_failed"

@@ -174,6 +174,8 @@ def mismatches(rig: Rig) -> list[str]:
 
 def _prompt(rig: Rig) -> list[str]:
     want, seen = rig.case.expect, rig.asked.text()
+    if want.prompts_scripted_only and rig.deps.source == "live":
+        return []
     bad = [f"the model request lacks {s!r}" for s in want.prompt_contains if s not in seen]
     bad += [f"the model request contains {s!r}" for s in want.prompt_lacks if s in seen]
     for step, expected in want.prompts.items():

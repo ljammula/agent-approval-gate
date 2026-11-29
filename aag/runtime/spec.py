@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from aag.ports.tools import GATE_WRITE_TOOLS
 from aag.ports.types import Spec
+from aag.runtime.memory import LABEL as MEMORY_LABEL
 from aag.runtime.paths import lookup
 
 # What a gather argument may read from the task: `task.<path>`.
@@ -64,6 +65,7 @@ def check(spec: Spec) -> None:
     _check_chain(spec)
     _check_retrieve(spec)
     _check_vote(spec)
+    _check_investigate(spec)
     _check_expect(spec)
     unknown_kind_args = sorted(set(spec.kind_args) - set(spec.kinds))
     if unknown_kind_args:
@@ -150,6 +152,63 @@ def _check_retrieve(spec: Spec) -> None:
     for kind in retrieve.cite:
         if kind not in spec.kinds:
             raise SpecError("retrieve.cite", f"{kind!r} is not in kinds")
+
+
+def _check_investigate(spec: Spec) -> None:
+    loop = spec.investigate
+    if loop is None:
+        return
+    for kind in loop.kinds:
+        if kind not in spec.owns:
+            raise SpecError("investigate.kinds", f"{kind!r} is not in owns")
+    gathered = {step.into for step in spec.gather}
+    other_tools = {step.tool for step in spec.gather}
+    other_tools |= {spec.chain.tool} if spec.chain else set()
+    other_tools |= {spec.retrieve.tool} if spec.retrieve else set()
+    taken = (
+        gathered
+        | ({spec.chain.into} if spec.chain else set())
+        | ({spec.retrieve.into} if spec.retrieve else set())
+    )
+    labels = {step.label for step in spec.gather}
+    labels |= {spec.chain.label} if spec.chain else set()
+    labels |= {spec.retrieve.label} if spec.retrieve else set()
+    labels |= {MEMORY_LABEL} if spec.memory == "ledger" else set()
+    seen_tools: set[str] = set()
+    for i, item in enumerate(loop.tools):
+        where = f"investigate.tools[{i}]"
+        if item.tool in GATE_WRITE_TOOLS:
+            raise SpecError(
+                f"{where}.tool", f"{item.tool!r} is a gate tool; the loop reaches read tools only"
+            )
+        if item.tool not in spec.tools:
+            raise SpecError(f"{where}.tool", f"{item.tool!r} is not in tools")
+        if item.tool in other_tools:
+            raise SpecError(f"{where}.tool", f"{item.tool!r} is also read by gather, chain or retrieve")
+        if item.tool in seen_tools:
+            raise SpecError(f"{where}.tool", f"{item.tool!r} is listed twice")
+        if item.label in labels:
+            raise SpecError(
+                f"{where}.label", f"{item.label!r} is already the label of another part of the prompt"
+            )
+        if item.into in taken:
+            raise SpecError(f"{where}.into", f"{item.into!r} is used twice")
+        seen_tools.add(item.tool)
+        taken.add(item.into)
+        labels.add(item.label)
+        _check_investigate_args(where, item.args, gathered)
+
+
+def _check_investigate_args(where: str, args: dict[str, str], gathered: set[str]) -> None:
+    """Every argument is a path into the task or into a gathered value; none is a literal."""
+    for key, ref in args.items():
+        if ref.startswith(TASK_PREFIX):
+            if not _task_path_ok(ref):
+                raise SpecError(f"{where}.args.{key}", f"{ref!r} is not a path into the task")
+        elif ref.split(".")[0] not in gathered:
+            raise SpecError(
+                f"{where}.args.{key}", f"{ref!r} must start at task. or a gathered name ({sorted(gathered)})"
+            )
 
 
 def _check_vote(spec: Spec) -> None:

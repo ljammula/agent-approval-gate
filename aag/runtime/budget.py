@@ -13,7 +13,8 @@ Flow:
                    cap; a task that has spent it stops before the next model step
 
 Switch: `budget: {task_tokens: <n>, tiers: {<step>: <tier>}}` in the agent spec; the default is none:
-no cap and one tier. The steps that call a model are extract, decide, evaluate and optimize.
+no cap and one tier. The steps that call a model are extract, decide, evaluate, optimize and investigate (the
+plan call of the investigate loop).
 
 Scenario: a widget task reads a note, extracts a claim, decides, and has its draft checked. The cheap
 steps (extract, evaluate) run on the small tier and the decision on the large one. If the extract

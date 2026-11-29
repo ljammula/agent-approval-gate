@@ -40,6 +40,9 @@ from aag.runtime import spec as spec_mod
 LINE_CAP = 150
 KEPT_PATTERNS = ("tool_use",)  # the reads that lead into a pattern's own steps
 KEPT_NAMES = ("decide", "act")
+# A pattern whose steps only make sense beside another's: the planning walk keeps the loop's records,
+# which show the reads made (and the one refused) when the plan check is off.
+COMPANIONS = {"planning": ("agent_loop",)}
 DECIDE_TAIL = 140
 
 
@@ -174,7 +177,8 @@ def flow_marks(unit: Unit) -> set[str]:
 
 
 def kept(unit: Unit, record: dict[str, Any]) -> bool:
-    own = record["pattern"] == unit.id or record["pattern"] in KEPT_PATTERNS
+    shown = (unit.id, *KEPT_PATTERNS, *COMPANIONS.get(unit.id, ()))
+    own = record["pattern"] in shown
     return bool(record["kind"] == "step" and (own or record["name"] in KEPT_NAMES))
 
 

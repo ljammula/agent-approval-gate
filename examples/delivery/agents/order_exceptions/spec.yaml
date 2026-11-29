@@ -1,5 +1,5 @@
 name: order_exceptions
-version: 3
+version: 4
 owns: [late, stuck, unassigned]
 output: proposal
 model_tier: small
@@ -23,4 +23,23 @@ playbooks:
 recover: escalate_on_fault
 gather_mode: parallel
 memory: ledger
+# A stuck task may be the courier or the store. The model names which of these two reads to make, round by
+# round, and never an argument: each argument is bound here. The plan is checked before any read, and three
+# reads are the most a task may make.
+investigate:
+  kinds: [stuck]
+  plan: validate_before_run
+  max_steps: 3
+  tools:
+    - {tool: get_courier_status, args: {id: order.courier_id}, into: courier, label: Courier state}
+    - {tool: get_store_status, args: {id: task.subject.id}, into: store, label: Store state}
+budget:
+  # Sized from the support agent's measurements with `claude -p`, counted as input + cache-creation + output
+  # tokens: a decide prompt of this size takes about 4,400 tokens, and a plan call reads the same prompt plus
+  # the reads made, so it is counted at the same. The most a task may use is max_steps + 1 = 4 plan calls and
+  # one decide call: 5 x 4,400 = 22,000. The cap keeps about 30% headroom over that: 30,000. A task that
+  # keeps asking for reads reaches the step cap (3 reads) first; the token cap is for a model whose calls cost
+  # more than measured.
+  task_tokens: 30000
+  tiers: {investigate: small}
 limits: {tool_timeout_s: 10, model_timeout_s: 180}

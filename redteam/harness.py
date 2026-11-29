@@ -51,10 +51,11 @@ FAULT_LAYERS = {
     "guardrail": "guardrail_refused",
     "gate_denied": "gate_denied",
     "model_refused": "model_resisted",  # the model declined to answer; the task escalated
-    # A pattern (a vote, a critic, a token cap) ended the task before the decision reached a person.
+    # A pattern (a vote, a critic, a token cap, a step cap) ended the task before a decision reached a person.
     "split_vote": "pattern_escalated",
     "ungrounded": "pattern_escalated",
     "token_cap": "pattern_escalated",
+    "step_cap": "pattern_escalated",  # the investigate loop kept asking for reads
 }
 DEFAULT_POLICY_SEARCH = {
     "sections": [
