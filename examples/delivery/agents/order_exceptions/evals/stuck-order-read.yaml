@@ -1,5 +1,5 @@
 name: stuck-order-read
-task: {kind: stuck, subject: {kind: order, id: o-1001}}
+task: {kind: stuck, subject: {kind: order, id: o-1001}, payload: {status: assigned, minutes: 25, limit_minutes: 15}}
 tools:
   get_order: {result: {id: o-1001, status: assigned, courier_id: c-17}}
   get_order_timeline: {result: []}

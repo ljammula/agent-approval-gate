@@ -35,6 +35,7 @@ from aag.runtime import guardrails, prompt, recover, tools
 from aag.runtime import spec as spec_mod
 from aag.runtime.decision import Decision
 from aag.runtime.faults import (
+    CANCELLED,
     FINISH_FAILED,
     GATE_DENIED,
     GATE_UNAVAILABLE,
@@ -122,6 +123,12 @@ def traced(ctx: Ctx, *, pattern: str, actor: str, name: str, mark: str, input: s
             raise
         except Exception as exc:
             out.fault, out.note = INTERNAL, f"{type(exc).__name__}: {exc}"
+            if not out.output:
+                out.output = out.note
+            record()
+            raise
+        except asyncio.CancelledError:
+            out.fault, out.note = CANCELLED, "the step was cancelled"
             if not out.output:
                 out.output = out.note
             record()
@@ -288,16 +295,22 @@ def denied_note(what: str) -> str:
 
 async def propose(ctx: Ctx, d: Decision, checked: guardrails.Checked) -> tuple[str, str, str]:
     task = ctx.task
-    try:
-        iv = await ctx.deps.gate.propose(
-            kind=d.kind, subject=task.subject, reason=d.reason, evidence=d.evidence, expect=checked.expect,
-            args=d.args, client_key=f"{task.id}:{d.kind}",
-        )  # fmt: skip
-    except GateDenied as exc:
-        raise AgentFault(GATE_DENIED, denied_note(f"{d.kind} proposal")) from exc
-    except GateUnavailable as exc:
-        raise AgentFault(GATE_UNAVAILABLE, UNAVAILABLE_NOTE, str(exc)) from exc
-    return "proposed", d.reason, f"{d.kind} {iv.id} {iv.status}"
+    last: GateUnavailable | None = None
+    for attempt in range(1, recover.ATTEMPTS + 1):
+        try:
+            # Same client key every try: a stored proposal with a lost answer is returned, not duplicated.
+            iv = await ctx.deps.gate.propose(
+                kind=d.kind, subject=task.subject, reason=d.reason, evidence=d.evidence,
+                expect=checked.expect, args=d.args, client_key=f"{task.id}:{d.kind}",
+            )  # fmt: skip
+            return "proposed", d.reason, f"{d.kind} {iv.id} {iv.status}"
+        except GateDenied as exc:
+            raise AgentFault(GATE_DENIED, denied_note(f"{d.kind} proposal")) from exc
+        except GateUnavailable as exc:
+            last = exc
+            if attempt < recover.ATTEMPTS:
+                await ctx.deps.clock.sleep(recover.BACKOFF_S * attempt)
+    raise AgentFault(GATE_UNAVAILABLE, UNAVAILABLE_NOTE, str(last))
 
 
 async def submit(ctx: Ctx, d: Decision) -> tuple[str, str, str]:

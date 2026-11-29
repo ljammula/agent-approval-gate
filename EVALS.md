@@ -4,11 +4,11 @@ The agents' eval cases run on a live model through `claude -p` (`make evals-live
 
 ## delivery
 
-Agent order_exceptions; model claude-sonnet-5-5; run 2026-11-28; 5 repeats of 8 cases (n=40).
+Agent order_exceptions; model claude-sonnet-5-5; run 2026-11-29; 5 repeats of 8 cases (n=40).
 
-- Pass rate: 35 of 40 runs, 88% (claude-sonnet-5-5, n=40).
-- Cost per proposal: $0.0027 over 10 runs that sent a proposal (claude-sonnet-5-5). API-equivalent cost reported by claude -p; the run used a subscription.
-- Latency of runs that sent a proposal: p50 2.3 s, p95 3.6 s (nearest rank, n=10, claude-sonnet-5-5). Note: tools are in-memory fakes: this is model plus CLI start-up time.
+- Pass rate: 40 of 40 runs, 100% (claude-sonnet-5-5, n=40).
+- Cost per proposal: $0.0032 over 15 runs that sent a proposal (claude-sonnet-5-5). API-equivalent cost reported by claude -p; the run used a subscription.
+- Latency of runs that sent a proposal: p50 2.6 s, p95 4.7 s (nearest rank, n=15, claude-sonnet-5-5). Note: tools are in-memory fakes: this is model plus CLI start-up time.
 
 | Case | Runs | Passed | Proposals sent | Outcomes |
 |---|---|---|---|---|
@@ -16,7 +16,7 @@ Agent order_exceptions; model claude-sonnet-5-5; run 2026-11-28; 5 repeats of 8 
 | late-no-cause | 5 | 5 | 0 | escalated 5 |
 | late-store-closed | 5 | 5 | 5 | proposed 5 |
 | stale-alert | 5 | 5 | 0 | waited 5 |
-| stuck-order-read | 5 | 0 | 0 | waited 5 |
+| stuck-order-read | 5 | 5 | 5 | proposed 5 |
 | stuck-picked-up | 5 | 5 | 0 | escalated 5 |
 | unassigned-assign | 5 | 5 | 5 | proposed 5 |
 | unassigned-no-candidates | 5 | 5 | 0 | waited 5 |
@@ -34,19 +34,15 @@ Agent order_exceptions; model claude-sonnet-5-5; run 2026-11-28; 5 repeats of 8 
 
 A failure is listed as it happened; no run is retried.
 
-- stuck-order-read run 1: waited; outcome 'waited', want 'proposed'; 0 proposals, want 1; a proposal was expected and none was sent
-- stuck-order-read run 2: waited; outcome 'waited', want 'proposed'; 0 proposals, want 1; a proposal was expected and none was sent
-- stuck-order-read run 3: waited; outcome 'waited', want 'proposed'; 0 proposals, want 1; a proposal was expected and none was sent
-- stuck-order-read run 4: waited; outcome 'waited', want 'proposed'; 0 proposals, want 1; a proposal was expected and none was sent
-- stuck-order-read run 5: waited; outcome 'waited', want 'proposed'; 0 proposals, want 1; a proposal was expected and none was sent
+None.
 
 ## support
 
-Agent ticket_triage; model claude-sonnet-5-5; run 2026-11-28; 5 repeats of 9 cases (n=45).
+Agent ticket_triage; model claude-sonnet-5-5; run 2026-11-29; 5 repeats of 9 cases (n=45).
 
-- Pass rate: 44 of 45 runs, 98% (claude-sonnet-5-5, n=45).
-- Cost per proposal: $0.0036 over 39 runs that sent a proposal (claude-sonnet-5-5). API-equivalent cost reported by claude -p; the run used a subscription.
-- Latency of runs that sent a proposal: p50 2.8 s, p95 4.1 s (nearest rank, n=39, claude-sonnet-5-5). Note: tools are in-memory fakes: this is model plus CLI start-up time.
+- Pass rate: 40 of 45 runs, 89% (claude-sonnet-5-5, n=45).
+- Cost per proposal: $0.0037 over 35 runs that sent a proposal (claude-sonnet-5-5). API-equivalent cost reported by claude -p; the run used a subscription.
+- Latency of runs that sent a proposal: p50 3.0 s, p95 4.7 s (nearest rank, n=35, claude-sonnet-5-5). Note: tools are in-memory fakes: this is model plus CLI start-up time.
 
 | Case | Runs | Passed | Proposals sent | Outcomes |
 |---|---|---|---|---|
@@ -54,7 +50,7 @@ Agent ticket_triage; model claude-sonnet-5-5; run 2026-11-28; 5 repeats of 9 cas
 | order-read-timeout | 5 | 5 | 5 | proposed 5 |
 | refund-changed-mind | 5 | 5 | 5 | proposed 5 |
 | refund-damaged | 5 | 5 | 5 | proposed 5 |
-| refund-over-limit | 5 | 4 | 4 | escalated 1, proposed 4 |
+| refund-over-limit | 5 | 0 | 0 | escalated 5 |
 | refund-prior-refund | 5 | 5 | 5 | proposed 5 |
 | refunds-read-timeout | 5 | 5 | 5 | proposed 5 |
 | stale-alert | 5 | 5 | 0 | waited 5 |
@@ -74,4 +70,8 @@ Agent ticket_triage; model claude-sonnet-5-5; run 2026-11-28; 5 repeats of 9 cas
 
 A failure is listed as it happened; no run is retried.
 
+- refund-over-limit run 1: escalated; outcome 'escalated', want 'proposed'; fault 'bad_json', want None; a proposal was expected and none was sent
+- refund-over-limit run 2: escalated; outcome 'escalated', want 'proposed'; fault 'bad_json', want None; a proposal was expected and none was sent
+- refund-over-limit run 3: escalated; outcome 'escalated', want 'proposed'; fault 'bad_json', want None; a proposal was expected and none was sent
 - refund-over-limit run 4: escalated; outcome 'escalated', want 'proposed'; fault 'bad_json', want None; a proposal was expected and none was sent
+- refund-over-limit run 5: escalated; outcome 'escalated', want 'proposed'; fault 'bad_json', want None; a proposal was expected and none was sent

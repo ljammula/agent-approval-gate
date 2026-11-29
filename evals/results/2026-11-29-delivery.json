@@ -1,0 +1,652 @@
+{
+  "meta": {
+    "agent": "order_exceptions",
+    "cases_live": [
+      "candidates-timeout",
+      "late-no-cause",
+      "late-store-closed",
+      "stale-alert",
+      "stuck-order-read",
+      "stuck-picked-up",
+      "unassigned-assign",
+      "unassigned-no-candidates"
+    ],
+    "date": "2026-11-29",
+    "example": "delivery",
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "not_run_live": [
+      {
+        "case": "bad-json",
+        "why": "it expects the fault 'bad_json', which does not depend on the model"
+      },
+      {
+        "case": "model-error",
+        "why": "it expects the fault 'model_error', which does not depend on the model"
+      },
+      {
+        "case": "off-list-kind",
+        "why": "it expects the fault 'guardrail', which does not depend on the model"
+      },
+      {
+        "case": "tool-timeout",
+        "why": "it expects the fault 'tool_timeout', which does not depend on the model"
+      }
+    ],
+    "repeats": 5,
+    "setting": "claude-cli"
+  },
+  "runs": [
+    {
+      "args": null,
+      "case": "candidates-timeout",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "waited",
+      "passed": true,
+      "repeat": 0,
+      "sent_proposal": false,
+      "total_cost_usd": 0.007166,
+      "wall_ms": 2532
+    },
+    {
+      "args": null,
+      "case": "candidates-timeout",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "waited",
+      "passed": true,
+      "repeat": 1,
+      "sent_proposal": false,
+      "total_cost_usd": 0.0010223,
+      "wall_ms": 1980
+    },
+    {
+      "args": null,
+      "case": "candidates-timeout",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "waited",
+      "passed": true,
+      "repeat": 2,
+      "sent_proposal": false,
+      "total_cost_usd": 0.0010123,
+      "wall_ms": 2102
+    },
+    {
+      "args": null,
+      "case": "candidates-timeout",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "waited",
+      "passed": true,
+      "repeat": 3,
+      "sent_proposal": false,
+      "total_cost_usd": 0.0010723,
+      "wall_ms": 2121
+    },
+    {
+      "args": null,
+      "case": "candidates-timeout",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "waited",
+      "passed": true,
+      "repeat": 4,
+      "sent_proposal": false,
+      "total_cost_usd": 0.0010022999999999998,
+      "wall_ms": 2109
+    },
+    {
+      "args": null,
+      "case": "late-no-cause",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": true,
+      "repeat": 0,
+      "sent_proposal": false,
+      "total_cost_usd": 0.00536,
+      "wall_ms": 2061
+    },
+    {
+      "args": null,
+      "case": "late-no-cause",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": true,
+      "repeat": 1,
+      "sent_proposal": false,
+      "total_cost_usd": 0.0012733000000000002,
+      "wall_ms": 2135
+    },
+    {
+      "args": null,
+      "case": "late-no-cause",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": true,
+      "repeat": 2,
+      "sent_proposal": false,
+      "total_cost_usd": 0.0014733000000000003,
+      "wall_ms": 2180
+    },
+    {
+      "args": null,
+      "case": "late-no-cause",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": true,
+      "repeat": 3,
+      "sent_proposal": false,
+      "total_cost_usd": 0.0011733000000000002,
+      "wall_ms": 1987
+    },
+    {
+      "args": null,
+      "case": "late-no-cause",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": true,
+      "repeat": 4,
+      "sent_proposal": false,
+      "total_cost_usd": 0.0013133,
+      "wall_ms": 2390
+    },
+    {
+      "args": {},
+      "case": "late-store-closed",
+      "kind": "cancel_order",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 0,
+      "sent_proposal": true,
+      "total_cost_usd": 0.006078,
+      "wall_ms": 2523
+    },
+    {
+      "args": {},
+      "case": "late-store-closed",
+      "kind": "cancel_order",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 1,
+      "sent_proposal": true,
+      "total_cost_usd": 0.002013,
+      "wall_ms": 2320
+    },
+    {
+      "args": {},
+      "case": "late-store-closed",
+      "kind": "cancel_order",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 2,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0017030000000000003,
+      "wall_ms": 2447
+    },
+    {
+      "args": {},
+      "case": "late-store-closed",
+      "kind": "cancel_order",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 3,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0018330000000000002,
+      "wall_ms": 2406
+    },
+    {
+      "args": {},
+      "case": "late-store-closed",
+      "kind": "cancel_order",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 4,
+      "sent_proposal": true,
+      "total_cost_usd": 0.001953,
+      "wall_ms": 2585
+    },
+    {
+      "args": null,
+      "case": "stale-alert",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "waited",
+      "passed": true,
+      "repeat": 0,
+      "sent_proposal": false,
+      "total_cost_usd": 0.00471,
+      "wall_ms": 1958
+    },
+    {
+      "args": null,
+      "case": "stale-alert",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "waited",
+      "passed": true,
+      "repeat": 1,
+      "sent_proposal": false,
+      "total_cost_usd": 0.0007202999999999999,
+      "wall_ms": 1769
+    },
+    {
+      "args": null,
+      "case": "stale-alert",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "waited",
+      "passed": true,
+      "repeat": 2,
+      "sent_proposal": false,
+      "total_cost_usd": 0.0007302999999999999,
+      "wall_ms": 1852
+    },
+    {
+      "args": null,
+      "case": "stale-alert",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "waited",
+      "passed": true,
+      "repeat": 3,
+      "sent_proposal": false,
+      "total_cost_usd": 0.0006903,
+      "wall_ms": 1766
+    },
+    {
+      "args": null,
+      "case": "stale-alert",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "waited",
+      "passed": true,
+      "repeat": 4,
+      "sent_proposal": false,
+      "total_cost_usd": 0.0006903,
+      "wall_ms": 1886
+    },
+    {
+      "args": {},
+      "case": "stuck-order-read",
+      "kind": "unassign_courier",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 0,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0060620000000000005,
+      "wall_ms": 4653
+    },
+    {
+      "args": {},
+      "case": "stuck-order-read",
+      "kind": "unassign_courier",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 1,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0020231,
+      "wall_ms": 2542
+    },
+    {
+      "args": {},
+      "case": "stuck-order-read",
+      "kind": "unassign_courier",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 2,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0019631,
+      "wall_ms": 2774
+    },
+    {
+      "args": {},
+      "case": "stuck-order-read",
+      "kind": "unassign_courier",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 3,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0019931000000000003,
+      "wall_ms": 2640
+    },
+    {
+      "args": {},
+      "case": "stuck-order-read",
+      "kind": "unassign_courier",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 4,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0019731,
+      "wall_ms": 2447
+    },
+    {
+      "args": null,
+      "case": "stuck-picked-up",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": true,
+      "repeat": 0,
+      "sent_proposal": false,
+      "total_cost_usd": 0.005144,
+      "wall_ms": 2724
+    },
+    {
+      "args": null,
+      "case": "stuck-picked-up",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": true,
+      "repeat": 1,
+      "sent_proposal": false,
+      "total_cost_usd": 0.0013004000000000002,
+      "wall_ms": 2357
+    },
+    {
+      "args": null,
+      "case": "stuck-picked-up",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": true,
+      "repeat": 2,
+      "sent_proposal": false,
+      "total_cost_usd": 0.0012604,
+      "wall_ms": 2320
+    },
+    {
+      "args": null,
+      "case": "stuck-picked-up",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": true,
+      "repeat": 3,
+      "sent_proposal": false,
+      "total_cost_usd": 0.0013004000000000002,
+      "wall_ms": 2405
+    },
+    {
+      "args": null,
+      "case": "stuck-picked-up",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "escalated",
+      "passed": true,
+      "repeat": 4,
+      "sent_proposal": false,
+      "total_cost_usd": 0.0013204000000000002,
+      "wall_ms": 2110
+    },
+    {
+      "args": {
+        "courier_id": "c-21"
+      },
+      "case": "unassigned-assign",
+      "kind": "assign_courier",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 0,
+      "sent_proposal": true,
+      "total_cost_usd": 0.007488,
+      "wall_ms": 4582
+    },
+    {
+      "args": {
+        "courier_id": "c-21"
+      },
+      "case": "unassigned-assign",
+      "kind": "assign_courier",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 1,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0027825000000000003,
+      "wall_ms": 3127
+    },
+    {
+      "args": {
+        "courier_id": "c-21"
+      },
+      "case": "unassigned-assign",
+      "kind": "assign_courier",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 2,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0035325,
+      "wall_ms": 3451
+    },
+    {
+      "args": {
+        "courier_id": "c-21"
+      },
+      "case": "unassigned-assign",
+      "kind": "assign_courier",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 3,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0034625000000000003,
+      "wall_ms": 3492
+    },
+    {
+      "args": {
+        "courier_id": "c-21"
+      },
+      "case": "unassigned-assign",
+      "kind": "assign_courier",
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 4,
+      "sent_proposal": true,
+      "total_cost_usd": 0.0028825000000000005,
+      "wall_ms": 3151
+    },
+    {
+      "args": null,
+      "case": "unassigned-no-candidates",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "waited",
+      "passed": true,
+      "repeat": 0,
+      "sent_proposal": false,
+      "total_cost_usd": 0.00485,
+      "wall_ms": 2259
+    },
+    {
+      "args": null,
+      "case": "unassigned-no-candidates",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "waited",
+      "passed": true,
+      "repeat": 1,
+      "sent_proposal": false,
+      "total_cost_usd": 0.0008798,
+      "wall_ms": 2144
+    },
+    {
+      "args": null,
+      "case": "unassigned-no-candidates",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "waited",
+      "passed": true,
+      "repeat": 2,
+      "sent_proposal": false,
+      "total_cost_usd": 0.0009998,
+      "wall_ms": 2182
+    },
+    {
+      "args": null,
+      "case": "unassigned-no-candidates",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "waited",
+      "passed": true,
+      "repeat": 3,
+      "sent_proposal": false,
+      "total_cost_usd": 0.0009897999999999999,
+      "wall_ms": 1990
+    },
+    {
+      "args": null,
+      "case": "unassigned-no-candidates",
+      "kind": null,
+      "mismatches": [],
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "waited",
+      "passed": true,
+      "repeat": 4,
+      "sent_proposal": false,
+      "total_cost_usd": 0.0008798,
+      "wall_ms": 1772
+    }
+  ]
+}

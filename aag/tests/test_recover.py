@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 from aag.fakes.clock import FakeClock
 from aag.ports.gate import GateDenied, GateUnavailable
 from aag.runtime import recover
@@ -52,3 +55,11 @@ async def test_unavailable_finish_retries_three_times() -> None:
     result = await recover.finish(Down(), clock, "task-1", "proposed", "done")  # type: ignore[arg-type]
     assert (result.done, result.attempts, result.error) == (False, 3, "down")
     assert clock.sleeps == [1.0, 2.0]
+
+
+def test_already_finished_match_occurs_in_the_go_router_error() -> None:
+    router_dir = Path(__file__).resolve().parents[2] / "core" / "router"
+    source = "".join(f.read_text() for f in sorted(router_dir.glob("*.go")))
+    found = re.search(r'ErrAlreadyFinished\s*=\s*errors\.New\("([^"]+)"\)', source)
+    assert found, "router.ErrAlreadyFinished not found in core/router/*.go"
+    assert recover.ALREADY_FINISHED in found.group(1).lower()

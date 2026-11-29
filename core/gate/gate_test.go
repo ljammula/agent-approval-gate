@@ -517,3 +517,12 @@ func TestProposeKeyRaceLostToADeniedWinnerReturnsIt(t *testing.T) {
 		t.Errorf("got %v %q, err %v; want the denied winner %v", got.ID, got.Status, err, denied.ID)
 	}
 }
+
+func TestProposeDeniedWhenAnchorRefuses(t *testing.T) {
+	e := newEnv(t)
+	e.reset.anchorErr = gate.Refused("over the subject's limit")
+	iv := e.propose(proposal("k"))
+	if iv.Status != gate.StatusDenied || iv.Outcome != "over the subject's limit" || iv.Args != nil {
+		t.Errorf("got %q %q args %v", iv.Status, iv.Outcome, iv.Args)
+	}
+}

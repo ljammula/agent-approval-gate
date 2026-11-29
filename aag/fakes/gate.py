@@ -16,11 +16,13 @@ class FakeGate:
         deny_propose: str | None = None,
         finish_failures: int = 0,
         claim_failures: int = 0,
+        propose_failures: int = 0,
     ) -> None:
         self.tasks = list(tasks or [])
         self.deny_propose = deny_propose
         self.finish_failures = finish_failures
         self.claim_failures = claim_failures
+        self.propose_failures = propose_failures
         self.calls: list[str] = []
         self.proposals: list[dict[str, Any]] = []
         self.reports: list[dict[str, Any]] = []
@@ -56,6 +58,9 @@ class FakeGate:
         self.calls.append("propose")
         if self.deny_propose is not None:
             raise GateDenied(self.deny_propose)
+        if self.propose_failures > 0:
+            self.propose_failures -= 1
+            raise GateUnavailable("the gate is down")
         self.proposals.append(
             {
                 "kind": kind,

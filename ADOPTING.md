@@ -45,8 +45,8 @@ A kind is one action an agent may propose. It implements `gate.ActionKind` (`cor
 | Method | What it does | Support example |
 |---|---|---|
 | `Name` | the kind's name, as the agent proposes it | `refund`, `escalate_to_human` |
-| `Check` | says why a proposal is out of bounds, or `""`: subject kind, exact `expect` keys, exact `args` keys and ranges | amount from 1 to the ceiling and within the balance; reason is a claim code |
-| `Anchor` | resolves the proposal against the subject; `ErrSubjectNotFound` when it is absent | the ticket exists |
+| `Check` | says why a proposal is out of bounds, or `""`: subject kind, exact `expect` keys, exact `args` keys and ranges | amount from 1 to the 5000-cent auto-refund limit and within the balance; reason is damaged_item, not_delivered or wrong_item |
+| `Anchor` | resolves the proposal against the subject; `ErrSubjectNotFound` when it is absent | the ticket exists; reason and amount match the ticket's claim and request; delivered within 30 days (`gate.Refused` otherwise) |
 | `Current` | reads the subject's state now, for the re-check | status, paid and refunded cents |
 | `Execute` | makes the move with the state it saw; `gate.Refused(why)` when the system refuses | refund only if `status` and `refunded_cents` are unchanged |
 

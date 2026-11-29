@@ -16,7 +16,8 @@ type ActionKind interface {
 	// Check says why p is out of bounds, or "". It runs at proposal and again at approval on the
 	// stored row, whose Args are JSON-decoded (numbers are float64), so it must accept those.
 	Check(p Proposal) string
-	// Anchor resolves the proposal against the subject; ErrSubjectNotFound if it is absent.
+	// Anchor resolves the proposal against the subject; ErrSubjectNotFound if it is absent, and
+	// Refused(why) when the subject's own data rules the proposal out. Both store a denial.
 	Anchor(ctx context.Context, p Proposal) (Proposal, error)
 	// Current reads the subject's state; ErrSubjectNotFound if it is gone.
 	Current(ctx context.Context, p Proposal) (Observed, error)
