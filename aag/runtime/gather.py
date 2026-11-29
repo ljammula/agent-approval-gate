@@ -175,3 +175,5 @@ def collect(got: Gathered, item: Read) -> None:
     if item.result is not None:
         got.values[item.step.into] = item.result.value
         got.texts.append((item.step.label, item.result.text))
+    if item.soft is not None:
+        got.fault_notes.append(item.soft.note)

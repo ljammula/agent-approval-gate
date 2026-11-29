@@ -59,6 +59,10 @@ class Gathered:
     shown: dict[str, Any] = field(default_factory=dict)
     # The count tables of a spec with `figures`, built by code once the reads are in.
     tables: Tables | None = None
+    # The runtime's own note for each optional read that failed, such as `<tool> did not answer in 10 s`.
+    # Code wrote them, so a reason may name a failed read; the read's `{unavailable: ...}` value in
+    # `values` is not trusted by its shape, since a hostile read could return the same shape.
+    fault_notes: list[str] = field(default_factory=list)
 
 
 @dataclass
