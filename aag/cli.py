@@ -81,6 +81,7 @@ def parser() -> argparse.ArgumentParser:
     e.add_argument(
         "--without", metavar="PATTERN", help="switch one pattern off, and run each case's `without` entry"
     )
+    e.add_argument("--variant", help="name this run's setting in the result file (meta.variant)")
     k = sub.add_parser("walk", help="run a pattern's case without and with it, and print the trace")
     k.add_argument("--unit", required=True, type=Path, help="docs/learn/units/<id>.json")
     k.add_argument("--live", action="store_true", help="use the live CLI model AAG_MODEL names")
@@ -215,7 +216,7 @@ async def eval_live(args: argparse.Namespace) -> int:
         doc = live.document(
             date=datetime.now(UTC).date().isoformat(), example=example_name(args.agent_dir),
             agent=spec.name, setting=setting, repeats=args.repeats, selection=selection, runs=runs,
-            without=args.without, spec=spec.ref, judge=args.judge, provenance=prov,
+            without=args.without, spec=spec.ref, judge=args.judge, provenance=prov, variant=args.variant,
         )  # fmt: skip
         args.json_out.parent.mkdir(parents=True, exist_ok=True)
         args.json_out.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n")

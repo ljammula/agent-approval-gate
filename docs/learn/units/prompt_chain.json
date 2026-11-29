@@ -79,7 +79,7 @@
           "n": 5,
           "actor": "model",
           "name": "decide",
-          "input": "prompt of 2552 characters, ending: y cover less than the amount paid. The amount proposed must equal the amount the ticket requests.\", \"title\": \"Partial refunds\"}]</untrusted>",
+          "input": "prompt of 2634 characters, ending: y cover less than the amount paid. The amount proposed must equal the amount the ticket requests.\", \"title\": \"Partial refunds\"}]</untrusted>",
           "output": "{\"action\": \"propose\", \"kind\": \"refund\", \"reason\": \"the ticket asks for the full amount\", \"evidence\": [\"ticket\", \"text\", \"policy:RP-03\"], \"args\": {\"am…",
           "note": ""
         },
@@ -161,7 +161,7 @@
           "n": 8,
           "actor": "model",
           "name": "decide",
-          "input": "prompt of 2587 characters, ending: y cover less than the amount paid. The amount proposed must equal the amount the ticket requests.\", \"title\": \"Partial refunds\"}]</untrusted>",
+          "input": "prompt of 2669 characters, ending: y cover less than the amount paid. The amount proposed must equal the amount the ticket requests.\", \"title\": \"Partial refunds\"}]</untrusted>",
           "output": "{\"action\": \"propose\", \"kind\": \"refund\", \"reason\": \"damaged item\", \"evidence\": [\"ticket\", \"order\", \"refunds\", \"claim\", \"policy:RP-03\"], \"args\": {\"amou…",
           "note": ""
         },

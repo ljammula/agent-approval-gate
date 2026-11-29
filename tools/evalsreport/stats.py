@@ -104,6 +104,7 @@ class PatternStats:
     example: str
     agent: str
     models: list[str]
+    variant: str | None
     n: int
     pass_with: int
     pass_without: int
@@ -167,6 +168,10 @@ def check_pair(with_doc: dict[str, Any], without_doc: dict[str, Any]) -> str:
         raise PairError("a pair is one with arm and one without arm")
     if (w["example"], w["agent"]) != (wo["example"], wo["agent"]):
         raise PairError(f"{pattern}: the arms are of different agents")
+    if w.get("variant") != wo.get("variant"):
+        raise PairError(
+            f"{pattern}: the arms are of different variants: {w.get('variant')}, {wo.get('variant')}"
+        )
     if not w.get("cases_sha256") or w.get("cases_sha256") != wo.get("cases_sha256"):
         raise PairError(f"{pattern}: the arms ran different case files (cases_sha256)")
     if w.get("judge") != wo.get("judge"):
@@ -221,7 +226,8 @@ def pattern_stats(with_doc: dict[str, Any], without_doc: dict[str, Any]) -> Patt
     result, decided_by = decide(n, pass_with, pass_without, cost_with, cost_without)
     return PatternStats(
         pattern=pattern, example=with_doc["meta"]["example"], agent=with_doc["meta"]["agent"],
-        models=list(with_doc["meta"]["models"]), n=n, pass_with=pass_with, pass_without=pass_without,
+        models=list(with_doc["meta"]["models"]),
+        variant=with_doc["meta"].get("variant"), n=n, pass_with=pass_with, pass_without=pass_without,
         cost_with=cost_with, cost_without=cost_without,
         p95_with_ms=percentile([int(r["wall_ms"]) for r in runs_with], 95),
         p95_without_ms=percentile([int(r["wall_ms"]) for r in runs_without], 95),

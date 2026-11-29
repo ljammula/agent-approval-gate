@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 )
 
 // State is derived, never written in a unit.
@@ -140,7 +141,13 @@ func resultProblems(root string, known func(id string) (Unit, bool)) []string {
 
 func entryProblems(root, id string, entry json.RawMessage, known func(string) (Unit, bool)) []string {
 	where := fmt.Sprintf("%s: %q", resultsFile, id)
-	u, ok := known(id)
+	// A variant's pair (the same pattern on another model setting) is keyed "<unit>@<variant>"; it is checked
+	// like any entry but never stands for the unit, which DeriveState looks up by the plain id.
+	unit, variant, hasVariant := strings.Cut(id, "@")
+	if hasVariant && variant == "" {
+		return []string{where + ": the variant after @ is empty"}
+	}
+	u, ok := known(unit)
 	if !ok {
 		return []string{where + " is not a known unit"}
 	}
@@ -170,5 +177,5 @@ func entryProblems(root, id string, entry json.RawMessage, known func(string) (U
 	if st := DeriveState(root, u, nil); st.State != StateImplemented {
 		p = append(p, fmt.Sprintf("%s is measured but not implemented (code and eval files must exist)", where))
 	}
-	return append(p, sourceProblems(root, where, id, m)...)
+	return append(p, sourceProblems(root, where, unit, variant, m)...)
 }

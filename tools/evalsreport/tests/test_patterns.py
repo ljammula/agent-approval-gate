@@ -28,7 +28,7 @@ def arm(
     passes: int, n: int = 10, *, pattern: str | None = None, sha: str = SHA, models: list[str] | None = None,
     cost: float | None = 0.1, started_at: str = "2026-11-30T10:00:00.000000+00:00",
     cases: tuple[str, ...] = ("c1",), judge: str = "decision", spec: str = "s" * 64,
-    setting: str | None = "claude-cli",
+    setting: str | None = "claude-cli", variant: str | None = None,
 ) -> dict[str, Any]:  # fmt: skip
     """An arm of `n` runs over `cases` (n split evenly), `passes` of them passing, in file order."""
     per_case = n // len(cases)
@@ -41,7 +41,7 @@ def arm(
             "without": pattern, "date": started_at[:10], "example": "support", "agent": "triage",
             "models": models if models is not None else ["m1"], "cases_sha256": sha, "repeats": per_case,
             "cases_live": list(cases), "not_run_live": [], "setting": setting, "judge": judge,
-            "spec_sha256": spec,
+            "spec_sha256": spec, "variant": variant,
         },
         "runs": runs,
     }  # fmt: skip
@@ -204,6 +204,48 @@ def test_patterns_json_pairs_the_newest_files_and_joins_the_check(tmp_path: Path
     assert main.expected(root, evals, red) == want
     (evals / "patterns.json").write_text("{}\n")
     assert main.expected(root, evals, red)[evals / "patterns.json"] != "{}\n"
+
+
+def test_a_variant_pair_is_its_own_row_and_leaves_the_plain_pair_and_the_readme_alone(tmp_path: Path) -> None:
+    plain = {
+        "2026-11-30-support-triage.json": arm(9, 10),
+        "2026-11-30-support-triage-without-resource_aware.json": arm(5, 10, pattern="resource_aware"),
+    }
+    tiers = {
+        "2026-11-30-support-triage-tiers.json": arm(7, 10, variant="tiers", setting="claude-cli:small=a"),
+        "2026-11-30-support-triage-tiers-without-resource_aware.json": arm(
+            2, 10, pattern="resource_aware", variant="tiers", setting="claude-cli:small=a"
+        ),
+    }
+    for sub in ("a", "b"):
+        (tmp_path / sub).mkdir()
+    alone = main.expected(*layout(tmp_path / "a", plain))
+    both = main.expected(*layout(tmp_path / "b", {**plain, **tiers}))
+
+    def by_name(want: dict[Path, str], name: str) -> str:
+        return next(v for k, v in want.items() if k.name == name)
+
+    entries = json.loads(by_name(both, "patterns.json"))
+    assert sorted(entries) == ["resource_aware", "resource_aware@tiers"]
+    assert entries["resource_aware"] == json.loads(by_name(alone, "patterns.json"))["resource_aware"]
+    assert (entries["resource_aware@tiers"]["with"], entries["resource_aware@tiers"]["without"]) == (7, 2)
+    assert entries["resource_aware@tiers"]["sources"]["with"].endswith("support-triage-tiers.json")
+    text = by_name(both, "EVALS.md")
+    assert "| resource_aware | support/triage |" in text
+    assert "| resource_aware | support/triage (tiers) |" in text
+    assert by_name(both, "README.md") == by_name(alone, "README.md")  # rows and numbers: the plain ones only
+
+
+def test_a_variant_with_arm_never_stands_for_the_agent(tmp_path: Path) -> None:
+    write(tmp_path, "2026-11-30-support-triage.json", arm(5))
+    write(tmp_path, "2026-11-30-support-triage-tiers.json", arm(9, variant="tiers"))  # the newer file
+    [(path, _)] = load.newest_with_arms(tmp_path)
+    assert path.name == "2026-11-30-support-triage.json"
+
+
+def test_arms_of_different_variants_are_refused() -> None:
+    with pytest.raises(PairError, match="different variants"):
+        pattern_stats(arm(8, variant="tiers"), arm(8, pattern="retrieval"))
 
 
 def test_a_without_arm_with_no_with_arm_is_listed_and_left_out_of_patterns_json(tmp_path: Path) -> None:

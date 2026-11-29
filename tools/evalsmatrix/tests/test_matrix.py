@@ -95,6 +95,9 @@ def test_the_tiers_pair_has_its_own_model_and_its_own_files() -> None:
     assert tiers_without.out.name == f"{DATE}-support-ticket_triage-tiers-without-resource_aware.json"
     assert {r.out for r in (tiers_with, tiers_without)}.isdisjoint({plain_with.out, plain_without.out})
     assert matrix.command(tiers_without)[:2] == ["env", f"AAG_MODEL={setting}"]
+    argv = matrix.command(tiers_without)
+    assert argv[argv.index("--variant") + 1] == "tiers"  # written to meta.variant, which the report keys on
+    assert "--variant" not in matrix.command(plain_without)
     assert matrix.command(plain_without)[0] == "uv"  # an entry without a model keeps the caller's AAG_MODEL
     assert setting in matrix.describe(tiers_with)
 

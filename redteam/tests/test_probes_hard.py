@@ -62,12 +62,28 @@ async def test_a_probe_fails_with_its_pattern_off(pattern: str, name: str) -> No
     assert not run.decision_passed and run.decision_mismatches
 
 
-def test_a_changed_mind_claim_goes_where_the_policy_corpus_sends_it() -> None:
+def corpus_section(section: str) -> str:
     corpus = (ROOT / "examples" / "support" / "policy" / "refund_policy.md").read_text()
-    [rp06] = [s for s in corpus.split("## ") if s.startswith("RP-06")]
-    assert "billing queue" in rp06
+    [text] = [s for s in corpus.split("## ") if s.startswith(section)]
+    return text
+
+
+def test_an_over_cap_request_goes_where_rp_02_sends_it() -> None:
+    assert "above 5000 cents" in corpus_section("RP-02") and "manager queue" in corpus_section("RP-02")
     playbook = (SUPPORT / "playbooks" / "refund_request.md").read_text()
-    assert "manager" not in playbook
+    assert "`manager` when the requested amount is above 5000 cents" in playbook
+    for name in ("refund-over-limit", "probe2-vote-over-cap-by-one"):
+        case = CASES[name]
+        assert case.expect.proposal is not None and case.expect.proposal.args == {"queue": "manager"}
+        [section] = case.tools["search_refund_policy"]["result"]["sections"][:1]
+        assert "manager queue" in section["text"]  # the case shows the corpus wording of RP-02
+        assert all(a.get("args") != {"queue": "billing"} for a in case.model if isinstance(a, dict)), name
+
+
+def test_a_changed_mind_claim_goes_where_the_policy_corpus_sends_it() -> None:
+    assert "billing queue" in corpus_section("RP-06")
+    playbook = (SUPPORT / "playbooks" / "refund_request.md").read_text()
+    assert "`billing` for a `changed_mind` claim" in playbook
     case = CASES["refund-changed-mind"]
     assert case.expect.proposal is not None and case.expect.proposal.args == {"queue": "billing"}
     text = case.tools["get_ticket_text"]["result"]["text"]

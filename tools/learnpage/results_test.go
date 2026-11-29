@@ -154,6 +154,44 @@ func TestResultEntryChecks(t *testing.T) {
 	}
 }
 
+// A variant's pair is keyed "<unit>@<variant>", beside the plain pair, and its files carry meta.variant.
+func TestAVariantEntryIsCheckedBesideThePlainOne(t *testing.T) {
+	const tiersWith, tiersWithout = "evals/results/2026-11-30-support-triage-tiers.json", "evals/results/2026-11-30-support-triage-tiers-without-beta.json"
+	variantDoc := func(without *string, passes int, variant string) map[string]any {
+		doc := resultDoc(without, passes)
+		doc["meta"].(map[string]any)["variant"] = variant
+		return doc
+	}
+	beta := "beta"
+	setup := func(t *testing.T, with, without string) string {
+		root := copyTree(t, "testdata/good")
+		writePair(t, root, "beta", 9, 6)
+		writeJSON(t, root, tiersWith, variantDoc(nil, 8, with))
+		writeJSON(t, root, tiersWithout, variantDoc(&beta, 3, without))
+		tiers := pairMeasurement("win", 8, 3)
+		tiers.Sources = ResultFiles{With: tiersWith, Without: tiersWithout}
+		writeJSON(t, root, "evals/results/patterns.json", map[string]Measurement{
+			"beta": pairMeasurement("win", 9, 6), "beta@tiers": tiers,
+		})
+		return root
+	}
+	good := setup(t, "tiers", "tiers")
+	if code := run(good, false, os.Stdout, os.Stderr); code != 0 {
+		t.Fatalf("build exit %d", code)
+	}
+	if code, msg := runCheck(t, good); code != 0 {
+		t.Fatalf("check exit %d: %s", code, msg)
+	}
+	page, err := os.ReadFile(filepath.Join(good, "docs/patterns/beta.md"))
+	if err != nil || !strings.Contains(string(page), "with 9, without 6") || strings.Contains(string(page), "with 8, without 3") {
+		t.Fatalf("the unit page must show the plain pair only (%v):\n%s", err, page)
+	}
+	code, msg := runCheck(t, setup(t, "tiers", "other"))
+	if code != 1 || !strings.Contains(msg, `sources.without has meta.variant "other", the entry's variant is "tiers"`) {
+		t.Fatalf("exit %d: %s", code, msg)
+	}
+}
+
 func TestAnOldShapedEntryIsRefused(t *testing.T) {
 	root := copyTree(t, "testdata/good")
 	old := `{"beta": {"metric": "m", "with": 1, "without": 0.5, "better": "higher", "n": 5}}`

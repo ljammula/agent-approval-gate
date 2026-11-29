@@ -56,6 +56,7 @@ class Run:
     out: Path
     calls: int  # an upper bound on `claude -p` calls
     model: str | None = None  # the AAG_MODEL setting of this run; None: the caller's environment
+    variant: str | None = None  # written to meta.variant and to the file name
 
 
 def load(path: Path = MATRIX) -> Matrix:
@@ -148,14 +149,14 @@ def plan(
             runs.append(
                 Run(agent.dir, example, name, None, None, n,
                     out_path(date, example, name, None, agent.variant),
-                    calls(spec, kinds, list(kinds), n), agent.model)
+                    calls(spec, kinds, list(kinds), n), agent.model, agent.variant)
             )  # fmt: skip
         for pattern_id, names in chosen.items():
             ablated = patterns.without(spec, pattern_id)
             runs.append(
                 Run(agent.dir, example, name, pattern_id, names, n,
                     out_path(date, example, name, pattern_id, agent.variant),
-                    calls(ablated, kinds, names, n), agent.model)
+                    calls(ablated, kinds, names, n), agent.model, agent.variant)
             )  # fmt: skip
     return runs
 
@@ -169,6 +170,8 @@ def command(run: Run) -> list[str]:
         argv += ["--cases", ",".join(run.cases)]
     if run.pattern is not None:
         argv += ["--without", run.pattern]
+    if run.variant is not None:
+        argv += ["--variant", run.variant]
     return argv
 
 

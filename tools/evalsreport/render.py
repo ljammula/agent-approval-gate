@@ -118,6 +118,10 @@ def delta(p: PatternStats) -> str:
     return f"{p.pass_with - p.pass_without:+d}"
 
 
+def agent_label(p: PatternStats) -> str:
+    return f"{p.example}/{p.agent}" + ("" if p.variant is None else f" ({p.variant})")
+
+
 def pattern_table(rows: Sequence[PatternStats]) -> list[str]:
     head = [
         "| Pattern | Agent | Model | n | Pass with | Pass without | d | Cost with | Cost without "
@@ -125,7 +129,7 @@ def pattern_table(rows: Sequence[PatternStats]) -> list[str]:
         "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     return head + [
-        f"| {p.pattern} | {p.example}/{p.agent} | {', '.join(p.models)} | {p.n} | {p.pass_with} "
+        f"| {p.pattern} | {agent_label(p)} | {', '.join(p.models)} | {p.n} | {p.pass_with} "
         f"({pct(p.pass_with, p.n)}) | {p.pass_without} ({pct(p.pass_without, p.n)}) | {delta(p)} "
         f"| {usd(p.cost_with)} | {usd(p.cost_without)} | {seconds(p.p95_with_ms)} "
         f"| {seconds(p.p95_without_ms)} | {verdict_label(p)} |"
@@ -180,7 +184,9 @@ def evals_md(
 
 
 def agent_pattern_rows(patterns: Sequence[PatternStats]) -> list[str]:
-    """One README row per agent: each of its patterns with the verdict."""
+    """One README row per agent: each of its patterns with the verdict. A variant's pair has its row in
+    EVALS.md only."""
+    patterns = [p for p in patterns if p.variant is None]
     rows = []
     for key in sorted({(p.example, p.agent) for p in patterns}):
         mine = [p for p in patterns if (p.example, p.agent) == key]
