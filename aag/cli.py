@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from aag import api, walk
+from aag import api, lessons, walk
 from aag.adapters import recording, trace_jsonl
 from aag.adapters.claude_cli import ClaudeCli
 from aag.adapters.clock import SystemClock
@@ -78,6 +78,14 @@ def parser() -> argparse.ArgumentParser:
     k.add_argument("--live", action="store_true", help="use the live CLI model AAG_MODEL names")
     k.add_argument("--json", action="store_true", dest="json_out", help="print trace.v1 JSONL")
     k.add_argument("--write", action="store_true", help="record the traces into the unit file")
+    ln = sub.add_parser("lessons", help="turn rejected proposals into draft eval cases and playbook rules")
+    ln.add_argument(
+        "--ledger", required=True, type=Path, help="a saved GET /v1/interventions?status=rejected"
+    )
+    ln.add_argument("--agent-dir", required=True, type=Path, help="a directory with spec.yaml")
+    ln.add_argument(
+        "--out", required=True, type=Path, help="where the drafts go (never an evals/ or playbooks/)"
+    )
     c = sub.add_parser("spec-check", help="load a spec and report the first problem")
     c.add_argument("spec", type=Path)
     return p
@@ -88,6 +96,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command == "spec-check":
             return spec_check(args.spec)
+        if args.command == "lessons":
+            return lessons_cmd(args)
         if args.command == "walk":
             return asyncio.run(walk.run(args.unit, live=args.live, as_json=args.json_out, write=args.write))
         if args.command == "eval":
@@ -103,6 +113,13 @@ def main(argv: Sequence[str] | None = None) -> int:
 def spec_check(path: Path) -> int:
     spec = spec_mod.load(path)
     print(f"ok: {spec.ref}")
+    return 0
+
+
+def lessons_cmd(args: argparse.Namespace) -> int:
+    spec = spec_mod.load(args.agent_dir / "spec.yaml")
+    for path in lessons.run(lessons.load_ledger(args.ledger), spec, args.out):
+        print(path)
     return 0
 
 

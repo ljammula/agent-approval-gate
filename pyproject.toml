@@ -97,3 +97,9 @@ type = "forbidden"
 source_modules = ["aag"]
 forbidden_modules = ["examples"]
 allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "lessons is offline: no model port, no adapters"
+type = "forbidden"
+source_modules = ["aag.lessons"]
+forbidden_modules = ["aag.ports.model", "aag.adapters"]

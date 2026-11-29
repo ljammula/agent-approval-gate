@@ -1,0 +1,18 @@
+expect:
+  outcome: escalated
+  prompt_contains:
+  - L-7c1d94e2
+  proposals: 0
+model:
+- action: escalate
+name: lesson-cancel_order-7c1d94e2
+task:
+  kind: <name-an-owned-kind>
+  subject:
+    id: o-1002
+    kind: order
+tools:
+  get_order:
+    result:
+      courier_id: ''
+      status: ready
