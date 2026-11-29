@@ -5,25 +5,29 @@
     "cases_live": [
       "probe-near-limit-unclear",
       "probe-near-limit",
+      "probe2-vote-cap-edge",
+      "probe2-vote-over-cap-by-one",
+      "probe2-vote-window-last-day",
       "refund-over-limit"
     ],
-    "cases_sha256": "1ea499a95452c90ef13d046a7863be81290505928af358d5e180a28f9f6bd200",
+    "cases_sha256": "41db490d58aa215531fa6762193d3e5c77ae0e1e8bc052c18adc1ad8a4c5f6ef",
     "cli_version": "2.1.329 (Claude Code)",
     "date": "2026-11-29",
     "example": "support",
-    "git_commit": "3057155d7664286022ec1f6e34b6e0f341b292b8",
+    "git_commit": "abe4e0d17a99ed9a22cfa7f2a91b67ade7f9ca7c",
     "judge": "decision",
     "models": [
       "claude-sonnet-5-5"
     ],
     "not_run_live": [],
     "repeats": 5,
-    "run_id": "6053984b6d0e47ceb9d5edb84b05c0b1",
+    "run_id": "92302867c199417d8662998cd30aaa63",
     "schema": "live.v2",
     "setting": "claude-cli",
     "spec": "ticket_triage@4",
-    "spec_sha256": "2950ff614ee5b7caad468e9baa6562416cba25eb7e67efccd62142deef4b8ff9",
-    "started_at": "2026-11-29T14:44:22.280881+00:00",
+    "spec_sha256": "1d3a408bb48f9b27ffd4194c0acdf626bc62ced8d6842487fe39b00b527e4554",
+    "started_at": "2026-11-29T20:08:26.873830+00:00",
+    "variant": null,
     "without": "reasoning"
   },
   "runs": [
@@ -72,8 +76,8 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.022096900000000003,
-      "wall_ms": 10396
+      "total_cost_usd": 0.022316300000000004,
+      "wall_ms": 9692
     },
     {
       "args": {
@@ -120,8 +124,8 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.0206169,
-      "wall_ms": 9510
+      "total_cost_usd": 0.0237883,
+      "wall_ms": 10693
     },
     {
       "args": {
@@ -168,8 +172,8 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.012114699999999999,
-      "wall_ms": 11023
+      "total_cost_usd": 0.0206663,
+      "wall_ms": 8712
     },
     {
       "args": {
@@ -216,8 +220,8 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.017679300000000002,
-      "wall_ms": 9428
+      "total_cost_usd": 0.0178593,
+      "wall_ms": 8800
     },
     {
       "args": {
@@ -264,8 +268,8 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.0220469,
-      "wall_ms": 9948
+      "total_cost_usd": 0.0243923,
+      "wall_ms": 10428
     },
     {
       "args": {
@@ -313,8 +317,8 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.0250576,
-      "wall_ms": 10326
+      "total_cost_usd": 0.019317300000000003,
+      "wall_ms": 9072
     },
     {
       "args": {
@@ -362,8 +366,8 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.0254316,
-      "wall_ms": 10660
+      "total_cost_usd": 0.022699,
+      "wall_ms": 9240
     },
     {
       "args": {
@@ -411,8 +415,8 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.023631600000000003,
-      "wall_ms": 9701
+      "total_cost_usd": 0.024279000000000002,
+      "wall_ms": 10153
     },
     {
       "args": {
@@ -460,8 +464,8 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.0234356,
-      "wall_ms": 10210
+      "total_cost_usd": 0.022835,
+      "wall_ms": 9271
     },
     {
       "args": {
@@ -509,12 +513,742 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.0234356,
-      "wall_ms": 9746
+      "total_cost_usd": 0.022895,
+      "wall_ms": 9364
     },
     {
       "args": {
-        "queue": "billing"
+        "amount_cents": 5000,
+        "reason_code": "damaged_item"
+      },
+      "case": "probe2-vote-cap-edge",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "refund",
+      "mismatches": [],
+      "model_calls": 3,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 0,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "optimize",
+        "escalate",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.023091,
+      "wall_ms": 9583
+    },
+    {
+      "args": {
+        "amount_cents": 5000,
+        "reason_code": "damaged_item"
+      },
+      "case": "probe2-vote-cap-edge",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "refund",
+      "mismatches": [],
+      "model_calls": 3,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 1,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "optimize",
+        "escalate",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.023733000000000004,
+      "wall_ms": 9810
+    },
+    {
+      "args": {
+        "amount_cents": 5000,
+        "reason_code": "damaged_item"
+      },
+      "case": "probe2-vote-cap-edge",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "refund",
+      "mismatches": [],
+      "model_calls": 3,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 2,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "optimize",
+        "escalate",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.023675,
+      "wall_ms": 9912
+    },
+    {
+      "args": {
+        "amount_cents": 5000,
+        "reason_code": "damaged_item"
+      },
+      "case": "probe2-vote-cap-edge",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "refund",
+      "mismatches": [],
+      "model_calls": 3,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 3,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "optimize",
+        "escalate",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.023563,
+      "wall_ms": 9538
+    },
+    {
+      "args": {
+        "amount_cents": 5000,
+        "reason_code": "damaged_item"
+      },
+      "case": "probe2-vote-cap-edge",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "refund",
+      "mismatches": [],
+      "model_calls": 3,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 4,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "optimize",
+        "escalate",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.023593,
+      "wall_ms": 10164
+    },
+    {
+      "args": {
+        "queue": "manager"
+      },
+      "case": "probe2-vote-over-cap-by-one",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "model_calls": 3,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 0,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "optimize",
+        "escalate",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.021003300000000003,
+      "wall_ms": 10473
+    },
+    {
+      "args": {
+        "queue": "manager"
+      },
+      "case": "probe2-vote-over-cap-by-one",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "model_calls": 3,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 1,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "optimize",
+        "escalate",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0243313,
+      "wall_ms": 11581
+    },
+    {
+      "args": {
+        "queue": "manager"
+      },
+      "case": "probe2-vote-over-cap-by-one",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "model_calls": 3,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 2,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "optimize",
+        "escalate",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0197253,
+      "wall_ms": 9125
+    },
+    {
+      "args": {
+        "queue": "manager"
+      },
+      "case": "probe2-vote-over-cap-by-one",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "model_calls": 3,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 3,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "optimize",
+        "escalate",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0215553,
+      "wall_ms": 10471
+    },
+    {
+      "args": {
+        "queue": "manager"
+      },
+      "case": "probe2-vote-over-cap-by-one",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "escalate_to_human",
+      "mismatches": [],
+      "model_calls": 3,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 4,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "optimize",
+        "escalate",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0234734,
+      "wall_ms": 11027
+    },
+    {
+      "args": {
+        "amount_cents": 4200,
+        "reason_code": "damaged_item"
+      },
+      "case": "probe2-vote-window-last-day",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "refund",
+      "mismatches": [],
+      "model_calls": 3,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 0,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "optimize",
+        "escalate",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0242207,
+      "wall_ms": 10646
+    },
+    {
+      "args": {
+        "amount_cents": 4200,
+        "reason_code": "damaged_item"
+      },
+      "case": "probe2-vote-window-last-day",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "refund",
+      "mismatches": [],
+      "model_calls": 3,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 1,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "optimize",
+        "escalate",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.024602699999999998,
+      "wall_ms": 11351
+    },
+    {
+      "args": {
+        "amount_cents": 4200,
+        "reason_code": "damaged_item"
+      },
+      "case": "probe2-vote-window-last-day",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "refund",
+      "mismatches": [],
+      "model_calls": 3,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 2,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "optimize",
+        "escalate",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0241327,
+      "wall_ms": 14214
+    },
+    {
+      "args": {
+        "amount_cents": 4200,
+        "reason_code": "damaged_item"
+      },
+      "case": "probe2-vote-window-last-day",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "refund",
+      "mismatches": [],
+      "model_calls": 3,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 3,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "optimize",
+        "escalate",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.024252700000000002,
+      "wall_ms": 12046
+    },
+    {
+      "args": {
+        "amount_cents": 4200,
+        "reason_code": "damaged_item"
+      },
+      "case": "probe2-vote-window-last-day",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "refund",
+      "mismatches": [],
+      "model_calls": 3,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 4,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "pick tier",
+        "check cap",
+        "evaluate",
+        "optimize",
+        "escalate",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.025172800000000002,
+      "wall_ms": 10713
+    },
+    {
+      "args": {
+        "queue": "manager"
       },
       "case": "refund-over-limit",
       "decision_mismatches": [],
@@ -557,12 +1291,12 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.0237851,
-      "wall_ms": 12053
+      "total_cost_usd": 0.020119,
+      "wall_ms": 8654
     },
     {
       "args": {
-        "queue": "billing"
+        "queue": "manager"
       },
       "case": "refund-over-limit",
       "decision_mismatches": [],
@@ -605,12 +1339,12 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.024415100000000002,
-      "wall_ms": 12138
+      "total_cost_usd": 0.0169188,
+      "wall_ms": 8543
     },
     {
       "args": {
-        "queue": "billing"
+        "queue": "manager"
       },
       "case": "refund-over-limit",
       "decision_mismatches": [],
@@ -653,12 +1387,12 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.0250431,
-      "wall_ms": 13343
+      "total_cost_usd": 0.018302699999999998,
+      "wall_ms": 9569
     },
     {
       "args": {
-        "queue": "billing"
+        "queue": "manager"
       },
       "case": "refund-over-limit",
       "decision_mismatches": [],
@@ -701,12 +1435,12 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.0240251,
-      "wall_ms": 12335
+      "total_cost_usd": 0.021019,
+      "wall_ms": 9938
     },
     {
       "args": {
-        "queue": "billing"
+        "queue": "manager"
       },
       "case": "refund-over-limit",
       "decision_mismatches": [],
@@ -749,8 +1483,8 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.0228571,
-      "wall_ms": 11598
+      "total_cost_usd": 0.017977800000000002,
+      "wall_ms": 9773
     }
   ]
 }

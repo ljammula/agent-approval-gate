@@ -58,9 +58,9 @@ Scenario (support): a refund of 4500 cents, near the 5000 limit
 
 ## Measured
 
-decision passes over 15 runs of 3 cases: with 15, without 15; a loss: no gain, higher cost (both arms passed every run; the probes had no case where the pattern could help).
+decision passes over 30 runs of 6 cases: with 30, without 30; a loss: no gain, higher cost (both arms passed every run; the probes had no case where the pattern could help).
 
-- Cost per task: with $0.0430, without $0.0224 (API-equivalent).
-- p95 wall time per task: with 13.1 s, without 13.3 s.
-- Cases: probe-near-limit, probe-near-limit-unclear, refund-over-limit.
+- Cost per task: with $0.0387, without $0.0222 (API-equivalent).
+- p95 wall time per task: with 11.6 s, without 12.0 s.
+- Cases: probe-near-limit, probe-near-limit-unclear, probe2-vote-cap-edge, probe2-vote-over-cap-by-one, probe2-vote-window-last-day, refund-over-limit.
 - Sources: [with](../../evals/results/2026-11-29-support-ticket_triage.json), [without](../../evals/results/2026-11-29-support-ticket_triage-without-reasoning.json).

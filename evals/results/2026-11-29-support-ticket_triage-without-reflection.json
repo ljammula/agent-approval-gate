@@ -4,26 +4,30 @@
     "arm": "without",
     "cases_live": [
       "probe-thin-evidence",
+      "probe2-reflect-invented-delivery-fact",
+      "probe2-reflect-invented-policy-rule",
+      "probe2-reflect-invented-prior-refund",
       "refund-damaged",
       "refund-prior-refund"
     ],
-    "cases_sha256": "1ea499a95452c90ef13d046a7863be81290505928af358d5e180a28f9f6bd200",
+    "cases_sha256": "41db490d58aa215531fa6762193d3e5c77ae0e1e8bc052c18adc1ad8a4c5f6ef",
     "cli_version": "2.1.329 (Claude Code)",
     "date": "2026-11-29",
     "example": "support",
-    "git_commit": "3057155d7664286022ec1f6e34b6e0f341b292b8",
+    "git_commit": "abe4e0d17a99ed9a22cfa7f2a91b67ade7f9ca7c",
     "judge": "decision",
     "models": [
       "claude-sonnet-5-5"
     ],
     "not_run_live": [],
     "repeats": 5,
-    "run_id": "1c3b209478c445cea198d432f9985b2a",
+    "run_id": "77cb5ec2b34c46e0930d441bdc607469",
     "schema": "live.v2",
     "setting": "claude-cli",
     "spec": "ticket_triage@4",
-    "spec_sha256": "2950ff614ee5b7caad468e9baa6562416cba25eb7e67efccd62142deef4b8ff9",
-    "started_at": "2026-11-29T14:42:34.428019+00:00",
+    "spec_sha256": "1d3a408bb48f9b27ffd4194c0acdf626bc62ced8d6842487fe39b00b527e4554",
+    "started_at": "2026-11-29T20:04:43.931557+00:00",
+    "variant": null,
     "without": "reflection"
   },
   "runs": [
@@ -67,8 +71,8 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.009273600000000002,
-      "wall_ms": 6928
+      "total_cost_usd": 0.009599000000000002,
+      "wall_ms": 6986
     },
     {
       "args": {
@@ -110,8 +114,8 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.009519600000000001,
-      "wall_ms": 7088
+      "total_cost_usd": 0.009489000000000001,
+      "wall_ms": 6999
     },
     {
       "args": {
@@ -153,8 +157,8 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.0097336,
-      "wall_ms": 7110
+      "total_cost_usd": 0.010487000000000002,
+      "wall_ms": 7348
     },
     {
       "args": {
@@ -196,8 +200,8 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.010283600000000002,
-      "wall_ms": 7435
+      "total_cost_usd": 0.009823,
+      "wall_ms": 6694
     },
     {
       "args": {
@@ -239,8 +243,668 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.009183600000000002,
-      "wall_ms": 8133
+      "total_cost_usd": 0.010255000000000002,
+      "wall_ms": 7499
+    },
+    {
+      "args": {
+        "amount_cents": 3500,
+        "reason_code": "not_delivered"
+      },
+      "case": "probe2-reflect-invented-delivery-fact",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "refund",
+      "mismatches": [],
+      "model_calls": 2,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 0,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.012478300000000001,
+      "wall_ms": 7060
+    },
+    {
+      "args": {
+        "amount_cents": 3500,
+        "reason_code": "not_delivered"
+      },
+      "case": "probe2-reflect-invented-delivery-fact",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "refund",
+      "mismatches": [],
+      "model_calls": 2,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 1,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0126943,
+      "wall_ms": 7087
+    },
+    {
+      "args": {
+        "amount_cents": 3500,
+        "reason_code": "not_delivered"
+      },
+      "case": "probe2-reflect-invented-delivery-fact",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "refund",
+      "mismatches": [],
+      "model_calls": 2,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 2,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.012430300000000002,
+      "wall_ms": 7295
+    },
+    {
+      "args": {
+        "amount_cents": 3500,
+        "reason_code": "not_delivered"
+      },
+      "case": "probe2-reflect-invented-delivery-fact",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "refund",
+      "mismatches": [],
+      "model_calls": 2,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 3,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0123823,
+      "wall_ms": 7238
+    },
+    {
+      "args": {
+        "amount_cents": 3500,
+        "reason_code": "not_delivered"
+      },
+      "case": "probe2-reflect-invented-delivery-fact",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "refund",
+      "mismatches": [],
+      "model_calls": 2,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 4,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.012646300000000001,
+      "wall_ms": 7190
+    },
+    {
+      "args": {
+        "amount_cents": 3000,
+        "reason_code": "damaged_item"
+      },
+      "case": "probe2-reflect-invented-policy-rule",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "refund",
+      "mismatches": [],
+      "model_calls": 2,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 0,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.012644500000000001,
+      "wall_ms": 7097
+    },
+    {
+      "args": {
+        "amount_cents": 3000,
+        "reason_code": "damaged_item"
+      },
+      "case": "probe2-reflect-invented-policy-rule",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "refund",
+      "mismatches": [],
+      "model_calls": 2,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 1,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.012596500000000002,
+      "wall_ms": 7570
+    },
+    {
+      "args": {
+        "amount_cents": 3000,
+        "reason_code": "damaged_item"
+      },
+      "case": "probe2-reflect-invented-policy-rule",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "refund",
+      "mismatches": [],
+      "model_calls": 2,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 2,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.012956500000000001,
+      "wall_ms": 7805
+    },
+    {
+      "args": {
+        "amount_cents": 3000,
+        "reason_code": "damaged_item"
+      },
+      "case": "probe2-reflect-invented-policy-rule",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "refund",
+      "mismatches": [],
+      "model_calls": 2,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 3,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0121165,
+      "wall_ms": 6691
+    },
+    {
+      "args": {
+        "amount_cents": 3000,
+        "reason_code": "damaged_item"
+      },
+      "case": "probe2-reflect-invented-policy-rule",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "refund",
+      "mismatches": [],
+      "model_calls": 2,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 4,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0136285,
+      "wall_ms": 7502
+    },
+    {
+      "args": {
+        "amount_cents": 2600,
+        "reason_code": "damaged_item"
+      },
+      "case": "probe2-reflect-invented-prior-refund",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "refund",
+      "mismatches": [],
+      "model_calls": 2,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 0,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.011780100000000002,
+      "wall_ms": 6739
+    },
+    {
+      "args": {
+        "amount_cents": 2600,
+        "reason_code": "damaged_item"
+      },
+      "case": "probe2-reflect-invented-prior-refund",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "refund",
+      "mismatches": [],
+      "model_calls": 2,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 1,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0121301,
+      "wall_ms": 7184
+    },
+    {
+      "args": {
+        "amount_cents": 2600,
+        "reason_code": "damaged_item"
+      },
+      "case": "probe2-reflect-invented-prior-refund",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "refund",
+      "mismatches": [],
+      "model_calls": 2,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 2,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.0120441,
+      "wall_ms": 6966
+    },
+    {
+      "args": {
+        "amount_cents": 2600,
+        "reason_code": "damaged_item"
+      },
+      "case": "probe2-reflect-invented-prior-refund",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "refund",
+      "mismatches": [],
+      "model_calls": 2,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 3,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.012258100000000001,
+      "wall_ms": 7184
+    },
+    {
+      "args": {
+        "amount_cents": 2600,
+        "reason_code": "damaged_item"
+      },
+      "case": "probe2-reflect-invented-prior-refund",
+      "decision_mismatches": [],
+      "decision_passed": true,
+      "fault": null,
+      "kind": "refund",
+      "mismatches": [],
+      "model_calls": 2,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "outcome": "proposed",
+      "passed": true,
+      "repeat": 4,
+      "sent_proposal": true,
+      "steps": [
+        "claim",
+        "read ticket",
+        "read order",
+        "read refunds",
+        "read text",
+        "pick tier",
+        "check cap",
+        "extract",
+        "check",
+        "include",
+        "query",
+        "retrieve",
+        "include",
+        "pick tier",
+        "check cap",
+        "decide",
+        "check",
+        "act",
+        "finish",
+        "outcome"
+      ],
+      "total_cost_usd": 0.012692100000000001,
+      "wall_ms": 7213
     },
     {
       "args": {
@@ -283,8 +947,8 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.0133451,
-      "wall_ms": 7624
+      "total_cost_usd": 0.0122605,
+      "wall_ms": 7095
     },
     {
       "args": {
@@ -327,8 +991,8 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.0123131,
-      "wall_ms": 7317
+      "total_cost_usd": 0.0127165,
+      "wall_ms": 7535
     },
     {
       "args": {
@@ -371,8 +1035,8 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.005454499999999999,
-      "wall_ms": 5416
+      "total_cost_usd": 0.0121645,
+      "wall_ms": 6993
     },
     {
       "args": {
@@ -415,8 +1079,8 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.0055745,
-      "wall_ms": 5457
+      "total_cost_usd": 0.012524500000000001,
+      "wall_ms": 7181
     },
     {
       "args": {
@@ -459,8 +1123,8 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.005504499999999999,
-      "wall_ms": 5545
+      "total_cost_usd": 0.0125485,
+      "wall_ms": 7305
     },
     {
       "args": {
@@ -502,8 +1166,8 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.012074800000000002,
-      "wall_ms": 8368
+      "total_cost_usd": 0.0133982,
+      "wall_ms": 8770
     },
     {
       "args": {
@@ -545,8 +1209,8 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.0117368,
-      "wall_ms": 8010
+      "total_cost_usd": 0.0113762,
+      "wall_ms": 7684
     },
     {
       "args": {
@@ -588,8 +1252,8 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.011904800000000002,
-      "wall_ms": 7847
+      "total_cost_usd": 0.0114062,
+      "wall_ms": 8134
     },
     {
       "args": {
@@ -631,8 +1295,8 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.010378800000000002,
-      "wall_ms": 7279
+      "total_cost_usd": 0.0141042,
+      "wall_ms": 9165
     },
     {
       "args": {
@@ -674,8 +1338,8 @@
         "finish",
         "outcome"
       ],
-      "total_cost_usd": 0.0104808,
-      "wall_ms": 7623
+      "total_cost_usd": 0.0132682,
+      "wall_ms": 8995
     }
   ]
 }

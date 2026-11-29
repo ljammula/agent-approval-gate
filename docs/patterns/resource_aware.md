@@ -55,9 +55,9 @@ Scenario (support): a token cap on a refund task, with the cheap steps on the sm
 
 ## Measured
 
-decision passes over 20 runs of 4 cases: with 15, without 15; a tie: no clear difference from the baseline.
+decision passes over 20 runs of 4 cases: with 20, without 20; a tie: no clear difference from the baseline (both arms passed every run; the probes had no case where the pattern could help).
 
-- Cost per task: with $0.0206, without $0.0203 (API-equivalent).
-- p95 wall time per task: with 10.0 s, without 10.1 s.
+- Cost per task: with $0.0203, without $0.0198 (API-equivalent).
+- p95 wall time per task: with 11.3 s, without 10.3 s.
 - Cases: policy-cited, policy-miss, refund-changed-mind, refund-damaged.
 - Sources: [with](../../evals/results/2026-11-29-support-ticket_triage.json), [without](../../evals/results/2026-11-29-support-ticket_triage-without-resource_aware.json).
