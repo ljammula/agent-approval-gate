@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ljammula/agent-approval-gate/core/gate"
 	"github.com/ljammula/agent-approval-gate/examples/support"
@@ -18,6 +19,7 @@ import (
 
 const (
 	recallFloor = 0.90
+	groupFloor  = 0.85
 	minQueries  = 30
 )
 
@@ -55,14 +57,55 @@ func TestPolicySectionsAreWellFormed(t *testing.T) {
 	}
 }
 
-func TestPolicyAgreesWithKinds(t *testing.T) {
-	all := ""
+func sectionText(t *testing.T, id string) string {
+	t.Helper()
 	for _, s := range support.Sections() {
-		all += " " + s.Text
+		if s.ID == id {
+			return s.Title + " " + s.Text
+		}
 	}
-	for _, want := range []string{"30 days", fmt.Sprint(support.AutoRefundLimitCents), "damaged_item", "not_delivered", "wrong_item", "changed_mind", "other"} {
-		if !strings.Contains(all, want) {
-			t.Fatalf("policy never mentions %q", want)
+	t.Fatalf("no section %s", id)
+	return ""
+}
+
+func TestPolicyAgreesWithKinds(t *testing.T) {
+	days := int(support.RefundWindow / (24 * time.Hour))
+	for id, want := range map[string]string{
+		"RP-01": fmt.Sprintf("within %d days", days),
+		"RP-02": fmt.Sprintf("%d cents", support.AutoRefundLimitCents),
+		"RP-03": "damaged_item",
+		"RP-04": "wrong_item",
+		"RP-05": "not_delivered",
+		"RP-06": "changed_mind",
+		"RP-07": "Claim code other:",
+	} {
+		if !strings.Contains(sectionText(t, id), want) {
+			t.Errorf("%s does not state %q", id, want)
+		}
+	}
+}
+
+func TestParseSectionsRefusesMalformedFiles(t *testing.T) {
+	ok := "# Title\n\n## RP-01 One\nbody one\n\n## RP-02 Two\nbody two\n"
+	secs, err := support.ParseSections(ok)
+	if err != nil || len(secs) != 2 || secs[1].Text != "body two" {
+		t.Fatalf("well-formed file: %v %v", secs, err)
+	}
+	crlf, err := support.ParseSections(strings.ReplaceAll(ok, "\n", "\r\n"))
+	if err != nil || len(crlf) != 2 || crlf[0].Title != "One" || crlf[0].Text != "body one" {
+		t.Fatalf("CRLF file: %+v %v", crlf, err)
+	}
+	for name, md := range map[string]string{
+		"bad heading id":       "## RP-1 One\nbody\n",
+		"heading without id":   "## Intro\nbody\n",
+		"heading no title":     "## RP-01\nbody\n",
+		"text before heading":  "stray text\n## RP-01 One\nbody\n",
+		"duplicate id":         "## RP-01 One\nbody\n## RP-01 Again\nbody\n",
+		"no sections":          "# Title\n",
+		"malformed after good": "## RP-01 One\nbody\n## rp-02 Two\nbody\n",
+	} {
+		if _, err := support.ParseSections(md); err == nil {
+			t.Errorf("%s: no error", name)
 		}
 	}
 }
@@ -146,6 +189,23 @@ func TestSearchPolicyReturnsCorpusTextOnly(t *testing.T) {
 	}
 	if out.Sections[0]["id"] != "RP-03" {
 		t.Fatalf("top hit=%s, want RP-03", out.Sections[0]["id"])
+	}
+}
+
+func TestSearchIgnoresTermsEverySectionHolds(t *testing.T) {
+	if hits := support.Search([]string{"refund"}, 3); len(hits) != 0 {
+		t.Fatalf("a generic term alone returned %v", hits)
+	}
+	got, err := searchTool(t)(`{"terms":["refund"]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := json.Marshal(got); string(raw) != `{"sections":[]}` {
+		t.Fatalf("got %s", raw)
+	}
+	with := support.Search([]string{"refund", "damaged_item"}, 1)
+	if len(with) != 1 || with[0].ID != "RP-03" {
+		t.Fatalf("hits=%v", with)
 	}
 }
 
@@ -247,5 +307,10 @@ func TestPolicyRecallAt3(t *testing.T) {
 	}
 	if got := sum["all"] / float64(count["all"]); got < recallFloor {
 		t.Fatalf("recall@3 %.3f is under %.2f", got, recallFloor)
+	}
+	for _, g := range []string{"agent", "phrase"} {
+		if got := sum[g] / float64(count[g]); got < groupFloor {
+			t.Fatalf("recall@3 of group %s %.3f is under %.2f", g, got, groupFloor)
+		}
 	}
 }

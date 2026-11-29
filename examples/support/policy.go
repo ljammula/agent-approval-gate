@@ -73,10 +73,12 @@ func buildPolicy() *policyIndex {
 
 func tokens(s string) []string { return policyToken.FindAllString(strings.ToLower(s), -1) }
 
-// parseSections reads "## RP-nn title" headings; the lines under one form its text.
+// parseSections reads "## RP-nn title" headings; the lines under one form its text. It refuses
+// text before the first heading, a "## " line that is not a well-formed heading, and a repeated id.
 func parseSections(md string) ([]Section, error) {
 	var out []Section
 	var body []string
+	seen := map[string]bool{}
 	flush := func() {
 		if len(out) > 0 {
 			out[len(out)-1].Text = strings.TrimSpace(strings.Join(body, " "))
@@ -84,13 +86,22 @@ func parseSections(md string) ([]Section, error) {
 		body = nil
 	}
 	sc := bufio.NewScanner(strings.NewReader(md))
-	for sc.Scan() {
-		line := strings.TrimRight(sc.Text(), " ")
-		if m := headingLine.FindStringSubmatch(line); m != nil {
+	for n := 1; sc.Scan(); n++ {
+		line := strings.TrimRight(sc.Text(), " \r")
+		switch m := headingLine.FindStringSubmatch(line); {
+		case m != nil:
+			if seen[m[1]] {
+				return nil, fmt.Errorf("refund policy line %d: repeated id %s", n, m[1])
+			}
+			seen[m[1]] = true
 			flush()
 			out = append(out, Section{ID: m[1], Title: m[2]})
-		} else if len(out) > 0 && line != "" {
+		case strings.HasPrefix(line, "## "):
+			return nil, fmt.Errorf("refund policy line %d: malformed section heading", n)
+		case len(out) > 0 && line != "":
 			body = append(body, line)
+		case len(out) == 0 && line != "" && !strings.HasPrefix(line, "# "):
+			return nil, fmt.Errorf("refund policy line %d: text before the first section", n)
 		}
 	}
 	flush()
@@ -106,10 +117,10 @@ func (ix *policyIndex) score(i int, terms []string) float64 {
 	total := 0.0
 	for _, t := range terms {
 		f := float64(ix.tf[i][t])
-		if f == 0 {
+		df := float64(ix.df[t])
+		if f == 0 || df == n { // a term every section holds tells them apart not at all
 			continue
 		}
-		df := float64(ix.df[t])
 		idf := math.Log(1 + (n-df+0.5)/(df+0.5))
 		total += idf * f * (bm25K1 + 1) / (f + bm25K1*(1-bm25B+bm25B*float64(ix.length[i])/ix.avgLen))
 	}
