@@ -118,5 +118,14 @@ async def test_prompts_are_checked_per_step() -> None:
     assert mismatches == [
         "the decide request lacks 'nowhere'",
         "the decide request contains 'Playbook:'",
-        "the extract request lacks 'x'",
+        "no extract request was made",
     ]
+
+
+async def test_a_prompts_expectation_for_a_step_that_never_ran_is_a_mismatch() -> None:
+    expect = {"outcome": "escalated", "prompts": {"extract": {"lacks": ["anything"]}}}
+    case = case_mod.Case.model_validate(
+        {**REJECTED_BEFORE, "model": [{"action": "escalate", "note": "x"}], "expect": expect}
+    )
+    mismatches = (await runner.run(widget_spec(), [case], ScriptedModel)).verdicts[0].mismatches
+    assert mismatches == ["no extract request was made"]

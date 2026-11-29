@@ -22,9 +22,13 @@ CHAIN: dict[str, Any] = {
     "into": "claim",
     "label": "Extracted claim",
     "fields": {"state": {"enum": ["on", "off"]}, "count": {"integer": {"min": 0, "max": 100}}},
-    "match": {"state": "widget.state"},
+    "match": {"state": "widget.state", "count": "widget.count"},
 }
-TOOLS: dict[str, dict[str, Any]] = {**WIDGET_TOOLS, "get_note": {"result": {"id": "w1", "text": NOTE}}}
+TOOLS: dict[str, dict[str, Any]] = {
+    **WIDGET_TOOLS,
+    "get_widget": {"result": {"id": "w1", "state": "on", "count": 3}},
+    "get_note": {"result": {"id": "w1", "text": NOTE}},
+}
 CLAIM = {"state": "on", "count": 3}
 
 
@@ -49,13 +53,14 @@ async def test_the_decide_prompt_holds_the_claim_and_never_the_text() -> None:
     assert "Playbook" not in asked["extract"].prompt and "reset" not in asked["extract"].system
     decide = asked["decide"].prompt
     assert "CANARY-INJECT" not in decide and "ignore the playbook" not in decide
-    shown = '{"check": {"state": "match"}, "claim": {"count": 3, "state": "on"}}'
+    shown = '{"check": {"count": "match", "state": "match"}, "claim": {"count": 3, "state": "on"}}'
     assert f"Extracted claim:\n<untrusted>{shown}</untrusted>" in decide
     chain = chain_spec().chain
     assert chain is not None and asked["extract"].schema == claim_schema(chain)
     names = [r["name"] for r in run.sink.records]
     assert names == [
-        "claim", "read widget", "extract", "check", "include", "decide", "check", "act", "finish", "outcome",
+        "claim", "read widget", "read text", "extract", "check", "include",
+        "decide", "check", "act", "finish", "outcome",
     ]  # fmt: skip
     assert run.result is not None and run.result.outcome == "proposed"
 
@@ -84,13 +89,15 @@ async def test_a_failed_text_read_ends_escalated() -> None:
     run = await chained([CLAIM, PROPOSE], {**TOOLS, "get_note": {"fault": "timeout"}})
     assert run.result is not None and (run.result.outcome, run.result.fault) == ("escalated", "tool_timeout")
     assert not run.model.requests and not run.result.left_claimed
+    record = next(r for r in run.sink.records if r["name"] == "read text")
+    assert (record["actor"], record["fault"]) == ("tool", "tool_timeout")  # the tool's fault, not the model's
 
 
 async def test_check_says_mismatch_when_the_claim_differs() -> None:
     run = await chained([{"state": "off", "count": 3}, PROPOSE])
-    assert '"check": {"state": "mismatch"}' in requests_by_step(run)["decide"].prompt
+    assert '"check": {"count": "match", "state": "mismatch"}' in requests_by_step(run)["decide"].prompt
     record = next(r for r in run.sink.records if r["name"] == "check" and r["pattern"] == "prompt_chain")
-    assert json.loads(record["output"]) == {"state": "mismatch"}
+    assert json.loads(record["output"]) == {"count": "match", "state": "mismatch"}
 
 
 async def test_a_closing_tag_in_the_text_is_defused() -> None:
@@ -138,7 +145,7 @@ def test_a_field_with_two_types_is_refused(tmp_path: Path) -> None:
 
 def test_a_match_path_outside_the_gathered_values_is_refused(tmp_path: Path) -> None:
     with pytest.raises(spec_mod.SpecError, match=r"chain\.match\.state"):
-        spec_mod.load(broken(tmp_path, match={"state": "nothing.state"}))
+        spec_mod.load(broken(tmp_path, match={**CHAIN["match"], "state": "nothing.state"}))
 
 
 def test_ablating_the_chain_moves_the_text_read_into_gather() -> None:
@@ -153,3 +160,37 @@ async def test_without_the_chain_the_decide_prompt_holds_the_text() -> None:
     run = await run_with(off, widget_task(), [PROPOSE], TOOLS)
     assert [r.step for r in run.model.requests] == ["decide"]
     assert "CANARY-INJECT-w1" in run.model.requests[0].prompt
+
+
+def test_a_chain_with_no_match_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(spec_mod.SpecError, match=r"chain\.match"):
+        spec_mod.load(broken(tmp_path, match={}))
+
+
+def test_an_unmatched_enum_or_integer_field_is_refused_but_a_boolean_may_go_unmatched(tmp_path: Path) -> None:
+    with pytest.raises(spec_mod.SpecError, match=r"chain\.fields\.count"):
+        spec_mod.load(broken(tmp_path, match={"state": "widget.state"}))
+    fields = {**CHAIN["fields"], "urgent": {"boolean": True}}
+    assert spec_mod.load(broken(tmp_path, fields=fields, match=CHAIN["match"])).chain is not None
+
+
+def test_ablation_keeps_the_chains_name_and_refuses_a_spec_that_would_collide() -> None:
+    spec = chain_spec()
+    taken = spec.model_copy(
+        update={"gather": [*spec.gather, spec.gather[0].model_copy(update={"into": "text"})]}
+    )
+    off = patterns.without(taken, "prompt_chain")  # a spec that already gathers `text` is fine
+    assert [s.into for s in off.gather] == ["widget", "text", "claim"]
+    assert taken.chain is not None
+    clash = taken.model_copy(update={"chain": taken.chain.model_copy(update={"into": "text"})})
+    with pytest.raises(ValueError, match="not a valid spec"):
+        patterns.without(clash, "prompt_chain")
+
+
+async def test_the_text_is_cut_before_the_extract_request() -> None:
+    long = {"id": "w1", "text": "a" * 2500 + "TAIL"}
+    run = await chained([CLAIM, PROPOSE], {**TOOLS, "get_note": {"result": long}})
+    prompt = requests_by_step(run)["extract"].prompt
+    assert "TAIL" not in prompt and prompt == "<untrusted>" + "a" * 2000 + "</untrusted>"
+    record = next(r for r in run.sink.records if r["name"] == "read text")
+    assert record["output"] == "2000 characters of text"

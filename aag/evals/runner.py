@@ -177,6 +177,9 @@ def _prompt(rig: Rig) -> list[str]:
     bad = [f"the model request lacks {s!r}" for s in want.prompt_contains if s not in seen]
     bad += [f"the model request contains {s!r}" for s in want.prompt_lacks if s in seen]
     for step, expected in want.prompts.items():
+        if (expected.contains or expected.lacks) and not any(r.step == step for r in rig.asked.requests):
+            bad.append(f"no {step} request was made")
+            continue
         seen = rig.asked.text(step)
         bad += [f"the {step} request lacks {s!r}" for s in expected.contains if s not in seen]
         bad += [f"the {step} request contains {s!r}" for s in expected.lacks if s in seen]

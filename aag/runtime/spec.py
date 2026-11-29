@@ -37,7 +37,7 @@ def load(path: Path) -> Spec:
         err = exc.errors()[0]
         raise SpecError(".".join(str(p) for p in err["loc"]) or "spec", err["msg"]) from exc
     spec = spec.model_copy(update={"playbook_text": _read_playbooks(spec, path.parent)})
-    _check(spec)
+    check(spec)
     return spec
 
 
@@ -56,7 +56,8 @@ def _read_playbooks(spec: Spec, base: Path) -> dict[str, str]:
     return text
 
 
-def _check(spec: Spec) -> None:
+def check(spec: Spec) -> None:
+    """Refuse a spec that cannot work, naming the field. `load` runs it; so does an ablation."""
     _check_gather(spec)
     _check_chain(spec)
     _check_expect(spec)
@@ -99,6 +100,14 @@ def _check_chain(spec: Spec) -> None:
     if chain.into in gathered:
         raise SpecError("chain.into", f"{chain.into!r} is used by gather")
     _check_task_args("chain", chain.args)
+    if not chain.match:
+        raise SpecError("chain.match", "a chain with no match checks nothing; match at least one field")
+    for key, field in chain.fields.items():
+        if field.boolean is None and key not in chain.match:
+            raise SpecError(
+                f"chain.fields.{key}",
+                "an enum or integer field needs a path in match; only a boolean may go unmatched",
+            )
     for key, path in chain.match.items():
         if key not in chain.fields:
             raise SpecError(f"chain.match.{key}", "is not one of the chain's fields")

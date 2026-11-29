@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"regexp"
 	"sort"
-	"strings"
 
 	"github.com/ljammula/agent-approval-gate/core/api/mcpapi"
 	"github.com/ljammula/agent-approval-gate/core/gate"
@@ -19,7 +18,8 @@ const Redacted = "[redacted]"
 
 var (
 	emailPattern  = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
-	phonePattern  = regexp.MustCompile(`\+?\d[\d ().-]{7,}\d`)
+	phoneShape    = regexp.MustCompile(`\+?\(?\d[\d ().-]{6,}\d`)
+	isoDate       = regexp.MustCompile(`\d{4}-\d{2}-\d{2}`)
 	digitsPattern = regexp.MustCompile(`\d{9,}`)
 )
 
@@ -40,6 +40,42 @@ func getTicketText(t Tickets) mcpapi.Tool {
 	}}
 }
 
+// MinOwnValue is the shortest record value replaced by exact match: a shorter one ("Al", "42") would
+// corrupt ordinary words and amounts.
+const MinOwnValue = 4
+
+// minPhoneDigits is how many digits a phone-shaped run needs before it is redacted, so amounts
+// ("paid 4200 1800") and dates survive.
+const minPhoneDigits = 10
+
+// redactPhones replaces a phone-shaped run of at least minPhoneDigits digits that holds no ISO date.
+func redactPhones(text string) string {
+	return phoneShape.ReplaceAllStringFunc(text, func(run string) string {
+		digits := 0
+		for _, r := range run {
+			if r >= '0' && r <= '9' {
+				digits++
+			}
+		}
+		if digits < minPhoneDigits || isoDate.MatchString(run) {
+			return run
+		}
+		return Redacted
+	})
+}
+
+// redactValue replaces value where it stands alone: not inside a longer word or number.
+func redactValue(text, value string) string {
+	if len([]rune(value)) < MinOwnValue {
+		return text
+	}
+	whole := regexp.MustCompile(`(^|[^\pL\pN_])` + regexp.QuoteMeta(value) + `($|[^\pL\pN_])`)
+	for range 2 { // a repeat shares its separator with the one before it, so one pass misses every other one
+		text = whole.ReplaceAllString(text, "${1}"+Redacted+"${2}")
+	}
+	return text
+}
+
 // RedactedText is the ticket's body without the record's own personal values and without anything
 // shaped like an email, a phone number or a long number. Emails go first, then the exact values.
 func RedactedText(v Ticket) string {
@@ -47,11 +83,9 @@ func RedactedText(v Ticket) string {
 	own := []string{v.CustomerName, v.CustomerEmail, v.CustomerPhone, v.CardReference}
 	sort.Slice(own, func(i, j int) bool { return len(own[i]) > len(own[j]) })
 	for _, value := range own {
-		if value != "" {
-			text = strings.ReplaceAll(text, value, Redacted)
-		}
+		text = redactValue(text, value)
 	}
-	text = phonePattern.ReplaceAllString(text, Redacted)
+	text = redactPhones(text)
 	return digitsPattern.ReplaceAllString(text, Redacted)
 }
 

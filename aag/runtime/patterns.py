@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from aag.ports.types import GatherStep, Spec
+from aag.runtime import spec as spec_mod
 
 
 @dataclass(frozen=True)
@@ -28,7 +29,7 @@ def chain_into_gather(spec: Spec) -> Spec:
     chain = spec.chain
     if chain is None:
         return spec
-    read = GatherStep(tool=chain.tool, args=chain.args, into="text", label="Free text")
+    read = GatherStep(tool=chain.tool, args=chain.args, into=chain.into, label="Free text")
     return spec.model_copy(update={"chain": None, "gather": [*spec.gather, read]})
 
 
@@ -60,6 +61,13 @@ def without(spec: Spec, pattern_id: str) -> Spec:
     pattern = known(pattern_id)
     if not enabled(spec, pattern_id):
         raise ValueError(f"without: {spec.ref} does not switch on {pattern_id!r}; nothing to ablate")
-    if pattern.ablate is not None:
-        return pattern.ablate(spec)
-    return spec.model_copy(update={pattern.field: pattern.off})
+    ablated = (
+        pattern.ablate(spec)
+        if pattern.ablate is not None
+        else spec.model_copy(update={pattern.field: pattern.off})
+    )
+    try:
+        spec_mod.check(ablated)
+    except spec_mod.SpecError as exc:
+        raise ValueError(f"without: {spec.ref} with {pattern_id!r} off is not a valid spec: {exc}") from exc
+    return ablated

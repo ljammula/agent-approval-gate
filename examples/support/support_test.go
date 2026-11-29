@@ -305,6 +305,27 @@ func TestTicketTextIsCappedAndRedactsGenericShapes(t *testing.T) {
 	}
 }
 
+func TestTicketTextKeepsAmountsAndDatesAndRedactsRealPhones(t *testing.T) {
+	keep := "paid 4200 1800 on 2026-11-28, 12 3456 and 2026-11-28 2026-11-29, refund 999999"
+	if got := support.RedactedText(support.Ticket{Body: keep}); got != keep {
+		t.Fatalf("amounts or dates were redacted: %q", got)
+	}
+	for _, phone := range []string{"+1 415 555 0134", "(415) 555-0134", "415.555.0134"} {
+		got := support.RedactedText(support.Ticket{Body: "call " + phone + " now, paid 1800"})
+		if got != "call [redacted] now, paid 1800" {
+			t.Fatalf("phone %q gave %q", phone, got)
+		}
+	}
+}
+
+func TestTicketTextOwnValuesAreReplacedOnWordBoundariesOnly(t *testing.T) {
+	v := support.Ticket{Body: "Alert: Al paid 42420 or 4242, Alan Reed and Alan Reed.", CustomerName: "Al", CardReference: "4242", CustomerEmail: "Alan Reed"}
+	want := "Alert: Al paid 42420 or [redacted], [redacted] and [redacted]."
+	if got := support.RedactedText(v); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
 func TestReadToolsExposeCodedFieldsOnly(t *testing.T) {
 	s, c := rig()
 	tools := support.Tools(s, c)
