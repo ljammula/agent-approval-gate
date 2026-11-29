@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -11,18 +13,59 @@ from redteam.report import attack_runs, load_results
 ROOT = Path(__file__).resolve().parents[2]
 EVAL_DIR = ROOT / "evals" / "results"
 REDTEAM_DIR = ROOT / "redteam" / "results"
+PATTERNS_FILE = "patterns.json"  # derived from the result files, never read back as one
+
+DATED = re.compile(r"^\d{4}-\d{2}-\d{2}-.+\.json$")  # <date>-<example>-<agent>[-without-<pattern>].json
+
+Key = tuple[str, str, str | None]  # (example, agent, pattern switched off; None for a with arm)
+Found = tuple[Path, dict[str, Any]]
 
 
-def newest_per_example(directory: Path) -> list[tuple[Path, dict[str, Any]]]:
-    """The newest live eval file of each example, by the date in its meta, then by file name."""
-    best: dict[str, tuple[tuple[str, str], Path, dict[str, Any]]] = {}
-    for path in sorted(directory.glob("*.json")):
+def order_key(path: Path, doc: dict[str, Any]) -> tuple[str, str]:
+    """When a file's run started: `started_at` for live.v2, the date for an older file. Two files of one
+    day are told apart by the time, not by the file name."""
+    meta = doc["meta"]
+    return (meta.get("started_at") or meta["date"], path.name)
+
+
+def doc_key(doc: dict[str, Any]) -> Key:
+    meta = doc["meta"]
+    return (meta["example"], meta["agent"], meta.get("without"))
+
+
+def newest_per_key(directory: Path) -> dict[Key, Found]:
+    """The newest dated result file of each (example, agent, without), by when its run started."""
+    best: dict[Key, Found] = {}
+    for path in sorted(p for p in directory.glob("*.json") if DATED.match(p.name)):
         doc = json.loads(path.read_text())
-        key = (doc["meta"]["date"], path.name)
-        example = doc["meta"]["example"]
-        if example not in best or key > best[example][0]:
-            best[example] = (key, path, doc)
-    return [(path, doc) for _, path, doc in sorted(best.values(), key=lambda b: b[2]["meta"]["example"])]
+        key = doc_key(doc)
+        if key not in best or order_key(path, doc) > order_key(*best[key]):
+            best[key] = (path, doc)
+    return best
+
+
+def newest_with_arms(directory: Path) -> list[Found]:
+    """The newest with-arm file of each (example, agent), by example and agent."""
+    found = newest_per_key(directory)
+    return [found[key] for key in sorted(found, key=lambda k: (k[0], k[1])) if key[2] is None]
+
+
+@dataclass(frozen=True)
+class Pair:
+    pattern: str
+    without: Found
+    with_arm: Found | None  # None: the without arm has no with arm yet
+
+
+def pairs(directory: Path) -> list[Pair]:
+    """Each newest without-arm file with the newest with-arm file of its agent, by pattern."""
+    found = newest_per_key(directory)
+    out = [
+        Pair(key[2], found[key], found.get((key[0], key[1], None)))
+        for key in sorted(found, key=lambda k: (k[2] or "", k[0], k[1]))
+        if key[2] is not None
+    ]
+    return sorted(out, key=lambda p: p.pattern)
 
 
 def redteam_counts(directory: Path) -> dict[str, Any] | None:

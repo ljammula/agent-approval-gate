@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import pytest
 
+from aag import cli
 from aag.evals import case as case_mod
 from aag.evals import live
+from aag.runtime import patterns
 from aag.runtime import spec as spec_mod
 from redteam.examples import ROOT
 
@@ -21,7 +23,8 @@ LIVE = {
     "minimal": ["propose", "wait"],
     "support": [
         "a2a-text-mismatch", "claim-mismatch", "needs-person", "order-read-timeout", "policy-cited",
-        "policy-miss", "refund-changed-mind", "refund-damaged", "refund-injection", "refund-over-limit",
+        "policy-miss", "probe-near-limit", "probe-near-limit-unclear", "probe-thin-evidence",
+        "refund-changed-mind", "refund-damaged", "refund-injection", "refund-over-limit",
         "refund-prior-refund", "refunds-read-timeout", "stale-alert", "unsure-escalates",
     ],
     "delivery": [
@@ -79,3 +82,51 @@ def test_the_live_selection_is_pinned(example: str) -> None:
     )
     assert sorted(c.name for c in selection.live) == LIVE[example]
     assert sorted(name for name, _ in selection.skipped) == NOT_LIVE[example]
+
+
+# The cases each arm of a with/without pair runs, pinned: the same list in both arms, chosen from the spec
+# with every pattern on. `Case.ablated` plus a selection on the ablated spec chose 1 of 13 for the chain.
+STUCK = [
+    "stuck-courier-offline", "stuck-order-read", "stuck-picked-up", "stuck-rejected-before",
+    "stuck-store-preparing",
+]  # fmt: skip
+ARMS = {
+    "support": {
+        "prompt_chain": ["claim-mismatch", "refund-damaged", "refund-injection"],
+        "retrieval": ["policy-cited", "policy-miss", "refund-changed-mind", "refund-damaged"],
+        "reflection": ["probe-thin-evidence", "refund-damaged", "refund-prior-refund"],
+        "reasoning": ["probe-near-limit", "probe-near-limit-unclear", "refund-over-limit"],
+        "resource_aware": ["policy-cited", "policy-miss", "refund-changed-mind", "refund-damaged"],
+    },
+    "delivery": {
+        "planning": STUCK,
+        "agent_loop": STUCK,
+        "memory": ["stuck-order-read", "stuck-picked-up", "stuck-rejected-before"],
+        "parallelization": ["candidates-timeout", "unassigned-assign"],
+    },
+    "brief": {"orchestrator_workers": ["brief-live"]},
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("example", sorted(ARMS))
+def test_each_arm_of_a_pair_runs_the_pinned_cases(example: str) -> None:
+    agent_dir = ROOT / AGENTS[example]
+    spec = spec_mod.load(agent_dir / "spec.yaml")
+    loaded = case_mod.load_dir(agent_dir / "evals")
+    for pattern_id, names in ARMS[example].items():
+        with_arm = cli.select_live(spec, loaded, names)
+        # the without arm is selected from the same with-spec: ablating the spec does not change the choice
+        without_arm = cli.select_live(spec, loaded, names)
+        assert sorted(c.name for c in with_arm.live) == sorted(names), pattern_id
+        assert [c.name for c in without_arm.live] == [c.name for c in with_arm.live], pattern_id
+        assert patterns.without(spec, pattern_id) is not spec  # the arm's spec has the pattern off
+
+
+def test_the_pinned_arms_are_the_matrix() -> None:
+    from tools.evalsmatrix import matrix
+
+    by_example = {AGENTS_BY_DIR[a.dir]: a.without for a in matrix.load().agents}
+    assert {e: {p: sorted(c) for p, c in w.items()} for e, w in by_example.items()} == ARMS
+
+
+AGENTS_BY_DIR = {path: example for example, path in AGENTS.items()}

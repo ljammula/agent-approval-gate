@@ -117,13 +117,22 @@ func TestDeriveState(t *testing.T) {
 	if st["alpha"] != StateConcept || st["beta"] != StateImplemented {
 		t.Fatalf("states = %v", st)
 	}
-	m := map[string]Measurement{"alpha": {Metric: "pass rate", With: 0.5, Without: 0.7, Better: "higher", N: 10}, "beta": {Metric: "pass rate", With: 0.5, Without: 0.7, Better: "higher", N: 10}}
+	m := map[string]Measurement{"alpha": pairMeasurement("loss", 6, 9), "beta": pairMeasurement("loss", 6, 9)}
 	if got := DeriveState(c.Root, c.ByID["alpha"], m); got.State != StateConcept || got.Result != nil {
 		t.Fatalf("a result must not measure a unit that is not implemented: %+v", got)
 	}
-	got := DeriveState(c.Root, c.ByID["beta"], m)
-	if got.State != StateMeasured || !got.Loss {
+	if got := DeriveState(c.Root, c.ByID["beta"], m); got.State != StateImplemented {
+		t.Fatalf("a result whose source files are absent must not measure a unit: %+v", got)
+	}
+	root := copyTree(t, "testdata/good")
+	writePair(t, root, "beta", 6, 9)
+	c2, _ := Load(root)
+	if got := DeriveState(c2.Root, c2.ByID["beta"], m); got.State != StateMeasured || !got.Loss {
 		t.Fatalf("measured loss not derived: %+v", got)
+	}
+	m["beta"] = pairMeasurement("tie", 6, 9) // fewer passes with, but the verdict says tie: not a loss
+	if got := DeriveState(c2.Root, c2.ByID["beta"], m); got.State != StateMeasured || got.Loss {
+		t.Fatalf("Loss must follow the verdict alone: %+v", got)
 	}
 }
 

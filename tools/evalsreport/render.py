@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
-from tools.evalsreport.stats import CaseStats, ExampleStats
+from tools.evalsreport.stats import CaseStats, ExampleStats, PatternStats
 
 NO_RESULTS = "No live eval results are committed yet. Run `make evals-live`, then `make evals-report`."
 COST_NOTE = "API-equivalent cost reported by claude -p; the run used a subscription."
@@ -21,6 +22,10 @@ def usd(value: float | None) -> str:
 
 def seconds(ms: int | None) -> str:
     return f"{ms / 1000:.1f} s" if ms is not None else "n/a"
+
+
+def name_of(stats: ExampleStats) -> str:
+    return stats.label or stats.example
 
 
 def model_label(stats: ExampleStats) -> str:
@@ -47,7 +52,7 @@ def example_section(stats: ExampleStats, doc: dict[str, Any]) -> list[str]:
     n = f"n={stats.runs}"
     skipped = [f"| {s['case']} | {s['why']} |" for s in meta.get("not_run_live", [])]
     return [
-        f"## {stats.example}",
+        f"## {name_of(stats)}",
         "",
         f"Agent {meta['agent']}; model {model_label(stats)}; run {stats.date}; "
         f"{meta['repeats']} repeats of {len(meta['cases_live'])} cases ({n}).",
@@ -74,7 +79,69 @@ def example_section(stats: ExampleStats, doc: dict[str, Any]) -> list[str]:
     ]
 
 
-def evals_md(docs: list[dict[str, Any]], stats: list[ExampleStats]) -> str:
+VERDICT_RULE = (
+    "Let d = decision passes with the pattern minus without it, over the same cases and the same n. A win "
+    "is d at least max(2, 10% of n); a loss is d at most minus that. Otherwise cost decides: a loss when "
+    "the mean cost per task with the pattern is more than 1.10 times the baseline's, a win when it is less "
+    "than 0.90 times, else a tie. A cost that is unknown (any run without one) cannot decide, so the "
+    "result is a tie."
+)
+PATTERN_NOTES = [
+    "`resource_aware` off also drops the per-step model tiers, so its baseline runs every step on the small "
+    "model: the comparison is confounded by the tiers, not only the token cap.",
+    "`parallelization`: the tools are in-memory fakes, so both arms take the same time and the same "
+    "decisions; a tie is the expected result, not evidence the pattern does nothing against real tools.",
+    "The token cap and the step cap are judged by cost and by cap escalations on ordinary inputs "
+    "(expected 0), not by pass rate.",
+]
+NO_PATTERNS = "No with/without runs are committed yet. Run `make evals-patterns`, then `make evals-report`."
+
+
+def delta(p: PatternStats) -> str:
+    return f"{p.pass_with - p.pass_without:+d}"
+
+
+def pattern_table(rows: Sequence[PatternStats]) -> list[str]:
+    head = [
+        "| Pattern | Agent | Model | n | Pass with | Pass without | d | Cost with | Cost without "
+        "| p95 with | p95 without | Verdict |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    return head + [
+        f"| {p.pattern} | {p.example}/{p.agent} | {', '.join(p.models)} | {p.n} | {p.pass_with} "
+        f"({pct(p.pass_with, p.n)}) | {p.pass_without} ({pct(p.pass_without, p.n)}) | {delta(p)} "
+        f"| {usd(p.cost_with)} | {usd(p.cost_without)} | {seconds(p.p95_with_ms)} "
+        f"| {seconds(p.p95_without_ms)} | {p.verdict} |"
+        for p in rows
+    ]
+
+
+def patterns_section(rows: Sequence[PatternStats], unpaired: Sequence[str]) -> list[str]:
+    lines = [
+        "## Patterns, with and without",
+        "",
+        "Each pattern is switched off on a probe subset of its agent's live cases (`evals/matrix.yaml`, "
+        "`make evals-patterns`). Both arms run the same cases, each with its own expectation, and are judged "
+        "on the decision alone: the outcome, the proposal count, the kind, the args and the report body. "
+        "The with-arm figures are those cases filtered from the agent's with file. A pair whose case files "
+        "or models differ is refused, never reported. Cost is the API-equivalent mean per task; wall time "
+        "is the nearest-rank p95 per task.",
+        "",
+        f"Verdict rule: {VERDICT_RULE}",
+        "",
+    ]
+    lines += [NO_PATTERNS, ""] if not rows else [*pattern_table(rows), ""]
+    if unpaired:
+        lines += [f"Waiting for a with arm: {', '.join(unpaired)}.", ""]
+    return [*lines, *(f"- {note}" for note in PATTERN_NOTES), ""]
+
+
+def evals_md(
+    docs: list[dict[str, Any]],
+    stats: list[ExampleStats],
+    patterns: Sequence[PatternStats] = (),
+    unpaired: Sequence[str] = (),
+) -> str:
     lines = [
         "# Live eval results",
         "",
@@ -86,26 +153,43 @@ def evals_md(docs: list[dict[str, Any]], stats: list[ExampleStats]) -> str:
         "",
     ]
     if not stats:
-        return "\n".join([*lines, NO_RESULTS, ""])
+        lines += [NO_RESULTS, ""]
     for s, doc in zip(stats, docs, strict=True):
         lines += example_section(s, doc)
+    lines += patterns_section(patterns, unpaired)
     return "\n".join(lines).rstrip() + "\n"
 
 
-def numbers_table(stats: list[ExampleStats], redteam: dict[str, Any] | None) -> str:
+def agent_pattern_rows(patterns: Sequence[PatternStats]) -> list[str]:
+    """One README row per agent: each of its patterns with the verdict."""
+    rows = []
+    for key in sorted({(p.example, p.agent) for p in patterns}):
+        mine = [p for p in patterns if (p.example, p.agent) == key]
+        verdicts = "; ".join(f"{p.pattern} {p.verdict} ({p.pass_with} vs {p.pass_without})" for p in mine)
+        rows.append(
+            f"| Patterns with and without, {key[1]} | {verdicts} | {', '.join(mine[0].models)}, "
+            "decision pass, passes with vs without over n per pattern; see EVALS.md |"
+        )
+    return rows
+
+
+def numbers_table(
+    stats: list[ExampleStats], redteam: dict[str, Any] | None, patterns: Sequence[PatternStats] = ()
+) -> str:
     rows = ["| What | Number | Model and n |", "|---|---|---|"]
     if not stats:
         rows.append(f"| Live eval | not run yet | {NO_RESULTS} |")
     for s in stats:
         who = f"{model_label(s)}, n={s.runs}"
         rows += [
-            f"| Live eval pass rate, {s.example} | {s.passed} of {s.runs} ({pct(s.passed, s.runs)}) "
+            f"| Live eval pass rate, {name_of(s)} | {s.passed} of {s.runs} ({pct(s.passed, s.runs)}) "
             f"| {who} |",
-            f"| Cost per proposal, {s.example} | {usd(s.cost_per_proposal)} | {model_label(s)}, "
+            f"| Cost per proposal, {name_of(s)} | {usd(s.cost_per_proposal)} | {model_label(s)}, "
             f"n={s.proposal_runs} proposals; {COST_NOTE} |",
-            f"| Latency per proposal p50 / p95, {s.example} | {seconds(s.p50_ms)} / {seconds(s.p95_ms)} "
+            f"| Latency per proposal p50 / p95, {name_of(s)} | {seconds(s.p50_ms)} / {seconds(s.p95_ms)} "
             f"| {model_label(s)}, n={s.proposal_runs}; {LATENCY_NOTE} |",
         ]
+    rows += agent_pattern_rows(patterns)
     if redteam is None:
         rows.append("| Red team | not run yet | `make redteam` |")
         return "\n".join(rows)

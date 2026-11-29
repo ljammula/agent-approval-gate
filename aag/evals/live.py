@@ -15,9 +15,16 @@ Flow:
                 live model, one at a time, with the same worker a real run uses
     3. record   per run: pass or fail, the mismatches, what was decided, whether a proposal was
                 sent, the cost and model ids the CLI reported, and wall time
-    4. write    one JSON document per agent: meta, the cases not run live, and every run
+    4. write    one JSON document (schema live.v2) per agent and arm: meta, the cases not run live, and
+                every run
 
-Switch: `python -m aag eval <agent dir> --live [--repeats N] [--json OUT] [--case ID]`.
+A with/without pair is arm-stable: the cases are chosen from the with-spec and run unchanged, each
+with its own `expect`, in both arms; only the spec differs. The judge is `strict` (the same comparison
+as the scripted run) or `decision` (outcome, proposal count, kind, args and report body); every run
+records both, and the judge names the one the command's exit status and printout follow.
+
+Switch: `python -m aag eval <agent dir> --live [--repeats N] [--json OUT] [--cases A,B]
+[--without PATTERN] [--judge strict|decision]`.
 
 Scenario: the widget agent has six cases; the proposal and wait cases run live, the four fault cases
 are listed as not run live.
@@ -33,8 +40,8 @@ Eval: aag/tests/test_evals_live.py::test_a_live_run_records_cost_model_and_propo
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Collection
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from pydantic import ValidationError
@@ -122,9 +129,14 @@ def skip_reason(case: Case, chained: bool = False, orchestrated: bool = False) -
 
 
 def select(
-    cases: list[Case], only: str | None = None, *, chained: bool = False, orchestrated: bool = False
+    cases: list[Case],
+    only: str | Collection[str] | None = None,
+    *,
+    chained: bool = False,
+    orchestrated: bool = False,
 ) -> Selection:
-    chosen = [c for c in cases if only is None or c.name == only]
+    names = {only} if isinstance(only, str) else only
+    chosen = [c for c in cases if names is None or c.name in names]
     live = [c for c in chosen if skip_reason(c, chained, orchestrated) is None]
     skipped = [(c.name, why) for c in chosen if (why := skip_reason(c, chained, orchestrated)) is not None]
     return Selection(live, skipped)
@@ -143,6 +155,15 @@ class LiveRun:
     cost_usd: float | None
     models: list[str]
     wall_ms: int
+    fault: str | None = None
+    steps: list[str] | None = None
+    model_calls: int = 0
+    decision_passed: bool = True
+    decision_mismatches: list[str] = field(default_factory=list)
+
+    def passed_under(self, judge: str) -> bool:
+        """Whether the run passes under the judge: `strict` (the whole comparison) or `decision`."""
+        return self.decision_passed if judge == "decision" else self.passed
 
     def as_json(self) -> dict[str, Any]:
         return {
@@ -150,11 +171,21 @@ class LiveRun:
             "mismatches": self.mismatches, "outcome": self.outcome, "kind": self.kind,
             "args": self.args, "sent_proposal": self.sent_proposal,
             "total_cost_usd": self.cost_usd, "models": self.models, "wall_ms": self.wall_ms,
+            "fault": self.fault, "steps": self.steps, "model_calls": self.model_calls,
+            "decision_passed": self.decision_passed, "decision_mismatches": self.decision_mismatches,
         }  # fmt: skip
 
 
+JUDGES = ("strict", "decision")
+
+
 async def run_case_once(
-    spec: Spec, case: Case, model: Model, probe: UsageProbe, repeat: int, make_clock: runner.MakeClock
+    spec: Spec,
+    case: Case,
+    model: Model,
+    probe: UsageProbe,
+    repeat: int,
+    make_clock: runner.MakeClock,
 ) -> LiveRun:
     [rig] = runner.build([case], lambda _script: model, make_clock=make_clock, source="live")
     probe.take()  # whatever an earlier call left is not this run's
@@ -162,13 +193,15 @@ async def run_case_once(
     await runner.work(spec, [rig])
     wall_ms = round((time.monotonic() - started) * 1000)
     usage = probe.take()
-    bad = runner.mismatches(rig)
+    bad, decision = runner.mismatches(rig), runner.decision_mismatches(rig)
     sent = rig.gate.proposals[0] if rig.gate.proposals else None
     outcome = rig.result.outcome if rig.result else "crashed"
     return LiveRun(
         case=case.name, repeat=repeat, passed=not bad, mismatches=bad, outcome=outcome,
         kind=sent["kind"] if sent else None, args=sent["args"] if sent else None,
         sent_proposal=sent is not None, cost_usd=usage.cost_usd, models=usage.models, wall_ms=wall_ms,
+        fault=rig.result.fault if rig.result else None, steps=[r["name"] for r in rig.sink.records],
+        model_calls=len(rig.asked.requests), decision_passed=not decision, decision_mismatches=decision,
     )  # fmt: skip
 
 
@@ -192,13 +225,30 @@ async def run_live(
     return runs
 
 
+@dataclass(frozen=True)
+class Provenance:
+    """Where a result file came from: enough to tell two files of one pair apart, and to refuse a pair
+    whose cases or models differ."""
+
+    run_id: str = ""
+    started_at: str = ""
+    git_commit: str | None = None
+    cli_version: str | None = None
+    cases_sha256: str = ""
+
+
 def document(
     *, date: str, example: str, agent: str, setting: str, repeats: int, selection: Selection,
-    runs: list[LiveRun], without: str | None = None, spec: str = "",
+    runs: list[LiveRun], without: str | None = None, spec: str = "", judge: str = "strict",
+    provenance: Provenance = Provenance(),
 ) -> dict[str, Any]:  # fmt: skip
     models = sorted({m for r in runs for m in r.models})
     return {
         "meta": {
+            "schema": "live.v2", "run_id": provenance.run_id, "started_at": provenance.started_at,
+            "arm": "with" if without is None else "without", "judge": judge,
+            "git_commit": provenance.git_commit, "cli_version": provenance.cli_version,
+            "cases_sha256": provenance.cases_sha256,
             "date": date, "example": example, "agent": agent, "setting": setting, "repeats": repeats,
             "without": without, "spec": spec,
             "models": models, "cases_live": [c.name for c in selection.live],

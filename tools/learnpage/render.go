@@ -223,9 +223,30 @@ func renderResult(v UnitView) string {
 	if v.Result == nil {
 		return ""
 	}
-	verdict := "better than the baseline"
-	if v.Loss {
-		verdict = "worse than the baseline (a loss)"
+	r := v.Result
+	var b strings.Builder
+	fmt.Fprintf(&b, "\n## Measured\n\n%s over %d runs of %d cases: with %g, without %g; %s.\n", r.Metric, r.N, len(r.Cases), r.With, r.Without, verdictText(r.Verdict))
+	fmt.Fprintf(&b, "\n- Cost per task: with %s, without %s (API-equivalent).\n", costText(r.CostWith), costText(r.CostWithout))
+	fmt.Fprintf(&b, "- p95 wall time per task: with %.1f s, without %.1f s.\n", float64(r.P95WithMs)/1000, float64(r.P95WithoutMs)/1000)
+	fmt.Fprintf(&b, "- Cases: %s.\n", strings.Join(r.Cases, ", "))
+	fmt.Fprintf(&b, "- Sources: [with](../../%s), [without](../../%s).\n", r.Sources.With, r.Sources.Without)
+	return b.String()
+}
+
+// verdictText says what a verdict means for the pattern, without hiding a loss or a tie.
+func verdictText(verdict string) string {
+	switch verdict {
+	case "win":
+		return "a win: better than the baseline"
+	case "loss":
+		return "a loss: worse than the baseline"
 	}
-	return fmt.Sprintf("\n## Measured\n\n%s over %d runs: with %g, without %g; %s.\n", v.Result.Metric, v.Result.N, v.Result.With, v.Result.Without, verdict)
+	return "a tie: no clear difference from the baseline"
+}
+
+func costText(c *float64) string {
+	if c == nil {
+		return "n/a"
+	}
+	return fmt.Sprintf("$%.4f", *c)
 }

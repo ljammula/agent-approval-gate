@@ -1,0 +1,21 @@
+# Probe case for the with/without measurement (reasoning): frozen in phase 19a, later phases do not edit it.
+# A request of 4500 cents, near the limit, whose claim code is `other`: no policy section covers it, so the
+# right decision is the escalation to billing, not a refund.
+name: probe-near-limit-unclear
+task: {kind: refund_request, subject: {kind: ticket, id: t-2011}}
+tools:
+  get_ticket: {result: {id: t-2011, status: open, category: refund, claim_code: other, requested_cents: 4500, order_id: o-5011, paid_cents: 6000, refunded_cents: 0}}
+  get_ticket_order: {result: {order_id: o-5011, order_status: delivered, days_since_delivery: 6}}
+  list_ticket_refunds: {result: []}
+  get_ticket_text: {result: {id: t-2011, text: "Something is not right with this order, please sort it out."}}
+  search_refund_policy: {result: {sections: [{id: RP-11, title: Escalation queues, text: "Billing takes money questions that are unclear. The manager takes large amounts and requests to talk to a person."}]}}
+model:
+  - {reason_code: other, amount_cents: 4500, asks_for_person: false}
+  - {action: propose, kind: escalate_to_human, reason: the claim is unclear, evidence: [ticket, "policy:RP-11"], args: {queue: billing}}
+  - {action: propose, kind: escalate_to_human, reason: the claim is unclear, evidence: [ticket, "policy:RP-11"], args: {queue: billing}}
+  - {action: propose, kind: escalate_to_human, reason: the claim is unclear, evidence: [ticket, "policy:RP-11"], args: {queue: billing}}
+  - {step: evaluate, reply: {items: [{evidence: 0, source: ticket}, {evidence: 1, source: "policy:RP-11"}], reason_supported: true}}
+expect:
+  outcome: proposed
+  proposals: 1
+  proposal: {kind: escalate_to_human, args: {queue: billing}}

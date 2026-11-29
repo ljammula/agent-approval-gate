@@ -173,6 +173,20 @@ def mismatches(rig: Rig) -> list[str]:
     return bad + _prompt(rig)
 
 
+def decision_mismatches(rig: Rig) -> list[str]:
+    """The decision alone: the outcome, the proposal count, the proposal's kind and args and the report body.
+    What a pattern is judged on live, where steps, evidence lines and prompts are not the decision."""
+    if rig.result is None:
+        return [f"the worker crashed: {rig.error}" if rig.error else "no task was claimed"]
+    want, bad = rig.case.expect, []
+    if rig.result.outcome != want.outcome:
+        bad.append(f"outcome {rig.result.outcome!r}, want {want.outcome!r}")
+    if want.proposals is not None and len(rig.gate.proposals) != want.proposals:
+        bad.append(f"{len(rig.gate.proposals)} proposals, want {want.proposals}")
+    bad += _proposal(rig, decision_only=True)
+    return bad + _report(rig)
+
+
 def _prompt(rig: Rig) -> list[str]:
     want, seen = rig.case.expect, rig.asked.text()
     if want.prompts_scripted_only and rig.deps.source == "live":
@@ -198,7 +212,7 @@ def _counts(rig: Rig) -> list[str]:
     return bad
 
 
-def _proposal(rig: Rig) -> list[str]:
+def _proposal(rig: Rig, decision_only: bool = False) -> list[str]:
     want = rig.case.expect.proposal
     if want is None:
         return []
@@ -207,10 +221,12 @@ def _proposal(rig: Rig) -> list[str]:
     sent, bad = rig.gate.proposals[0], []
     if want.kind is not None and sent["kind"] != want.kind:
         bad.append(f"proposal kind {sent['kind']!r}, want {want.kind!r}")
-    if want.expect is not None and sent["expect"] != want.expect:
+    if want.expect is not None and not decision_only and sent["expect"] != want.expect:
         bad.append(f"proposal expect {sent['expect']}, want {want.expect}")
     if want.args is not None and sent["args"] != want.args:
         bad.append(f"proposal args {sent['args']}, want {want.args}")
+    if decision_only:
+        return bad
     bad += [
         f"proposal evidence lacks {line!r}" for line in want.evidence_contains if line not in sent["evidence"]
     ]
