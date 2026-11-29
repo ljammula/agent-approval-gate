@@ -226,7 +226,8 @@ def check(ctx: Ctx, decision: Decision, gathered: Gathered) -> guardrails.Checke
     step = {"pattern": "guardrails", "actor": "code", "name": "check", "mark": "[4 check]"}
     with traced(ctx, input=shown, **step) as out:
         # Code's own report, built by the orchestration, is not prose to check; the model's is.
-        checked = guardrails.run(ctx.spec, decision, gathered.values, gathered.retrieved.values())
+        trusted = [*gathered.retrieved.values(), *gathered.fault_notes]
+        checked = guardrails.run(ctx.spec, decision, gathered.values, trusted)
         if not orchestrate.applies(ctx):
             guardrails.check_figures(decision, gathered.tables)
         out.output = (

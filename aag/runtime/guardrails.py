@@ -68,12 +68,14 @@ class Checked:
     expect: dict[str, str]
 
 
-def run(spec: Spec, decision: Decision, gathered: dict[str, Any], retrieved: Iterable[str] = ()) -> Checked:
+def run(
+    spec: Spec, decision: Decision, gathered: dict[str, Any], also_trusted: Iterable[str] = ()
+) -> Checked:
     check_kind(spec, decision)
     check_bounds(decision)
     checked = build_expect(spec, decision, gathered)
     check_cited(spec, decision, gathered)
-    check_echoed(spec, decision, gathered, retrieved)
+    check_echoed(spec, decision, gathered, also_trusted)
     return checked
 
 
@@ -158,18 +160,19 @@ def check_cited(spec: Spec, d: Decision, values: dict[str, Any]) -> None:
         raise refuse(f"a {d.kind} proposal must cite a retrieved section")
 
 
-def check_echoed(spec: Spec, d: Decision, gathered: dict[str, Any], retrieved: Iterable[str]) -> None:
+def check_echoed(spec: Spec, d: Decision, gathered: dict[str, Any], also_trusted: Iterable[str]) -> None:
     """A proposal, and a report that has no figures rule, is prose a person reads. A report with `figures:`
     already has a closed check, and a wait or escalate has a fixed finish note."""
     if d.action == "propose" or (d.action == "report" and spec.figures is None):
-        check_echo(d, gathered, trusted_text(spec, retrieved))
+        check_echo(d, gathered, trusted_text(spec, also_trusted))
 
 
-def trusted_text(spec: Spec, retrieved: Iterable[str] = ()) -> str:
-    """The text a reason may repeat: the system prompt (with the kind and arg names), every playbook and
-    the retrieved policy sections. A retrieved section is untrusted text, but retrieval already bounds
-    it and the citation rule governs it, so a reason may legitimately quote it."""
-    return "\n".join([prompt.system(spec), *spec.playbook_text.values(), *retrieved])
+def trusted_text(spec: Spec, also_trusted: Iterable[str] = ()) -> str:
+    """The text a reason may repeat: the system prompt (with the kind and arg names), every playbook, the
+    retrieved policy sections and the runtime's notes for failed optional reads. A retrieved section is
+    untrusted text, but retrieval already bounds it and the citation rule governs it, so a reason may
+    legitimately quote it. A fault note is code's own text and never quotes the tool's error."""
+    return "\n".join([prompt.system(spec), *spec.playbook_text.values(), *also_trusted])
 
 
 def walk(value: Any, keys: set[str]) -> Iterator[str]:
