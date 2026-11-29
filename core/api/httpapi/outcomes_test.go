@@ -112,16 +112,25 @@ func TestOutcomeOfAnInterventionWithNoneOrUnknownIs404(t *testing.T) {
 	}
 }
 
-// Like the other reads under /v1, outcomes are open to any principal with a token: a person and
-// an agent read them, a request without one does not.
-func TestAPersonAndAnAgentReadOutcomesAndNoTokenDoesNot(t *testing.T) {
+// Outcomes of every subject reach an agent only through the opt-in MCP tool, so over HTTP a
+// person reads them, an agent is refused (403) and a request without a token is 401.
+func TestAPersonReadsOutcomesAnAgentIsRefusedAndNoTokenIs401(t *testing.T) {
 	r := apitest.NewRig(t)
-	seedOutcomes(t, r)
+	met, _, _ := seedOutcomes(t, r)
 	d := rigDeps(r)
-	for _, token := range []string{apitest.PersonToken, apitest.AgentToken} {
-		code, body := call(t, r.Tokens, d, "GET", "/v1/outcomes", token, "")
-		if got := outcomeSubjects(t, body); code != 200 || len(got) != 3 {
-			t.Errorf("GET /v1/outcomes with %q = %d %v, want 200 and 3 outcomes", token, code, got)
+	one := "/v1/interventions/" + met.InterventionID.String() + "/outcome"
+	code, body := call(t, r.Tokens, d, "GET", "/v1/outcomes", apitest.PersonToken, "")
+	if got := outcomeSubjects(t, body); code != 200 || len(got) != 3 {
+		t.Errorf("person GET /v1/outcomes = %d %v, want 200 and 3 outcomes", code, got)
+	}
+	if code, _ := call(t, r.Tokens, d, "GET", one, apitest.PersonToken, ""); code != 200 {
+		t.Errorf("person GET %s = %d, want 200", one, code)
+	}
+	for _, path := range []string{"/v1/outcomes", one} {
+		for _, token := range []string{apitest.AgentToken, apitest.Agent2Token} {
+			if code, body := call(t, r.Tokens, d, "GET", path, token, ""); code != 403 {
+				t.Errorf("agent GET %s = %d %s, want 403", path, code, body)
+			}
 		}
 	}
 	if code, _ := call(t, r.Tokens, d, "GET", "/v1/outcomes", "", ""); code != 401 {

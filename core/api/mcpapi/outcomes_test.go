@@ -1,6 +1,10 @@
 package mcpapi_test
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
+	"github.com/ljammula/agent-approval-gate/core/api/wire"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -96,6 +100,23 @@ func TestListOutcomesRefusesBadArguments(t *testing.T) {
 	}
 	if _, errText := listed(t, url, map[string]any{"since": "yesterday"}); !strings.Contains(errText, "since is not an RFC 3339 time") {
 		t.Errorf("a bad since says %q, want the reason", errText)
+	}
+}
+
+// The handler guards itself: it does not rely on the schema check that runs before it.
+func TestListOutcomesHandlerTreatsEmptyArgumentsAsNoneAndRefusesTheRest(t *testing.T) {
+	r, _ := outcomesRig(t)
+	tool := mcpapi.ListOutcomes(r.Outcomes)
+	for _, raw := range []json.RawMessage{nil, json.RawMessage("null"), json.RawMessage("{}")} {
+		out, err := tool.Handle(context.Background(), apitest.Agent, raw)
+		if err != nil || len(out.(map[string]any)["outcomes"].([]wire.Outcome)) != 3 {
+			t.Errorf("Handle(%q) = %v, %v; want all 3 outcomes", raw, out, err)
+		}
+	}
+	for _, raw := range []string{`{"agent":"a1"}`, `{"status":"bogus"}`, `{"since":"yesterday"}`, `{"subject_id":"w1"}`, `[1]`} {
+		if out, err := tool.Handle(context.Background(), apitest.Agent, json.RawMessage(raw)); err == nil || !errors.Is(err, wire.ErrBadRequest) {
+			t.Errorf("Handle(%s) = %v, %v; want a bad request", raw, out, err)
+		}
 	}
 }
 

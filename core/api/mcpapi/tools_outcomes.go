@@ -1,6 +1,7 @@
 package mcpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"time"
@@ -63,7 +64,12 @@ func ListOutcomes(r OutcomeReader) Tool {
 		},
 		Handle: func(ctx context.Context, _ gate.Principal, raw json.RawMessage) (any, error) {
 			var in listOutcomesIn
-			if err := json.Unmarshal(raw, &in); err != nil {
+			if len(raw) == 0 || string(raw) == "null" {
+				raw = json.RawMessage(`{}`)
+			}
+			dec := json.NewDecoder(bytes.NewReader(raw))
+			dec.DisallowUnknownFields()
+			if err := dec.Decode(&in); err != nil {
 				return nil, wire.BadRequest("arguments are not the expected object")
 			}
 			f, err := in.filter()
@@ -81,6 +87,9 @@ func ListOutcomes(r OutcomeReader) Tool {
 
 func (in listOutcomesIn) filter() (outcome.Filter, error) {
 	f := outcome.Filter{Status: outcome.Status(in.Status), Kind: gate.Kind(in.Kind), Limit: in.Limit}
+	if err := wire.OutcomeStatus(f.Status); err != nil {
+		return f, err
+	}
 	if (in.SubjectKind == "") != (in.SubjectID == "") {
 		return f, wire.BadRequest("subject_kind and subject_id go together")
 	}

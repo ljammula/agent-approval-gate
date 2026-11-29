@@ -163,6 +163,22 @@ func TestSubjectGoneIsUnknown(t *testing.T) {
 	}
 }
 
+func TestSubjectGoneWhenTheGoalIsSetIsRecordedAtOnce(t *testing.T) {
+	r := newRig(t, true)
+	r.kind.FailGoal(gate.ErrSubjectNotFound)
+	outcometest.Executed(t, r.gate, "w1", outcometest.Epoch)
+	r.sweep()
+	o := r.only()
+	if o.Status != outcome.StatusUnknown || o.Reason != outcome.ReasonSubjectGone || o.SettledAt == nil || o.Deadline != nil {
+		t.Errorf("outcome = %+v, want settled unknown/subject_gone with no deadline", o)
+	}
+	r.kind.FailGoal(nil)
+	r.sweepAt(outcometest.GoalWindow)
+	if got := r.only(); got.Status != outcome.StatusUnknown {
+		t.Errorf("a later sweep changed it to %+v", got)
+	}
+}
+
 func TestUnregisteredKindIsUnknown(t *testing.T) {
 	r := newRig(t, true)
 	outcometest.Executed(t, r.gate, "w1", outcometest.Epoch)

@@ -17,6 +17,9 @@ import (
 // ErrBadRequest: the request is not well formed (bad JSON, too large, a bad id or query).
 var ErrBadRequest = errors.New("bad request")
 
+// ErrPersonOnly: the route is for a person principal; an agent is refused.
+var ErrPersonOnly = errors.New("this route is for a person")
+
 // BadRequest says what is wrong with a request; Status is 400.
 func BadRequest(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrBadRequest, fmt.Sprintf(format, args...))
@@ -37,7 +40,7 @@ type rule struct {
 var rules = []rule{
 	{http.StatusUnauthorized, false, []error{auth.ErrUnauthenticated, gate.ErrNoPrincipal}},
 	{http.StatusForbidden, false, []error{
-		gate.ErrAgentDecider, gate.ErrSelfApproval, gate.ErrNotAgent, router.ErrNotThisAgent, router.ErrUnknownAgent,
+		gate.ErrAgentDecider, ErrPersonOnly, gate.ErrSelfApproval, gate.ErrNotAgent, router.ErrNotThisAgent, router.ErrUnknownAgent,
 	}},
 	{http.StatusNotFound, false, []error{gate.ErrNotFound, report.ErrReportNotFound, router.ErrTaskNotFound, outcome.ErrNotFound}},
 	{http.StatusConflict, false, []error{

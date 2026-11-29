@@ -9,12 +9,19 @@ import (
 	"github.com/ljammula/agent-approval-gate/core/outcome"
 )
 
-var outcomeStatuses = map[outcome.Status]bool{
-	outcome.StatusPending: true, outcome.StatusMet: true, outcome.StatusMissed: true,
-	outcome.StatusUnknown: true, outcome.StatusNoGoal: true,
+// personOnly refuses an agent: outcomes of every subject reach an agent only through the opt-in
+// MCP tool list_outcomes, which an agent's allow-list grants.
+func personOnly(by gate.Principal) error {
+	if by.Role != gate.RolePerson {
+		return wire.ErrPersonOnly
+	}
+	return nil
 }
 
-func (s *server) listOutcomes(r *http.Request, _ gate.Principal) (any, error) {
+func (s *server) listOutcomes(r *http.Request, by gate.Principal) (any, error) {
+	if err := personOnly(by); err != nil {
+		return nil, err
+	}
 	f, err := outcomeFilter(r.URL.Query())
 	if err != nil {
 		return nil, err
@@ -28,7 +35,10 @@ func (s *server) listOutcomes(r *http.Request, _ gate.Principal) (any, error) {
 
 // getOutcome answers the outcome of one intervention; outcome.ErrNotFound (404) when it has none,
 // as an intervention that has not executed.
-func (s *server) getOutcome(r *http.Request, _ gate.Principal) (any, error) {
+func (s *server) getOutcome(r *http.Request, by gate.Principal) (any, error) {
+	if err := personOnly(by); err != nil {
+		return nil, err
+	}
 	id, err := pathID(r)
 	if err != nil {
 		return nil, err
@@ -44,8 +54,8 @@ func (s *server) getOutcome(r *http.Request, _ gate.Principal) (any, error) {
 // when the action executed) and limit from the query.
 func outcomeFilter(q url.Values) (outcome.Filter, error) {
 	f := outcome.Filter{Kind: gate.Kind(q.Get("kind")), Status: outcome.Status(q.Get("status"))}
-	if f.Status != "" && !outcomeStatuses[f.Status] {
-		return f, wire.BadRequest("unknown status %q", f.Status)
+	if err := wire.OutcomeStatus(f.Status); err != nil {
+		return f, err
 	}
 	var err error
 	if f.Subject, err = parseSubject(q); err != nil {

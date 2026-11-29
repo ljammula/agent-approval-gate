@@ -108,16 +108,20 @@ func recoverSweep(op string, id uuid.UUID) {
 }
 
 // open stores the outcome of one executed intervention: pending when its kind declares a goal,
-// no_goal (settled at once) when it does not, unknown/bad_goal when its deadline is unusable. A
-// Goal that fails leaves it for the next sweep.
+// no_goal (settled at once) when it does not, unknown/bad_goal when its deadline is unusable,
+// unknown/subject_gone when its subject is gone before the goal could be set. Any other
+// Goal error leaves it for the next sweep.
 func (s *Service) open(ctx context.Context, iv gate.Intervention, now time.Time) error {
 	o := Outcome{InterventionID: iv.ID, Kind: iv.Kind, Subject: iv.Subject, Status: StatusNoGoal, ExecutedAt: executedAt(iv, now), SettledAt: &now}
 	if w, ok := s.kinds[iv.Kind].(Watched); ok {
 		name, deadline, has, err := w.Goal(ctx, iv)
-		if err != nil {
+		switch {
+		case errors.Is(err, gate.ErrSubjectNotFound):
+			// The subject is gone, so no goal can be set or read: record that at once.
+			o.Status, o.Reason = StatusUnknown, ReasonSubjectGone
+		case err != nil:
 			return err
-		}
-		if has {
+		case has:
 			applyGoal(&o, name, deadline)
 		}
 	}

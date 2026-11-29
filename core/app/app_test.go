@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -189,6 +190,17 @@ func TestBuildOffersListOutcomesOnlyToAnAgentThatListsItAndServesOutcomesOverHTT
 	defer resp.Body.Close()
 	if body, _ := io.ReadAll(resp.Body); resp.StatusCode != 200 || strings.TrimSpace(string(body)) != "[]" {
 		t.Errorf("GET /v1/outcomes = %d %q, want 200 []", resp.StatusCode, body)
+	}
+}
+
+func TestBuildRefusesAModuleToolNamedListOutcomes(t *testing.T) {
+	rig := apitest.NewRig(t)
+	clash := mcpapi.Tool{Name: mcpapi.ListOutcomesName, InputSchema: map[string]any{"type": "object"},
+		Handle: func(context.Context, gate.Principal, json.RawMessage) (any, error) { return nil, nil }}
+	m := Module{Actions: []gate.ActionKind{rig.Kind}, Tools: []mcpapi.Tool{clash}}
+	_, err := Build(dbtest.NewPool(t), rig.Tokens, rig.Clock, m, rig.Tokens)
+	if err == nil || !strings.Contains(err.Error(), mcpapi.ListOutcomesName) {
+		t.Errorf("Build with a clashing tool = %v, want an error naming %s", err, mcpapi.ListOutcomesName)
 	}
 }
 

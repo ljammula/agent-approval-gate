@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/ljammula/agent-approval-gate/core/gate"
 	"github.com/ljammula/agent-approval-gate/core/gate/gatetest"
 	"github.com/ljammula/agent-approval-gate/core/outcome"
@@ -37,6 +39,7 @@ type outcomeRig struct {
 	clock  *fixedClock
 	start  time.Time
 	gate   *gate.Gate
+	gs     *gatetest.MemStore
 	store  *memstore.Store
 	svc    *outcome.Service
 	module []gate.ActionKind
@@ -50,7 +53,7 @@ func newOutcomeRig(t *testing.T) *outcomeRig {
 	g, err := gate.New(gs, c, gate.Config{Actions: mod.Actions, Principals: map[string]gate.Allow{delivery.AgentID: {Actions: mod.Agents[0].Kinds}}})
 	requireErrFree(t, err)
 	st := memstore.New(gs)
-	return &outcomeRig{t: t, sim: s, clock: c, start: c.now, gate: g, store: st, svc: outcome.New(gs, st, c, mod.Actions), module: mod.Actions}
+	return &outcomeRig{t: t, sim: s, clock: c, start: c.now, gate: g, gs: gs, store: st, svc: outcome.New(gs, st, c, mod.Actions), module: mod.Actions}
 }
 
 // run proposes a kind on an order and has a person approve it, so that it executes now.
@@ -153,6 +156,22 @@ func TestAssignIsDueAtThePromisedTimeOrFortyFiveMinutesAfterWhenThatPassed(t *te
 	missing := gate.Intervention{Kind: delivery.AssignKind, Subject: gate.Subject{Kind: delivery.OrderKind, ID: "nope"}, ExecutedAt: &order.PromisedBy}
 	if _, _, ok, err := assign.Goal(context.Background(), missing); err == nil || ok {
 		t.Errorf("Goal of an order the store lacks = ok %v, %v; want an error so the sweep retries", ok, err)
+	}
+}
+
+func TestAssignOfAnOrderThatIsGoneIsRecordedAsSubjectGone(t *testing.T) {
+	r := newOutcomeRig(t)
+	at := r.clock.now
+	iv := gate.Intervention{
+		ID: uuid.New(), Kind: delivery.AssignKind, Subject: gate.Subject{Kind: delivery.OrderKind, ID: "o-gone"}, Reason: "r",
+		Evidence: []string{"e"}, Expect: map[string]string{"status": "ready", "courier_id": ""}, Args: map[string]any{"courier_id": "c-21"},
+		Status: gate.StatusExecuted, ProposedBy: delivery.AgentID, ClientKey: "gone", CreatedAt: at.Add(-time.Minute),
+		ExpiresAt: at.Add(time.Hour), DecidedBy: "ops-1", DecidedAt: &at, ExecutedAt: &at,
+	}
+	requireErrFree(t, r.gs.Create(context.Background(), iv))
+	r.sweepAt(0)
+	if o := r.only(); o.Status != outcome.StatusUnknown || o.Reason != outcome.ReasonSubjectGone {
+		t.Errorf("outcome = %+v, want unknown/subject_gone", o)
 	}
 }
 

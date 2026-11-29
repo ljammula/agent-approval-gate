@@ -149,6 +149,15 @@ func FromOutcome(o outcome.Outcome) Outcome {
 	}
 }
 
+// OutcomeStatus checks that s is empty (any) or a status of an outcome, as a bad request.
+func OutcomeStatus(s outcome.Status) error {
+	switch s {
+	case "", outcome.StatusPending, outcome.StatusMet, outcome.StatusMissed, outcome.StatusUnknown, outcome.StatusNoGoal:
+		return nil
+	}
+	return BadRequest("unknown status %q", s)
+}
+
 // Outcomes converts a list.
 func Outcomes(list []outcome.Outcome) []Outcome {
 	out := make([]Outcome, 0, len(list))

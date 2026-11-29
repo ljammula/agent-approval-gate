@@ -3,10 +3,11 @@ package support
 import (
 	"context"
 	"errors"
-	"github.com/ljammula/agent-approval-gate/core/gate"
-	"github.com/ljammula/agent-approval-gate/core/outcome"
 	"strconv"
 	"time"
+
+	"github.com/ljammula/agent-approval-gate/core/gate"
+	"github.com/ljammula/agent-approval-gate/core/outcome"
 )
 
 const (

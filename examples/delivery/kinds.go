@@ -153,7 +153,8 @@ func (a action) Goal(ctx context.Context, iv gate.Intervention) (string, time.Ti
 	case AssignKind:
 		o, err := a.orders.Get(ctx, iv.Subject.ID)
 		if err != nil {
-			return "", time.Time{}, false, err
+			// As Current does: a failed read of the order means the order is gone.
+			return "", time.Time{}, false, gate.ErrSubjectNotFound
 		}
 		deadline := o.PromisedBy
 		if !deadline.After(ran) {
@@ -165,7 +166,8 @@ func (a action) Goal(ctx context.Context, iv gate.Intervention) (string, time.Ti
 }
 
 // Reached says whether the order read as the goal wants: a courier again (assigned, picked up or
-// delivered) after an unassignment, delivered after an assignment.
+// delivered) after an unassignment, delivered after an assignment. The goal is a point-in-time
+// check at the deadline: an order reassigned and then cancelled before it reads as missed.
 func (a action) Reached(_ gate.Intervention, seen gate.Observed) bool {
 	switch a.kind {
 	case UnassignKind:
