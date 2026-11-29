@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 from aag.ports.types import Spec, Task
+from aag.runtime import figures
 from aag.runtime.tools import wrap_untrusted
 
 FORMAT = (
@@ -17,7 +18,8 @@ FORMAT = (
 
 def system(spec: Spec) -> str:
     kinds = ", ".join(_kind_description(spec, kind) for kind in spec.kinds) or "none"
-    return f"{spec.system.strip()}\n\nKinds you may propose: {kinds}.\n\n{FORMAT}"
+    rules = f"\n\n{figures.RULES}" if spec.figures is not None else ""
+    return f"{spec.system.strip()}\n\nKinds you may propose: {kinds}.\n\n{FORMAT}{rules}"
 
 
 def _kind_description(spec: Spec, kind: str) -> str:

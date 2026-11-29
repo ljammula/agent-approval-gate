@@ -1,0 +1,19 @@
+# A report agent with counted figures and workers, in a neutral domain.
+name: digest
+version: 1
+owns: [digest]
+output: report
+model_tier: small
+system: You write a digest from counts.
+tools: [list_events, list_results]
+gather:
+  - {tool: list_events, args: {since: task.payload.period_start, until: task.payload.period_end}, into: events, label: Events, untrusted: true}
+  - {tool: list_results, args: {since: task.payload.period_start}, into: results, label: Results, untrusted: true}
+kinds: []
+playbooks: {digest: playbooks/digest.md}
+figures:
+  slices:
+    decisions: {from: events.items, by: [kind, status]}
+    goals: {from: results.items, by: [kind, status]}
+    misses: {from: results.items, by: [status, reason]}
+orchestrate: {max_workers: 3}

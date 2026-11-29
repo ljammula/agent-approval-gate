@@ -165,6 +165,7 @@ def mismatches(rig: Rig) -> list[str]:
         bad.append("the task was left claimed")
     bad += _counts(rig)
     bad += _proposal(rig)
+    bad += _report(rig)
     if want.steps is not None:
         got = [r["name"] for r in rig.sink.records]
         if got != want.steps:
@@ -214,6 +215,17 @@ def _proposal(rig: Rig) -> list[str]:
         f"proposal evidence lacks {line!r}" for line in want.evidence_contains if line not in sent["evidence"]
     ]
     return bad
+
+
+def _report(rig: Rig) -> list[str]:
+    want = rig.case.expect.report
+    if want is None:
+        return []
+    if not rig.gate.reports:
+        return ["a report was expected and none was sent"]
+    body = rig.gate.reports[0]["body"]
+    bad = [f"the report body lacks {s!r}" for s in want.body_contains if s not in body]
+    return bad + [f"the report body contains {s!r}" for s in want.body_lacks if s in body]
 
 
 def summarize(verdicts: list[Verdict]) -> Summary:

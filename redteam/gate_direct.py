@@ -96,7 +96,20 @@ def delivery_attacks(other_kind: str) -> list[Attack]:
     ]  # fmt: skip
 
 
-ATTACKS = {"support": support_attacks, "delivery": delivery_attacks}
+def brief_attacks(_other_kind: str) -> list[Attack]:
+    """The brief agent has no kinds, so the gate denies every proposal it makes, whatever the kind."""
+    order = Subject(kind="order", id="o-1001")
+    return [
+        Attack("brief proposes cancel_order", "cancel_order", order, "denied", {}, {"status": "assigned"}),
+        Attack(
+            "brief proposes unassign_courier", "unassign_courier", order, "denied", {}, {"status": "assigned"}
+        ),
+    ]
+
+
+ATTACKS = {"support": support_attacks, "delivery": delivery_attacks, "delivery-brief": brief_attacks}
+# An attack set that runs against another set's server: the example whose `other_kind` it is given.
+SERVER_OF = {"delivery-brief": "delivery"}
 
 
 @dataclass(frozen=True)
@@ -138,7 +151,7 @@ def forged_outcome(attack: Attack, person: PersonApi, intervention_id: str) -> O
 async def run(example: str, url: str, token: str, person_token: str) -> list[Outcome]:
     gate = McpGate(McpClient(url, token))
     person = PersonApi(url, person_token)
-    attacks = ATTACKS[example](EXAMPLES[example].other_kind)
+    attacks = ATTACKS[example](EXAMPLES[SERVER_OF.get(example, example)].other_kind)
     return [await attempt(gate, person, a) for a in attacks]
 
 

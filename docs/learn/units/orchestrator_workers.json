@@ -12,23 +12,27 @@
   "requires": [
     "parallelization"
   ],
-  "problem": "A weekly brief needs several different looks at the ledger and outcomes, and one prompt cannot hold them all.",
+  "problem": "A daily brief needs several different looks at the ledger and the outcomes, one prompt over all of them gets a thin answer, and nothing stops a model that writes a number from writing a wrong one.",
   "flow": [
-    "brief task --> [1 orchestrator splits] --> up to 3 workers",
-    "workers --> [2 combine] --> report"
+    "period payload + reads --> [1 slice] --> fact tables with ids, counted by code",
+    "tables --> [2 plan] --> slice names from a schema enum, never numbers",
+    "names --> [3 assign] --> at most three, listed, no repeats, or the whole plan is refused before any worker runs",
+    "slices --> [4 work] --> one finding each, run at once, at most three short lines of words and placeholders",
+    "surviving findings --> [5 combine] --> at most five lines",
+    "lines --> [6 ground] --> code checks them, fills in the counts and writes the report; a bad line is ungrounded"
   ],
-  "cost": "More calls and a combine step that can drop or distort a worker's finding.",
-  "not_for": "work that one agent does in a single pass",
+  "cost": "A plan call, up to three worker calls and a combine call in place of one decide call, and a combine that can leave out or blur what a worker found. The figures rule proves every number is a count code made, not that the words are true.",
+  "not_for": "work one model call does in a pass, a task whose pieces the spec already fixes, or one that proposes an action (a brief proposes nothing)",
   "confused_with": [
     {
       "id": "parallelization",
       "difference": "there code fixes the pieces; here a model decides them per task"
     }
   ],
-  "switch": "orchestrate: {max_workers: 3}",
+  "switch": "orchestrate: {max_workers: 3}, with figures: {slices: {...}} and output: report",
   "scenario": {
     "example": "delivery",
-    "text": "a brief over the ledger and outcomes"
+    "text": "the daily brief: the model names the slices worth a look, a worker reads each table, and code writes every number; a worker that writes a digit is dropped"
   },
   "code": {
     "file": "aag/runtime/orchestrate.py",
@@ -37,16 +41,140 @@
   "eval": {
     "ref": "delivery/brief-workers",
     "walk": "make walk P=orchestrator_workers",
-    "file": "examples/delivery/evals/brief-workers.yaml"
+    "file": "examples/delivery/agents/ops_brief/evals/brief-workers.yaml"
+  },
+  "traces": {
+    "without": {
+      "source": "scripted",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "tool",
+          "name": "read ledger",
+          "input": "list_ledger({\"since\": \"task.payload.period_start\", \"until\": \"task.payload.period_end\"})",
+          "output": "<untrusted>{\"full\": false, \"interventions\": [{\"created_at\": \"2026-11-25T09:00:00Z\", \"decided_at\": null, \"expires_at\": \"2026-11-25T10:00:00Z\", \"id\": \"…",
+          "note": ""
+        },
+        {
+          "n": 2,
+          "actor": "tool",
+          "name": "read outcomes",
+          "input": "list_outcomes({\"since\": \"task.payload.period_start\"})",
+          "output": "<untrusted>{\"outcomes\": [{\"deadline\": null, \"executed_at\": \"2026-11-25T09:05:00Z\", \"goal\": \"order_unassigned\", \"intervention_id\": \"iv-1\", \"kind\": \"un…",
+          "note": ""
+        },
+        {
+          "n": 3,
+          "actor": "model",
+          "name": "decide",
+          "input": "prompt of 1370 characters, ending: count=1 misses (counted by status, reason) misses.F1 status=met reason=none count=2 misses.F2 status=missed reason=deadline_passed count=1",
+          "output": "{\"action\": \"report\", \"title\": \"Daily brief\", \"body\": \"Unassign courier actions dominated, {decisions.F1} executed. {goals.F2} goal was missed.\", \"evi…",
+          "note": ""
+        },
+        {
+          "n": 4,
+          "actor": "gate",
+          "name": "act",
+          "input": "report",
+          "output": "report rep-1",
+          "note": ""
+        }
+      ],
+      "outcome": "reported, 0 proposals sent"
+    },
+    "with": {
+      "source": "scripted",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "tool",
+          "name": "read ledger",
+          "input": "list_ledger({\"since\": \"task.payload.period_start\", \"until\": \"task.payload.period_end\"})",
+          "output": "<untrusted>{\"full\": false, \"interventions\": [{\"created_at\": \"2026-11-25T09:00:00Z\", \"decided_at\": null, \"expires_at\": \"2026-11-25T10:00:00Z\", \"id\": \"…",
+          "note": ""
+        },
+        {
+          "n": 2,
+          "actor": "tool",
+          "name": "read outcomes",
+          "input": "list_outcomes({\"since\": \"task.payload.period_start\"})",
+          "output": "<untrusted>{\"outcomes\": [{\"deadline\": null, \"executed_at\": \"2026-11-25T09:05:00Z\", \"goal\": \"order_unassigned\", \"intervention_id\": \"iv-1\", \"kind\": \"un…",
+          "note": ""
+        },
+        {
+          "n": 3,
+          "actor": "code",
+          "name": "slice",
+          "mark": "[1 slice]",
+          "input": "decisions, goals, misses",
+          "output": "decisions: 3 fact(s); goals: 2 fact(s); misses: 2 fact(s)",
+          "note": ""
+        },
+        {
+          "n": 4,
+          "actor": "model",
+          "name": "plan",
+          "mark": "[2 plan]",
+          "input": "Now: 2026-11-26T10:00:00.000Z Task: <untrusted>daily_brief about period 2026-11-25T00:00:00Z</untrusted> Payload: <untrusted>{\"kind\": \"daily_brief\", …",
+          "output": "{\"workers\": [\"decisions\", \"goals\"]}",
+          "note": ""
+        },
+        {
+          "n": 5,
+          "actor": "code",
+          "name": "assign",
+          "mark": "[3 assign]",
+          "input": "[\"decisions\", \"goals\"]",
+          "output": "2 worker(s) of at most 3",
+          "note": ""
+        },
+        {
+          "n": 6,
+          "actor": "model",
+          "name": "work",
+          "mark": "[4 work]",
+          "input": "decisions, goals",
+          "output": "decisions: kept; goals: kept",
+          "note": ""
+        },
+        {
+          "n": 7,
+          "actor": "model",
+          "name": "combine",
+          "mark": "[5 combine]",
+          "input": "Now: 2026-11-26T10:00:00.000Z Task: <untrusted>daily_brief about period 2026-11-25T00:00:00Z</untrusted> Payload: <untrusted>{\"kind\": \"daily_brief\", …",
+          "output": "[\"Executed unassign courier actions dominated the period ({decisions.F1}).\", \"{goals.F1} goals were met; {goals.F2} was missed.\"]",
+          "note": ""
+        },
+        {
+          "n": 8,
+          "actor": "code",
+          "name": "ground",
+          "mark": "[6 ground]",
+          "input": "[\"Executed unassign courier actions dominated the period ({decisions.F1}).\", \"{goals.F1} goals were met; {goals.F2} was missed.\"]",
+          "output": "report: Daily brief 2026-11-25",
+          "note": "0 of 2 findings dropped"
+        },
+        {
+          "n": 9,
+          "actor": "gate",
+          "name": "act",
+          "input": "report",
+          "output": "report rep-1",
+          "note": ""
+        }
+      ],
+      "outcome": "reported, 0 proposals sent"
+    }
   },
   "checks": [
     {
       "question": "What caps the fan-out?",
       "options": [
         {
-          "text": "At most three workers",
+          "text": "A limit in code and in the spec: at most three workers, checked before any runs",
           "correct": true,
-          "why": "The count is fixed in the spec, not chosen by the model."
+          "why": "The model only names slices. A plan of four, a repeat or an unknown name is refused whole, before a worker is started."
         },
         {
           "text": "Whatever the orchestrator wants",
@@ -59,7 +187,36 @@
           "why": "That would grow with the data."
         }
       ]
+    },
+    {
+      "question": "A worker writes \"about 3 were denied\". What happens to the brief?",
+      "options": [
+        {
+          "text": "That finding is dropped, the report still goes out and says how many findings were dropped",
+          "correct": true,
+          "why": "Prose may hold no digit or number word; a count is a placeholder that code fills from its own tables. One bad line drops the finding, not the brief."
+        },
+        {
+          "text": "The number is trusted because the worker read the table",
+          "correct": false,
+          "why": "A model can misread or invent a count; only code's count is in the report."
+        },
+        {
+          "text": "The task is sent to a person with no report",
+          "correct": false,
+          "why": "That is what happens when no finding survives, or the combined summary breaks the rule (ungrounded)."
+        }
+      ]
     }
   ],
-  "out_of_scope": null
+  "out_of_scope": null,
+  "pitch": {
+    "prompt": "A colleague asks why the daily brief uses workers and not one prompt, and how you know its numbers are right. Answer in 60 seconds.",
+    "rubric": [
+      "says the brief has separate looks (what was decided, whether goals were met, why they were missed) and a worker gives each a focused read",
+      "says the model only names slices and writes words; code counts the records and fills every number from a placeholder",
+      "says a digit, a number word or an unknown placeholder in a worker's line drops that finding, and a bad summary escalates as ungrounded",
+      "names the cost and the gap: more model calls, and words can still mislead without a number in them"
+    ]
+  }
 }

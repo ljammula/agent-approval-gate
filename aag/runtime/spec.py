@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +11,7 @@ from pydantic import ValidationError
 
 from aag.ports.tools import GATE_WRITE_TOOLS
 from aag.ports.types import Spec
+from aag.runtime import figures as figures_mod
 from aag.runtime.memory import LABEL as MEMORY_LABEL
 from aag.runtime.paths import lookup
 
@@ -66,6 +68,8 @@ def check(spec: Spec) -> None:
     _check_retrieve(spec)
     _check_vote(spec)
     _check_investigate(spec)
+    _check_orchestrate(spec)
+    _check_figures(spec)
     _check_expect(spec)
     unknown_kind_args = sorted(set(spec.kind_args) - set(spec.kinds))
     if unknown_kind_args:
@@ -197,6 +201,44 @@ def _check_investigate(spec: Spec) -> None:
         taken.add(item.into)
         labels.add(item.label)
         _check_investigate_args(where, item.args, gathered)
+
+
+def _check_figures(spec: Spec) -> None:
+    figs = spec.figures
+    if figs is None:
+        return
+    if spec.output != "report":
+        raise SpecError("figures", "figures count the facts of a report; the spec must have output: report")
+    gathered = {step.into for step in spec.gather}
+    for name, item in figs.slices.items():
+        where = f"figures.slices.{name}"
+        if re.fullmatch(r"[a-z][a-z_]*", name) is None:
+            raise SpecError(where, "a slice name is lowercase letters and underscores")
+        if item.source.split(".")[0] not in gathered:
+            raise SpecError(
+                f"{where}.from", f"{item.source!r} does not start at a gathered name ({sorted(gathered)})"
+            )
+        for field in item.by:
+            if field not in figures_mod.ALLOWED_BY:
+                raise SpecError(
+                    f"{where}.by",
+                    f"{field!r} is not a field a table may group by {list(figures_mod.ALLOWED_BY)}",
+                )
+        if len(set(item.by)) != len(item.by):
+            raise SpecError(f"{where}.by", "a field is listed twice")
+
+
+def _check_orchestrate(spec: Spec) -> None:
+    if spec.orchestrate is None:
+        return
+    if spec.output != "report":
+        raise SpecError("orchestrate", "workers write a report; the spec must have output: report")
+    if spec.kinds:
+        raise SpecError(
+            "kinds", "an orchestrating agent writes a report and proposes nothing: kinds must be empty"
+        )
+    if spec.figures is None:
+        raise SpecError("orchestrate", "the workers need `figures` to say what they may state")
 
 
 def _check_investigate_args(where: str, args: dict[str, str], gathered: set[str]) -> None:

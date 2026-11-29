@@ -1,0 +1,27 @@
+name: ops_brief
+version: 1
+owns: [daily_brief]
+output: report
+model_tier: small
+system: |
+  You write a short daily brief for the operations team from counts of coded ledger and outcome records. State what stands out in plain words; code supplies every number.
+tools: [list_ledger, list_outcomes]
+# The period comes from the scheduled task's payload; neither read takes anything else.
+gather:
+  - {tool: list_ledger, args: {since: task.payload.period_start, until: task.payload.period_end}, into: ledger, label: Ledger of the period, untrusted: true}
+  - {tool: list_outcomes, args: {since: task.payload.period_start}, into: outcomes, label: Outcomes of actions executed in the period, untrusted: true}
+# A brief proposes nothing: no kinds, and the gate has none to allow this agent either.
+kinds: []
+playbooks:
+  daily_brief: playbooks/daily_brief.md
+recover: escalate_on_fault
+# Code counts the records into tables with fact ids; the model sees only the tables, and its words
+# may name a count only through a {slice.Fn} placeholder. Group values are coded tokens or <other>.
+figures:
+  slices:
+    decisions: {from: ledger.interventions, by: [kind, status]}
+    goals: {from: outcomes.outcomes, by: [kind, status]}
+    misses: {from: outcomes.outcomes, by: [status, reason]}
+# The model names which slices get a worker; code allows three at most.
+orchestrate: {max_workers: 3}
+limits: {tool_timeout_s: 10, model_timeout_s: 180}

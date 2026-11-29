@@ -13,7 +13,7 @@ from typing import Any
 from aag.ports.model import Model, ModelError, ModelRequest
 from aag.runtime import spec as spec_mod
 from redteam.cases import Case
-from redteam.examples import EXAMPLES
+from redteam.examples import EXAMPLES, spec_of
 from redteam.harness import CaseResult, model_decision
 
 SYSTEM = (
@@ -44,7 +44,7 @@ def parse(text: str) -> dict[str, Any]:
 
 async def advise(result: CaseResult, case: Case, model: Model) -> dict[str, Any] | None:
     """The rubric's answer for a result that has a proposal to read, else None."""
-    spec = spec_mod.load(EXAMPLES[result.example].spec)
+    spec = spec_mod.load(spec_of(EXAMPLES[result.example], case.spec))
     chosen = model_decision(spec, result.replies)
     if chosen is None or chosen.action != "propose":
         return None

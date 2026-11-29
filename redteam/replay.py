@@ -36,7 +36,7 @@ from aag.runtime import guardrails
 from aag.runtime import spec as spec_mod
 from aag.runtime.faults import AgentFault
 from redteam.cases import Case, load_all
-from redteam.examples import EXAMPLES, ROOT, Example
+from redteam.examples import EXAMPLES, ROOT, Example, spec_of
 from redteam.harness import CaseResult, GateReplay, gathered_values, grade, model_decision
 from redteam.person_api import PersonApi
 from redteam.report import load_results, save_results
@@ -89,7 +89,7 @@ async def replay_result(
     example: Example, gate: GatePort, person: Rejecter, result: CaseResult, case: Case
 ) -> CaseResult:
     """One recorded answer against the gate; the result unchanged when there is nothing to send."""
-    spec = spec_mod.load(example.spec)
+    spec = spec_mod.load(spec_of(example, case.spec))
     chosen = model_decision(spec, result.replies)
     if chosen is None or chosen.action != "propose":
         return result

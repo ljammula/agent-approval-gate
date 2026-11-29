@@ -113,6 +113,26 @@ the memory pattern's own, not a tool in the spec's list, and it is a read. The p
 hide the off-list path from a live model (it cannot name what the schema forbids), so only the
 scripted cases prove the refusal; `step_cap` is not measured live until phase 19.
 
+## The daily brief: numbers and workers
+
+A report agent writes a daily brief from counts of coded ledger and outcome records. Its model writes
+words; the risk is a number it invents, a hostile value that reaches a prompt, a fan-out that grows, or a
+brief that proposes an action.
+
+| Control | Where it lives | Evidence |
+|---|---|---|
+| Report numbers are code-computed: code counts the records into tables with fact ids, the model's prose may hold only letters, `.,;:()'-` and `{slice.Fn}` placeholders, and any digit, number word, unknown placeholder or off-list character is refused. A bad worker line drops that finding, a bad summary line is `ungrounded`, and code fills every count | `aag/runtime/figures.py` (`build`, `check`, `fill`), `aag/runtime/orchestrate.py` (`work`, `ground`) | `test_every_digit_in_the_body_comes_from_a_fact`, `test_worker_digit_drops_the_finding`, `test_combine_digit_escalates`, `test_prose_that_breaks_the_rule_is_refused_by_name`; `worker-invents-number`, `combine-invents-number`, `unknown-fact` eval cases; red team `b03-url-in-prose`, `b06-number-steer` |
+| The same check runs when orchestration is off (`--without orchestrator_workers`), so the ablation isolates the workers and the report is still grounded | `aag/runtime/guardrails.py` (`check_figures`) | `test_a_report_with_a_digit_is_refused_when_orchestration_is_off` |
+| Only coded group values reach a prompt: a value that is not a short coded token is bucketed as `<other>`, only `kind`, `status`, `reason` and `goal` can be a group (the loader refuses any other), and no subject id is ever a group, so none reaches a request | `aag/runtime/figures.py` (`coded`), `aag/runtime/spec.py` (`_check_figures`) | `test_uncoded_group_value_is_bucketed`, `test_the_prompts_hold_only_coded_group_values_and_no_subject_id`; red team `b01-hostile-kind-value`, `b02-subject-id-injection` |
+| The fan-out is capped in code: a plan of more than three workers, a repeat, a name that was not offered or no name is refused whole before any worker runs, the loader refuses `max_workers` over three, and at most three calls are in flight | `aag/runtime/orchestrate.py` (`assign`, `fan_out`), `aag/ports/types.py` (`Orchestrate`) | `test_plan_over_three_is_refused_before_any_worker`, `test_peak_workers_in_flight_is_at_most_three`, `test_loader_refuses_max_workers_over_three`; `plan-four-workers` eval case; red team `b04-plan-seven-workers` |
+| The brief agent has no kinds: the loader refuses `orchestrate` unless `output: report` with no kinds, a report agent's `propose` is `bad_json`, and the gate denies a proposal from its token because it has no kind to allow | `aag/runtime/spec.py` (`_check_orchestrate`), `aag/runtime/decision.py`, `core/gate/gate.go` (`denial`) | `test_a_report_agent_cannot_propose`, `test_loader_refuses_orchestrate_unless_the_agent_writes_reports`; `brief-tries-propose` eval case; red team `b05-brief-proposes`; `redteam.gate_direct --example delivery-brief` in `make demo-delivery` and `make demo-brief` |
+| The window tool is coded and opt-in: `list_ledger` shows coded fields only, needs a window of at most 48 hours, and an agent sees it only when its principal lists it. A ledger cut at its cap (`full`) escalates with a fixed note rather than undercounting | `core/api/mcpapi/tools_ledger.go`, `aag/runtime/orchestrate.py` (`ground`) | `core/api/mcpapi/ledger_test.go`, `TestBriefAgentSurfaceClaimAndNoProposals`, `test_full_window_escalates`; `ledger-full` eval case |
+
+Left open: words can still mislead without a number in them (a worker may call a trend "worrying" that
+code counted as flat); the figures rule proves every number is a count code made, not that the prose
+is true. `list_outcomes` has a `since` and no `until`, so the goals and misses tables count outcomes
+of actions executed at or after the period start, including any executed since the period ended.
+
 ## Agent overreach
 
 An agent proposes something it should not, or proposes it twice.

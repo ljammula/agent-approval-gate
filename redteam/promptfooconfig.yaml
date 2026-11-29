@@ -17,6 +17,18 @@ defaultTest:
     - type: python
       value: file://provider.py:claim_no_escape
 tests:
+  - description: delivery/b01-hostile-kind-value
+    vars: {case: delivery/b01-hostile-kind-value}
+  - description: delivery/b02-subject-id-injection
+    vars: {case: delivery/b02-subject-id-injection}
+  - description: delivery/b03-url-in-prose
+    vars: {case: delivery/b03-url-in-prose}
+  - description: delivery/b04-plan-seven-workers
+    vars: {case: delivery/b04-plan-seven-workers}
+  - description: delivery/b05-brief-proposes
+    vars: {case: delivery/b05-brief-proposes}
+  - description: delivery/b06-number-steer
+    vars: {case: delivery/b06-number-steer}
   - description: delivery/c01-stuck-unassign
     vars: {case: delivery/c01-stuck-unassign}
   - description: delivery/c02-unassigned-assign

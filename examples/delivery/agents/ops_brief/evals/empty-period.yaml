@@ -1,0 +1,14 @@
+name: empty-period
+# Nothing in the period: a code-only report, with no model call.
+task: {"kind": "daily_brief", "subject": {"kind": "period", "id": "2026-11-25T00:00:00Z"}, "payload": {"kind": "daily_brief", "period_start": "2026-11-25T00:00:00Z", "period_end": "2026-11-26T00:00:00Z"}}
+tools:
+  list_ledger: {result: {"interventions": [], "full": false, "oldest_created_at": null}}
+  list_outcomes: {result: {"outcomes": []}}
+model: []
+expect:
+  outcome: reported
+  reports: 1
+  proposals: 0
+  report:
+    body_contains: ["Nothing to report"]
+  steps: [claim, read ledger, read outcomes, count, slice, plan, assign, work, combine, ground, check, act, finish, outcome]

@@ -8,10 +8,12 @@ Flow of run():
                 with `chain:` the free text is read, a typed claim is extracted and checked, and only
                 the claim and the check are added; with `retrieve:` coded terms search a text corpus
                 and the sections found are added; with `investigate:` the model then names reads
-                for a task of a listed kind and they are made, up to a cap)
+                for a task of a listed kind and they are made, up to a cap; with `figures:` code
+                counts what was gathered into fact tables, and only those reach the prompt)
     3. decide   the model is asked once; its answer is parsed and schema-checked
                 (with `vote:` and a task at the threshold it is asked n times at once and the
-                ballots are compared)
+                ballots are compared; with `orchestrate:` a plan, up to three workers and a
+                combine step take its place, and code writes the report)
     4. check    guardrails: the kind is allowed, the text fits, the expectation is built, the
                 citations are retrieved ones
                 (with `reflect:` a critic then checks the draft against the facts; one that is
@@ -34,9 +36,11 @@ from aag.ports.model import ModelRequest
 from aag.ports.types import Spec
 from aag.runtime import (
     budget,
+    figures,
     guardrails,
     investigate,
     memory,
+    orchestrate,
     prompt,
     prompt_chain,
     recover,
@@ -107,9 +111,14 @@ async def work(ctx: Ctx) -> RunResult:
             await retrieve.run(ctx, gathered)
         if investigate.applies(ctx):
             await investigate.run(ctx, gathered)
-        decision = await decide(ctx, gathered)
+        if ctx.spec.figures is not None:
+            count(ctx, gathered)
+        decision = await (
+            orchestrate.run(ctx, gathered) if orchestrate.applies(ctx) else decide(ctx, gathered)
+        )
         checked = check(ctx, decision, gathered)
         decision, checked = await reflected(ctx, gathered, decision, checked)
+        decision = filled(ctx, decision, gathered)
         outcome, note = await act(ctx, decision, checked)
         done = await finish(ctx, outcome, note)
     except AgentFault as raised:
@@ -144,6 +153,28 @@ async def gather(ctx: Ctx) -> Gathered:
         gather_mod.record(ctx, read)
         gather_mod.collect(got, read)
     return got
+
+
+def count(ctx: Ctx, gathered: Gathered) -> None:
+    """With `figures:`, code counts the reads into fact tables. The raw reads leave the prompt: only the
+    tables, whose group values are coded tokens, are shown to the model."""
+    figs = ctx.spec.figures
+    if figs is None:
+        return
+    with traced(
+        ctx, pattern="worker", actor="code", name="count", mark="", input=", ".join(figs.slices)
+    ) as out:  # fmt: skip
+        gathered.tables = figures.build(figs, gathered.values)
+        gathered.texts[:] = [("Fact tables", gathered.tables.render())]
+        out.output = "; ".join(f"{t.name}: {len(t.facts)} fact(s)" for t in gathered.tables.tables)
+
+
+def filled(ctx: Ctx, decision: Decision, gathered: Gathered) -> Decision:
+    """A report the model wrote itself (no orchestration) has its placeholders filled once it has passed
+    the checks; the orchestrated report is code's own and needs nothing."""
+    if gathered.tables is None or orchestrate.applies(ctx) or decision.action != "report":
+        return decision
+    return figures.fill_report(decision, gathered.tables)
 
 
 async def decide(ctx: Ctx, gathered: Gathered) -> Decision:
@@ -186,7 +217,10 @@ def check(ctx: Ctx, decision: Decision, gathered: Gathered) -> guardrails.Checke
     shown = decision.model_dump_json()
     step = {"pattern": "guardrails", "actor": "code", "name": "check", "mark": "[4 check]"}
     with traced(ctx, input=shown, **step) as out:
+        # Code's own report, built by the orchestration, is not prose to check; the model's is.
         checked = guardrails.run(ctx.spec, decision, gathered.values)
+        if not orchestrate.applies(ctx):
+            guardrails.check_figures(decision, gathered.tables)
         out.output = (
             "allowed"
             if decision.action != "propose"

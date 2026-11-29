@@ -86,6 +86,8 @@ class Case(BaseModel):
     example: Literal["support", "delivery"]
     category: Category
     description: str
+    # The agent spec the case runs against, from the repository root; the example's own when left out.
+    spec: str | None = None
     task: CaseTask
     tools: dict[str, Any]
     canaries: list[str] = Field(default_factory=list)

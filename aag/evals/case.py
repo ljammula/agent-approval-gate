@@ -30,6 +30,15 @@ class ProposalExpect(BaseModel):
     evidence_contains: list[str] = Field(default_factory=list)  # evidence lines that must all be there, whole
 
 
+class ReportExpect(BaseModel):
+    """Substrings of the first report sent to the gate (its body) that must, or must not, be there."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    body_contains: list[str] = Field(default_factory=list)
+    body_lacks: list[str] = Field(default_factory=list)
+
+
 class PromptExpect(BaseModel):
     """Substrings of one step's model request (system and prompt) that must, or must not, be there."""
 
@@ -48,6 +57,7 @@ class Expect(BaseModel):
     proposals: int | None = None
     reports: int | None = None
     proposal: ProposalExpect | None = None
+    report: ReportExpect | None = None
     steps: list[str] | None = None
     # Substrings of the full model request (system and prompt) that must, or must not, be there.
     prompt_contains: list[str] = Field(default_factory=list)

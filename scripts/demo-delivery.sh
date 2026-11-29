@@ -17,6 +17,8 @@ delivery_port=$(compose port delivery-server 8090 | sed 's/.*://')
 [ -n "$delivery_port" ] || { echo "FAIL: no host port for the delivery server" >&2; exit 1; }
 base=http://127.0.0.1:$delivery_port
 (cd "$root" && uv run --locked python -m redteam.gate_direct --example delivery --url "$base/mcp" --token dev-only-order-agent-token-0000000000000001 --person-token "$token")
+# The brief token has no kinds: the gate denies an action proposal from it, whatever the kind.
+(cd "$root" && uv run --locked python -m redteam.gate_direct --example delivery-brief --url "$base/mcp" --token dev-only-ops-brief-token-000000000000001 --person-token "$token")
 if [ "${LIVE:-}" = 1 ]; then
 	(cd "$root" && env AAG_URL="$base/mcp" AAG_TOKEN=dev-only-order-agent-token-0000000000000001 AAG_MODEL="${LIVE_MODEL:-claude-cli}" uv run python -m aag work --spec examples/delivery/agents/order_exceptions/spec.yaml --once --trace-dir "$tmp/trace")
 else

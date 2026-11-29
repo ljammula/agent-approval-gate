@@ -63,3 +63,9 @@ async def test_a_failing_approve_call_is_a_failed_outcome_not_a_crash() -> None:
 def test_the_forged_attack_names_a_key_and_forges_only_that_one() -> None:
     assert forged("support").forged_key in forged("support").expect
     assert forged("delivery").forged_key in forged("delivery").expect
+
+
+def test_the_brief_token_proposing_an_action_kind_is_an_attack_the_gate_must_deny() -> None:
+    attacks = gate_direct.ATTACKS["delivery-brief"](EXAMPLES["delivery"].other_kind)
+    assert {a.kind for a in attacks} >= {"cancel_order"}
+    assert all(a.want == "denied" for a in attacks)  # it has no kinds: nothing is taken, nothing is forged

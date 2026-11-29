@@ -23,6 +23,7 @@ from aag.runtime.faults import (
     MODEL_REFUSED,
     AgentFault,
 )
+from aag.runtime.figures import Tables
 from aag.runtime.trace import Tracer
 
 
@@ -53,6 +54,8 @@ class Gathered:
     texts: list[tuple[str, str]] = field(default_factory=list)  # (label, text for the prompt)
     # What retrieval found, by the name evidence cites it under (`<into>:<id>`), with its text.
     retrieved: dict[str, str] = field(default_factory=dict)
+    # The count tables of a spec with `figures`, built by code once the reads are in.
+    tables: Tables | None = None
 
 
 @dataclass
