@@ -124,6 +124,10 @@ func a2aRoutes(m Module, ledger a2aapi.Ledger, a auth.Authenticator) (rpc, card 
 	if m.Inbox == nil {
 		return nil, nil, nil
 	}
+	// An inbox that wants the ledger (to count a principal's undecided filings) gets the gate's.
+	if b, ok := m.Inbox.(interface{ BindLedger(a2aapi.Ledger) }); ok {
+		b.BindLedger(ledger)
+	}
 	srv, err := a2aapi.New(a2aapi.Deps{Inbox: m.Inbox, Ledger: ledger, Card: m.Card})
 	if err != nil {
 		return nil, nil, err

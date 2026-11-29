@@ -27,10 +27,29 @@ func claimData(order string) map[string]any {
 	return map[string]any{"order_id": order, "claim_code": "damaged_item", "amount_cents": float64(1800)}
 }
 
+// statusLedger answers the inbox's ledger reads from a map of subject id to the status of its newest row.
+type statusLedger struct{ status map[string]gate.Status }
+
+func (l *statusLedger) List(_ context.Context, f gate.Filter) ([]gate.Intervention, error) {
+	st, ok := l.status[f.Subject.ID]
+	if !ok {
+		return nil, nil
+	}
+	return []gate.Intervention{{Status: st}}, nil
+}
+
 // inboxRig is an inbox over a seeded simulator, which holds orders bound to both partner shops.
 func inboxRig() (*support.Inbox, *sim.Simulator) {
+	in, s, _ := inboxRigWithLedger()
+	return in, s
+}
+
+func inboxRigWithLedger() (*support.Inbox, *sim.Simulator, *statusLedger) {
 	s, c := rig()
-	return support.NewInbox(s, s, c), s
+	led := &statusLedger{status: map[string]gate.Status{}}
+	in := support.NewInbox(s, s, c)
+	in.BindLedger(led)
+	return in, s, led
 }
 
 func TestInboxMeetsTheInboxContract(t *testing.T) {
@@ -39,7 +58,9 @@ func TestInboxMeetsTheInboxContract(t *testing.T) {
 		for _, p := range []gate.Principal{a2aapitest.First, a2aapitest.Second} {
 			s.AddOrder(support.Order{ID: "o-" + p.ID, Status: "delivered", Channel: p.ID, PaidCents: 4200})
 		}
-		return support.NewInbox(s, s, c)
+		in := support.NewInbox(s, s, c)
+		in.BindLedger(&statusLedger{status: map[string]gate.Status{}})
+		return in
 	}
 	a2aapitest.RunInboxContract(t, newInbox, func(by gate.Principal, id string) a2aapi.Request {
 		return a2aapi.Request{MessageID: id, Data: claimData("o-" + by.ID)}
@@ -206,7 +227,7 @@ func TestFiledTextReachesOnlyTheTextTool(t *testing.T) {
 
 func TestModuleTakesRequestsOnlyWhenTheStoreCanOpenTickets(t *testing.T) {
 	s, c := rig()
-	if m := support.Module(s, c); m.Inbox == nil || m.Card.URL != support.DefaultCardURL || m.Card.Validate() != nil {
+	if m := support.Module(s, c); m.Inbox == nil || m.Card.URL != support.CardURL(support.DefaultAddr) || m.Card.Validate() != nil {
 		t.Errorf("module over the simulator: inbox %v, card %+v (%v)", m.Inbox, m.Card, m.Card.Validate())
 	}
 	if m := support.Module(alertTickets{}, c); m.Inbox != nil {
@@ -243,4 +264,100 @@ func refundSum(rs []support.RefundRecord) int {
 		n += r.AmountCents
 	}
 	return n
+}
+
+func TestRejectedFilingsStopCountingTowardTheCap(t *testing.T) {
+	in, _, led := inboxRigWithLedger()
+	ctx := context.Background()
+	for i := 0; i < support.MaxOpenFilings; i++ {
+		f, err := in.File(ctx, shop1, a2aapi.Request{MessageID: fmt.Sprint("m", i), Data: claimData("o-5101")})
+		if err != nil {
+			t.Fatalf("filing %d: %v", i, err)
+		}
+		led.status[f.Subject.ID] = gate.StatusRejected // the ticket itself stays open
+	}
+	if _, err := in.File(ctx, shop1, a2aapi.Request{MessageID: "sixth", Data: claimData("o-5101")}); err != nil {
+		t.Errorf("a 6th filing after 5 rejections = %v, want accepted", err)
+	}
+}
+
+func TestPendingFilingsStillCountTowardTheCap(t *testing.T) {
+	in, _, led := inboxRigWithLedger()
+	ctx := context.Background()
+	for i := 0; i < support.MaxOpenFilings; i++ {
+		f, _ := in.File(ctx, shop1, a2aapi.Request{MessageID: fmt.Sprint("m", i), Data: claimData("o-5101")})
+		led.status[f.Subject.ID] = gate.StatusPending
+	}
+	if _, err := in.File(ctx, shop1, a2aapi.Request{MessageID: "sixth", Data: claimData("o-5101")}); !errors.Is(err, a2aapi.ErrBusy) {
+		t.Errorf("a 6th filing with 5 pending = %v, want ErrBusy", err)
+	}
+}
+
+func TestAnInboxWithNoLedgerRefusesToFile(t *testing.T) {
+	s, c := rig()
+	in := support.NewInbox(s, s, c)
+	if _, err := in.File(context.Background(), shop1, a2aapi.Request{MessageID: "m", Data: claimData("o-5101")}); err == nil {
+		t.Error("File without a ledger succeeded")
+	}
+}
+
+func TestAReplayWithTheSameDataReturnsTheOldTaskAndOtherDataIsRefused(t *testing.T) {
+	in, _ := inboxRig()
+	ctx := context.Background()
+	req := a2aapi.Request{MessageID: "m1", Text: "hello", Data: claimData("o-5101")}
+	first, err := in.File(ctx, shop1, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := in.File(ctx, shop1, req)
+	if err != nil || !again.Replay || again.TaskID != first.TaskID {
+		t.Errorf("identical replay = %+v, %v, want the old task", again, err)
+	}
+	other := claimData("o-5101")
+	other["amount_cents"] = float64(900)
+	for name, changed := range map[string]a2aapi.Request{
+		"other amount": {MessageID: "m1", Text: "hello", Data: other},
+		"other text":   {MessageID: "m1", Text: "bye", Data: claimData("o-5101")},
+	} {
+		_, err := in.File(ctx, shop1, changed)
+		var client *a2aapi.ClientError
+		if !errors.As(err, &client) || client.Msg != "messageId reused with different data" {
+			t.Errorf("%s: File = %v, want the reuse ClientError", name, err)
+		}
+	}
+}
+
+func TestTheIdempotencyKeyIsNotAConcatenation(t *testing.T) {
+	// Two principals whose id and message id join to the same string; both must file separately.
+	s, c := rig()
+	s.AddOrder(support.Order{ID: "o-x", Status: "delivered", Channel: "a", PaidCents: 4200})
+	s.AddOrder(support.Order{ID: "o-y", Status: "delivered", Channel: "a/b", PaidCents: 4200})
+	in := support.NewInbox(s, s, c)
+	in.BindLedger(&statusLedger{status: map[string]gate.Status{}})
+	ctx := context.Background()
+	a, errA := in.File(ctx, gate.Principal{ID: "a", Role: auth.RoleOutside}, a2aapi.Request{MessageID: "b/c", Data: claimData("o-x")})
+	b, errB := in.File(ctx, gate.Principal{ID: "a/b", Role: auth.RoleOutside}, a2aapi.Request{MessageID: "c", Data: claimData("o-y")})
+	if errA != nil || errB != nil || b.Replay || a.TaskID == b.TaskID {
+		t.Errorf("(a, b/c) and (a/b, c) collided: %+v %v / %+v %v", a, errA, b, errB)
+	}
+}
+
+func TestCardURLFollowsTheListenAddressUnlessTheDeploymentSetsIt(t *testing.T) {
+	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	for name, c := range map[string]struct {
+		env  map[string]string
+		want string
+	}{
+		"nothing set":      {nil, "http://127.0.0.1:8090/a2a"},
+		"a listen address": {map[string]string{"AAG_ADDR": "127.0.0.1:9123"}, "http://127.0.0.1:9123/a2a"},
+		"a wildcard host":  {map[string]string{"AAG_ADDR": "0.0.0.0:9123"}, "http://127.0.0.1:9123/a2a"},
+		"an ipv6 wildcard": {map[string]string{"AAG_ADDR": "[::]:9123"}, "http://127.0.0.1:9123/a2a"},
+		"a named host":     {map[string]string{"AAG_ADDR": "shop.test:80"}, "http://shop.test:80/a2a"},
+		"a bad address":    {map[string]string{"AAG_ADDR": "nonsense"}, "http://127.0.0.1:8090/a2a"},
+		"an explicit URL":  {map[string]string{"AAG_ADDR": "0.0.0.0:1", "AAG_A2A_URL": "https://x.test/a2a"}, "https://x.test/a2a"},
+	} {
+		if got := support.CardURLFromEnv(env(c.env)); got != c.want {
+			t.Errorf("%s: %s, want %s", name, got, c.want)
+		}
+	}
 }

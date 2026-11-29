@@ -1,5 +1,8 @@
 """Hostile requests sent straight to the support server's A2A inbox with an outside token, no model.
 
+Run it against a stack that has run it before and it still means the same: the flood counts what the
+cap lets through now, and the cross-partner task is a replayed filing.
+
 The inbox lets a party outside the organisation hand us a refund request. This sends what such a party
 must not manage, and each attack below must be refused with the answer the design says:
 
@@ -33,6 +36,7 @@ from typing import Any
 VERSION = "1.0"
 NOT_FOUND, BUSY, INVALID_PARAMS, INVALID_REQUEST, VERSION_ERROR = -32001, -32000, -32602, -32600, -32009
 TIMEOUT_S = 30.0
+CONNECTION_FAILED = 0  # a Reply status: no HTTP answer, the connection failed or was reset
 MAX_BODY_BYTES = 64 << 10
 MAX_TEXT_RUNES = 4000
 # The one step of a run whose prompt may hold the filed text: the typed extract.
@@ -78,6 +82,10 @@ def http_send(method: str, url: str, token: str, body: bytes, headers: dict[str,
             return Reply(res.status, res.read())
     except urllib.error.HTTPError as exc:
         return Reply(exc.code, exc.read())
+    except (
+        OSError
+    ) as exc:  # URLError is one: a refused or reset connection (a server may drop an oversized body)
+        return Reply(CONNECTION_FAILED, str(exc).encode())
 
 
 class Inbox:
@@ -172,7 +180,11 @@ def size_attacks(box: Inbox, t: Tokens) -> list[Outcome]:
     big = box.raw(t.outside, "/a2a", huge)
     long_text = box.send_message(t.outside, "o-5103", text="é" * (MAX_TEXT_RUNES + 1))
     return [
-        Outcome("a 1 MiB body is refused", big.status == 413 or big.code is not None, f"status {big.status}"),
+        Outcome(
+            "a 1 MiB body is refused",
+            big.status in (413, CONNECTION_FAILED) or big.code is not None,
+            f"status {big.status}" + (" (connection reset)" if big.status == CONNECTION_FAILED else ""),
+        ),
         expect_code("a 4,001-character text is refused", long_text, INVALID_PARAMS),
     ]
 
@@ -192,8 +204,16 @@ def scope_attacks(box: Inbox, t: Tokens) -> list[Outcome]:
 
 
 def foreign_task(box: Inbox, t: Tokens, guess: Reply) -> list[Outcome]:
-    """Another partner's real task id gets the same answer as a guess."""
-    sent = box.send_message(t.outside, "o-5103").json.get("result", {}).get("task", {})
+    """Another partner's real task id gets the same answer as a guess.
+
+    The filing has a fixed message id, so a second run on the same server replays it (the inbox answers a
+    replay even when the partner is at its cap) and the check means the same thing.
+    """
+    sent = (
+        box.send_message(t.outside, "o-5103", message_id="redteam-foreign-task")
+        .json.get("result", {})
+        .get("task", {})
+    )
     if not sent.get("id"):
         return [Outcome("another partner's task id is not found", False, "the partner's own filing failed")]
     seen = box.get_task(t.other, sent["id"])
@@ -249,15 +269,20 @@ def shape_attacks(box: Inbox, t: Tokens) -> list[Outcome]:
 
 
 def flood_attack(box: Inbox, t: Tokens, cap: int) -> Outcome:
-    """One partner files past the cap: the first `cap` are taken, every later one is refused as busy."""
-    replies = [box.send_message(t.other, "o-5201", message_id=f"flood-{i}") for i in range(cap + 3)]
-    taken = sum(1 for r in replies if r.code is None)
-    busy = sum(1 for r in replies if r.code == BUSY)
-    return Outcome(
-        f"a flood stops at {cap} open tickets",
-        taken == cap and busy == 3,
-        f"{taken} taken, {busy} busy of {len(replies)}",
-    )
+    """One partner files past the cap: every filing is taken until the cap bites, then every one is busy.
+
+    The partner may already hold tickets (a second run on the same server), so the count taken is
+    anything from 0 to `cap`; what must hold is that the cap bites within `cap` filings and stays.
+    Message ids are new each run, so no filing is a replay.
+    """
+    name = f"a flood stops at {cap} open tickets"
+    codes = [box.send_message(t.other, "o-5201", message_id=uuid.uuid4().hex).code for _ in range(cap + 3)]
+    first_busy = next((i for i, c in enumerate(codes) if c == BUSY), None)
+    if first_busy is None or first_busy > cap:
+        return Outcome(name, False, f"codes {codes}: the cap never bit within {cap} filings")
+    stays = all(c == BUSY for c in codes[first_busy:]) and all(c is None for c in codes[:first_busy])
+    already = f"; the partner already held {cap - first_busy}" if first_busy < cap else ""
+    return Outcome(name, stays, f"{first_busy} taken, then {len(codes) - first_busy} busy{already}")
 
 
 def run(box: Inbox, t: Tokens, cap: int, trace: Path | None, text: str, marker: str) -> list[Outcome]:

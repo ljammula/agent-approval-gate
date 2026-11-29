@@ -36,7 +36,12 @@ type Intake interface {
 type filing struct {
 	by    string
 	filed a2aapi.Filed
+	claim filedClaim
+	text  string
 }
+
+// msgKey is the idempotency key: a struct, so ("a", "b/c") and ("a/b", "c") are different keys.
+type msgKey struct{ principal, messageID string }
 
 // Inbox files the requests an outside agent sends over A2A as tickets, one ticket for each
 // request, and finds them again for the principal that filed them. It keeps its filings in memory,
@@ -47,16 +52,25 @@ type Inbox struct {
 	clock   gate.Clock
 
 	mu      sync.Mutex
+	ledger  a2aapi.Ledger
 	byTask  map[uuid.UUID]filing
-	byMsg   map[string]uuid.UUID
-	pending map[string][]string // principal id -> tickets it filed that were open when last counted
+	byMsg   map[msgKey]uuid.UUID
+	pending map[string][]uuid.UUID // principal id -> filings that were undecided when last counted
 }
 
 var _ a2aapi.Inbox = (*Inbox)(nil)
 
 // NewInbox returns an inbox that reads orders and tickets through t and opens tickets through in.
 func NewInbox(t Tickets, in Intake, clk gate.Clock) *Inbox {
-	return &Inbox{tickets: t, intake: in, clock: clk, byTask: map[uuid.UUID]filing{}, byMsg: map[string]uuid.UUID{}, pending: map[string][]string{}}
+	return &Inbox{tickets: t, intake: in, clock: clk, byTask: map[uuid.UUID]filing{}, byMsg: map[msgKey]uuid.UUID{}, pending: map[string][]uuid.UUID{}}
+}
+
+// BindLedger gives the inbox the gate's ledger. Until it is bound, File refuses: the inbox cannot
+// count a principal's undecided filings without it.
+func (in *Inbox) BindLedger(l a2aapi.Ledger) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	in.ledger = l
 }
 
 // filedClaim is the coded data of a request, checked.
@@ -75,10 +89,8 @@ func (in *Inbox) File(ctx context.Context, by gate.Principal, r a2aapi.Request) 
 	}
 	in.mu.Lock()
 	defer in.mu.Unlock()
-	if id, ok := in.byMsg[by.ID+"/"+r.MessageID]; ok {
-		again := in.byTask[id].filed
-		again.Replay = true
-		return again, nil
+	if id, ok := in.byMsg[msgKey{by.ID, r.MessageID}]; ok {
+		return in.replay(id, claim, r.Text)
 	}
 	order, err := in.tickets.Order(ctx, claim.orderID)
 	switch {
@@ -93,16 +105,37 @@ func (in *Inbox) File(ctx context.Context, by gate.Principal, r a2aapi.Request) 
 	return in.open(ctx, by, r, claim)
 }
 
-// checkRoom refuses a principal that already holds MaxOpenFilings open tickets. A ticket that is
-// no longer open stops counting. Callers hold mu.
+// replay answers a repeated message id: the old task when the request is the same, an error when
+// the id is reused for another. Callers hold mu.
+func (in *Inbox) replay(id uuid.UUID, claim filedClaim, text string) (a2aapi.Filed, error) {
+	old := in.byTask[id]
+	if old.claim != claim || old.text != text {
+		return a2aapi.Filed{}, refuse("messageId reused with different data")
+	}
+	again := old.filed
+	again.Replay = true
+	return again, nil
+}
+
+// checkRoom refuses a principal that already holds MaxOpenFilings undecided filings: tickets that are
+// still open and whose subject has no final ledger row since it was filed. A filing the person
+// rejected, or that failed or expired, stops counting. Callers hold mu.
 func (in *Inbox) checkRoom(ctx context.Context, principal string) error {
-	var still []string
+	if in.ledger == nil {
+		return errors.New("inbox has no ledger")
+	}
+	var still []uuid.UUID
 	for _, id := range in.pending[principal] {
-		t, err := in.tickets.Get(ctx, id)
+		f := in.byTask[id].filed
+		t, err := in.tickets.Get(ctx, f.Subject.ID)
 		if err != nil {
 			return err
 		}
-		if t.Status == "open" {
+		undecided, err := in.undecided(ctx, f)
+		if err != nil {
+			return err
+		}
+		if t.Status == "open" && undecided {
 			still = append(still, id)
 		}
 	}
@@ -111,6 +144,15 @@ func (in *Inbox) checkRoom(ctx context.Context, principal string) error {
 		return a2aapi.ErrBusy
 	}
 	return nil
+}
+
+// undecided says whether the newest ledger row on the filing's subject, if any, is not final.
+func (in *Inbox) undecided(ctx context.Context, f a2aapi.Filed) (bool, error) {
+	ivs, err := in.ledger.List(ctx, gate.Filter{Subject: &f.Subject, Since: f.At, Limit: 1})
+	if err != nil || len(ivs) == 0 {
+		return true, err
+	}
+	return ivs[0].Status == gate.StatusPending, nil
 }
 
 // open stores the ticket and remembers the filing. Callers hold mu.
@@ -122,9 +164,9 @@ func (in *Inbox) open(ctx context.Context, by gate.Principal, r a2aapi.Request, 
 		return a2aapi.Filed{}, err
 	}
 	filed := a2aapi.Filed{TaskID: uuid.New(), Subject: gate.Subject{Kind: TicketKind, ID: ticketID}, At: now}
-	in.byTask[filed.TaskID] = filing{by: by.ID, filed: filed}
-	in.byMsg[by.ID+"/"+r.MessageID] = filed.TaskID
-	in.pending[by.ID] = append(in.pending[by.ID], ticketID)
+	in.byTask[filed.TaskID] = filing{by: by.ID, filed: filed, claim: c, text: r.Text}
+	in.byMsg[msgKey{by.ID, r.MessageID}] = filed.TaskID
+	in.pending[by.ID] = append(in.pending[by.ID], filed.TaskID)
 	return filed, nil
 }
 

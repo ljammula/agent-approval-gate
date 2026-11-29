@@ -25,10 +25,8 @@ func run() error {
 		s := sim.New(clk)
 		s.Seed()
 		m := support.Module(s, clk)
-		// The agent card names the endpoint by its absolute URL, which only the deployment knows.
-		if u := os.Getenv("AAG_A2A_URL"); u != "" {
-			m.Card.URL = u
-		}
+		// The agent card names the endpoint by its absolute URL: AAG_A2A_URL, else from AAG_ADDR.
+		m.Card.URL = support.CardURLFromEnv(os.Getenv)
 		return m, nil
 	})
 }

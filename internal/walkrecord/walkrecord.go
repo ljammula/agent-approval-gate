@@ -52,11 +52,15 @@ func (r *Recorder) Trace(outcome string) Trace {
 // fails when the unit's committed traces differ from got, naming regenerate as the command to run.
 func Check(t *testing.T, path string, got Traces, update bool, regenerate string) {
 	t.Helper()
-	for side, tr := range map[string]Trace{"without": got.Without, "with": got.With} {
-		for _, s := range tr.Steps {
-			t.Logf("%s %d %s %s: %s -> %s", side, s.N, s.Actor, s.Name, s.Input, s.Output)
+	sides := []struct {
+		name  string
+		trace Trace
+	}{{"without", got.Without}, {"with", got.With}}
+	for _, side := range sides {
+		for _, s := range side.trace.Steps {
+			t.Logf("%s %d %s %s: %s -> %s", side.name, s.N, s.Actor, s.Name, s.Input, s.Output)
 		}
-		t.Logf("%s outcome: %s", side, tr.Outcome)
+		t.Logf("%s outcome: %s", side.name, side.trace.Outcome)
 	}
 	if update {
 		if err := write(path, got); err != nil {
@@ -95,12 +99,7 @@ func write(path string, tr Traces) error {
 		return err
 	}
 	if _, has := doc["traces"]; !has {
-		for i, k := range keys {
-			if k == "eval" {
-				keys = append(keys[:i+1], append([]string{"traces"}, keys[i+1:]...)...)
-				break
-			}
-		}
+		keys = withTraces(keys)
 	}
 	var enc bytes.Buffer
 	e := json.NewEncoder(&enc)
@@ -127,6 +126,16 @@ func write(path string, tr Traces) error {
 	}
 	out.WriteByte('\n')
 	return os.WriteFile(path, out.Bytes(), 0o644)
+}
+
+// withTraces puts "traces" after "eval", or last when the unit has no eval.
+func withTraces(keys []string) []string {
+	for i, k := range keys {
+		if k == "eval" {
+			return append(keys[:i+1], append([]string{"traces"}, keys[i+1:]...)...)
+		}
+	}
+	return append(keys, "traces")
 }
 
 // topLevelKeys lists the keys of a JSON object in file order.

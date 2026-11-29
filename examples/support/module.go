@@ -1,6 +1,8 @@
 package support
 
 import (
+	"net"
+
 	"github.com/ljammula/agent-approval-gate/core/api/a2aapi"
 	"github.com/ljammula/agent-approval-gate/core/app"
 	"github.com/ljammula/agent-approval-gate/core/gate"
@@ -9,9 +11,33 @@ import (
 
 const AgentID = "ticket-triage"
 
-// DefaultCardURL is where the agent card says POST /a2a is: the dev server's default address. A
-// deployment sets Module.Card.URL to its own absolute URL.
-const DefaultCardURL = "http://127.0.0.1:8090/a2a"
+// DefaultAddr is the listen address core/app's -addr and AAG_ADDR default to.
+const DefaultAddr = "127.0.0.1:8090"
+
+// CardURL is the absolute URL of POST /a2a for a server listening on addr. A wildcard or empty host
+// becomes the loopback address, since the card needs a host a client can dial.
+func CardURL(addr string) string {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return CardURL(DefaultAddr)
+	}
+	if ip := net.ParseIP(host); host == "" || (ip != nil && ip.IsUnspecified()) {
+		host = "127.0.0.1"
+	}
+	return "http://" + net.JoinHostPort(host, port) + "/a2a"
+}
+
+// CardURLFromEnv is the card's URL for a deployment: AAG_A2A_URL when set (a host port a container
+// maps, or a public name), else derived from AAG_ADDR, else from the default address.
+func CardURLFromEnv(env func(string) string) string {
+	if u := env("AAG_A2A_URL"); u != "" {
+		return u
+	}
+	if addr := env("AAG_ADDR"); addr != "" {
+		return CardURL(addr)
+	}
+	return CardURL(DefaultAddr)
+}
 
 // Module is the support business. When the store can open tickets (it implements Intake), the
 // module also takes requests from outside agents over A2A.
@@ -28,7 +54,7 @@ func card() a2aapi.Card {
 		Name:        "Support refund requests",
 		Description: "Takes a refund request for a delivered order from a partner's agent: an order id, a claim code and an amount, and optionally a short note. A person decides every refund; the request is never answered with a decision from this agent.",
 		Version:     "1",
-		URL:         DefaultCardURL,
+		URL:         CardURL(DefaultAddr),
 		Skills: []a2aapi.Skill{{
 			ID: "file_refund_request", Name: "File a refund request",
 			Description: "Send one data part {order_id, claim_code, amount_cents} and at most one text part. Poll the task: working while it waits for a person, then completed, rejected or failed.",

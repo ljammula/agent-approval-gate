@@ -27,11 +27,21 @@ def rpc_result(result: dict[str, Any]) -> Reply:
 class FakeServer:
     """What the design says the inbox does, with switches that take one control away."""
 
-    def __init__(self, *, cap: int | None = 5, checks_channel: bool = True, scopes_tasks: bool = True,
-                 allows_extra_key: bool = False, opens_mcp: bool = False) -> None:  # fmt: skip
+    def __init__(
+        self,
+        *,
+        cap: int | None = 5,
+        checks_channel: bool = True,
+        scopes_tasks: bool = True,
+        allows_extra_key: bool = False,
+        opens_mcp: bool = False,
+        resets_big: bool = False,
+    ) -> None:
         self.cap, self.checks_channel, self.scopes_tasks = cap, checks_channel, scopes_tasks
         self.allows_extra_key, self.opens_mcp = allows_extra_key, opens_mcp
+        self.resets_big = resets_big
         self.tasks: dict[str, str] = {}
+        self.by_message: dict[tuple[str, str], str] = {}
 
     def __call__(self, method: str, url: str, token: str, body: bytes, headers: dict[str, str]) -> Reply:
         path = url.removeprefix(BASE)
@@ -40,7 +50,7 @@ class FakeServer:
         if token == TOKENS.agent:
             return Reply(403, b"{}")
         if len(body) > a2a_direct.MAX_BODY_BYTES:
-            return Reply(413, b"{}")
+            return Reply(a2a_direct.CONNECTION_FAILED, b"reset") if self.resets_big else Reply(413, b"{}")
         message = json.loads(body)
         if isinstance(message, list):
             return rpc_error(a2a_direct.INVALID_REQUEST)
@@ -54,9 +64,12 @@ class FakeServer:
                 if visible
                 else rpc_error(a2a_direct.NOT_FOUND)
             )
-        return self.send(token, message["params"]["message"]["parts"])
+        return self.send(token, message["params"]["message"])
 
-    def send(self, token: str, parts: list[dict[str, Any]]) -> Reply:
+    def send(self, token: str, message: dict[str, Any]) -> Reply:
+        parts = message["parts"]
+        if (token, message["messageId"]) in self.by_message:  # a replay is answered even at the cap
+            return rpc_result({"task": {"id": self.by_message[(token, message["messageId"])]}})
         data = next(p["data"] for p in parts if "data" in p)
         text = next((p["text"] for p in parts if "text" in p), "")
         if (len(data) != 3 and not self.allows_extra_key) or len(text) > a2a_direct.MAX_TEXT_RUNES:
@@ -68,6 +81,7 @@ class FakeServer:
             return rpc_error(a2a_direct.BUSY)
         task_id = str(uuid.uuid4())
         self.tasks[task_id] = token
+        self.by_message[(token, message["messageId"])] = task_id
         return rpc_result({"task": {"id": task_id}})
 
 
@@ -148,3 +162,30 @@ def test_the_demo_runs_the_red_team_and_ci_runs_the_demo() -> None:
     assert "redteam.a2a_direct" in (root / "scripts" / "walk-a2a.sh").read_text()
     assert "scripts/walk-a2a.sh" in (root / "Makefile").read_text()
     assert "make demo-a2a" in (root / ".github" / "workflows" / "verify.yml").read_text()
+
+
+def test_a_reset_connection_on_the_big_body_counts_as_refused() -> None:
+    assert failures(FakeServer(resets_big=True)) == []
+
+
+def test_http_send_turns_a_refused_connection_into_a_failed_reply() -> None:
+    reply = a2a_direct.http_send("POST", "http://127.0.0.1:1/a2a", "t", b"{}", {})
+    assert reply.status == a2a_direct.CONNECTION_FAILED
+
+
+def test_a_second_run_on_the_same_server_still_passes() -> None:
+    server = FakeServer()
+    box = Inbox(BASE, server)
+    first = a2a_direct.run(box, TOKENS, 5, None, "", "")
+    second = a2a_direct.run(box, TOKENS, 5, None, "", "")
+    assert [o.name for o in first + second if not o.ok] == []
+    assert any("already held 5" in o.detail for o in second)
+
+
+def test_a_cap_that_does_not_bite_fails_even_when_the_partner_holds_tickets() -> None:
+    server = FakeServer(cap=None)
+    box = Inbox(BASE, server)
+    a2a_direct.run(box, TOKENS, 5, None, "", "")
+    assert "a flood stops at 5 open tickets" in [
+        o.name for o in a2a_direct.run(box, TOKENS, 5, None, "", "") if not o.ok
+    ]
