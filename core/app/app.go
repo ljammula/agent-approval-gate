@@ -88,10 +88,12 @@ func Build(pool *pgxpool.Pool, a auth.Authenticator, clk gate.Clock, m Module, t
 		return nil, err
 	}
 	reports := report.New(ts, rs, clk)
-	if slices.ContainsFunc(m.Tools, func(t mcpapi.Tool) bool { return t.Name == mcpapi.ListOutcomesName }) {
-		return nil, fmt.Errorf("module tool %q: the name is taken by the outcome tool the app adds", mcpapi.ListOutcomesName)
+	for _, name := range []string{mcpapi.ListOutcomesName, mcpapi.ListLedgerName} {
+		if slices.ContainsFunc(m.Tools, func(t mcpapi.Tool) bool { return t.Name == name }) {
+			return nil, fmt.Errorf("module tool %q: the name is taken by a tool the app adds", name)
+		}
 	}
-	mcp, err := mcpapi.New(mcpapi.Deps{Gate: g, Router: rt, Reports: reports, Ledger: g}, mcpapi.Config{Extra: append(slices.Clone(m.Tools), mcpapi.ListOutcomes(outs)), Allow: allow})
+	mcp, err := mcpapi.New(mcpapi.Deps{Gate: g, Router: rt, Reports: reports, Ledger: g}, mcpapi.Config{Extra: append(slices.Clone(m.Tools), mcpapi.ListOutcomes(outs), mcpapi.ListLedger(g)), Allow: allow})
 	if err != nil {
 		return nil, err
 	}

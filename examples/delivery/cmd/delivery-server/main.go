@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"log"
 	"os"
 
@@ -20,10 +21,16 @@ func main() {
 
 // run keeps the deferred telemetry flush ahead of the exit in main.
 func run() error {
+	briefEvery := flag.Duration("brief-every", delivery.BriefEvery, "period of the scheduled daily_brief task; shorten it for a demo")
 	defer telemetry.Start("delivery-server")()
 	return app.Main("delivery-server", func(clk gate.Clock) (app.Module, error) {
 		s := sim.New(clk)
 		s.Seed()
-		return delivery.Module(s, clk), nil
+		if err := delivery.CheckBriefEvery(*briefEvery); err != nil {
+			return app.Module{}, err
+		}
+		m := delivery.Module(s, clk)
+		m.Scheduled[delivery.BriefKind] = *briefEvery
+		return m, nil
 	})
 }

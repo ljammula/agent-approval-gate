@@ -90,6 +90,7 @@ type Filter struct {
 	Subject    *Subject  // nil: any
 	ProposedBy string    // empty: any
 	Since      time.Time // zero: any; keeps rows created at or after it
+	Until      time.Time // zero: any; keeps rows created before it
 	Limit      int       // outside 1..MaxList: MaxList
 }
 

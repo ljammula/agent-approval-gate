@@ -117,7 +117,7 @@ func approveDelivery(t *testing.T, server *httptest.Server, token, id string) st
 func TestAgentWalkOverMCP(t *testing.T) {
 	pool := dbtest.NewPool(t)
 	s, c := rig()
-	tokens, err := auth.ParseDevTokens(strings.NewReader(`{"tokens":[{"token":"abcdefghijklmnopqrstuvwxyz012345","id":"order-exceptions","role":"agent"},{"token":"0123456789abcdefghijklmnopqrstuvwxyz","id":"ops-1","role":"person"}]}`))
+	tokens, err := auth.ParseDevTokens(strings.NewReader(`{"tokens":[{"token":"abcdefghijklmnopqrstuvwxyz012345","id":"order-exceptions","role":"agent"},{"token":"ops-brief-token-0123456789abcdefghij","id":"ops-brief","role":"agent"},{"token":"0123456789abcdefghijklmnopqrstuvwxyz","id":"ops-1","role":"person"}]}`))
 	requireErrFree(t, err)
 	h, err := app.Handler(pool, tokens, c, delivery.Module(s, c), tokens)
 	requireErrFree(t, err)
@@ -187,7 +187,7 @@ func TestAgentWalkOverMCP(t *testing.T) {
 func TestDeliveryApprovalRules(t *testing.T) {
 	pool := dbtest.NewPool(t)
 	s, c := rig()
-	tokens, err := auth.ParseDevTokens(strings.NewReader(`{"tokens":[{"token":"abcdefghijklmnopqrstuvwxyz012345","id":"order-exceptions","role":"agent"},{"token":"0123456789abcdefghijklmnopqrstuvwxyz","id":"ops-1","role":"person"}]}`))
+	tokens, err := auth.ParseDevTokens(strings.NewReader(`{"tokens":[{"token":"abcdefghijklmnopqrstuvwxyz012345","id":"order-exceptions","role":"agent"},{"token":"ops-brief-token-0123456789abcdefghij","id":"ops-brief","role":"agent"},{"token":"0123456789abcdefghijklmnopqrstuvwxyz","id":"ops-1","role":"person"}]}`))
 	requireErrFree(t, err)
 	h, err := app.Handler(pool, tokens, c, delivery.Module(s, c), tokens)
 	requireErrFree(t, err)
@@ -229,7 +229,7 @@ func TestDeliveryApprovalRules(t *testing.T) {
 func TestSecondAgentAndScheduledKindWire(t *testing.T) {
 	pool := dbtest.NewPool(t)
 	s, c := rig()
-	tokens, err := auth.ParseDevTokens(strings.NewReader(`{"tokens":[{"token":"abcdefghijklmnopqrstuvwxyz012345","id":"order-exceptions","role":"agent"},{"token":"0123456789abcdefghijklmnopqrstuvwxyz","id":"second-agent","role":"agent"}]}`))
+	tokens, err := auth.ParseDevTokens(strings.NewReader(`{"tokens":[{"token":"abcdefghijklmnopqrstuvwxyz012345","id":"order-exceptions","role":"agent"},{"token":"ops-brief-token-0123456789abcdefghij","id":"ops-brief","role":"agent"},{"token":"0123456789abcdefghijklmnopqrstuvwxyz","id":"second-agent","role":"agent"}]}`))
 	requireErrFree(t, err)
 	m := delivery.Module(s, c)
 	m.Agents = append(m.Agents, app.Agent{ID: "second-agent", Owns: []string{"scheduled-digest"}})
@@ -292,7 +292,7 @@ func TestModuleHandlerFailsForMissingAgentAndServesHealth(t *testing.T) {
 	if _, err = app.Handler(nil, tokens, c, delivery.Module(s, c), tokens); err == nil {
 		t.Fatal("missing agent id accepted")
 	}
-	tokens, err = auth.ParseDevTokens(strings.NewReader(`{"tokens":[{"token":"abcdefghijklmnopqrstuvwxyz012345","id":"order-exceptions","role":"agent"}]}`))
+	tokens, err = auth.ParseDevTokens(strings.NewReader(`{"tokens":[{"token":"abcdefghijklmnopqrstuvwxyz012345","id":"order-exceptions","role":"agent"},{"token":"ops-brief-token-0123456789abcdefghij","id":"ops-brief","role":"agent"}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -518,7 +518,7 @@ func readSnapshot(t *testing.T, s *sim.Simulator) string {
 func TestAgentToolSurfaceOverMCP(t *testing.T) {
 	pool := dbtest.NewPool(t)
 	s, c := rig()
-	tokens, err := auth.ParseDevTokens(strings.NewReader(`{"tokens":[{"token":"abcdefghijklmnopqrstuvwxyz012345","id":"order-exceptions","role":"agent"}]}`))
+	tokens, err := auth.ParseDevTokens(strings.NewReader(`{"tokens":[{"token":"abcdefghijklmnopqrstuvwxyz012345","id":"order-exceptions","role":"agent"},{"token":"ops-brief-token-0123456789abcdefghij","id":"ops-brief","role":"agent"}]}`))
 	requireErrFree(t, err)
 	module := delivery.Module(s, c)
 	h, err := app.Handler(pool, tokens, c, module, tokens)
