@@ -23,7 +23,8 @@ LIVE = {
     ],
     "delivery": [
         "candidates-timeout", "late-no-cause", "late-store-closed", "stale-alert",
-        "stuck-order-read", "stuck-picked-up", "unassigned-assign", "unassigned-no-candidates",
+        "stuck-order-read", "stuck-picked-up", "stuck-rejected-before", "unassigned-assign",
+        "unassigned-no-candidates",
     ],
 }  # fmt: skip
 NOT_LIVE = {

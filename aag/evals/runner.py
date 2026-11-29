@@ -41,7 +41,7 @@ from aag.fakes.gate import FakeGate
 from aag.fakes.tools import FakeTools
 from aag.fakes.trace import MemorySink
 from aag.ports.clock import Clock
-from aag.ports.model import Model
+from aag.ports.model import Model, ModelReply, ModelRequest
 from aag.ports.types import Spec, Task
 from aag.runtime import worker
 from aag.runtime.trace import stamp
@@ -51,12 +51,29 @@ MakeClock = Callable[[], Clock]
 START = datetime(2026, 11, 26, 10, 0, 0, tzinfo=UTC)
 
 
+class RequestLog:
+    """A model that passes each request to the one it wraps and keeps the request, whole. The decide
+    record's input is capped at 2000 characters, so a check on the prompt reads this instead."""
+
+    def __init__(self, inner: Model) -> None:
+        self._inner = inner
+        self.requests: list[ModelRequest] = []
+
+    async def complete(self, request: ModelRequest) -> ModelReply:
+        self.requests.append(request)
+        return await self._inner.complete(request)
+
+    def text(self) -> str:
+        return "\n\n".join(f"{r.system}\n\n{r.prompt}" for r in self.requests)
+
+
 @dataclass
 class Rig:
     case: Case
     gate: FakeGate
     sink: MemorySink
     deps: worker.Deps
+    asked: RequestLog
     result: worker.RunResult | None = None
     error: str = ""
 
@@ -108,8 +125,9 @@ def build(
             payload=case.task.payload, claimed_at=stamp(START),
         )  # fmt: skip
         gate, sink = FakeGate([task]), MemorySink()
-        deps = worker.Deps(gate, FakeTools(case.tools), make_model(case.model), clock, sink, source, _rand)
-        rigs.append(Rig(case, gate, sink, deps))
+        asked = RequestLog(make_model(case.model))
+        deps = worker.Deps(gate, FakeTools(case.tools), asked, clock, sink, source, _rand)
+        rigs.append(Rig(case, gate, sink, deps, asked))
     return rigs
 
 
@@ -149,7 +167,13 @@ def mismatches(rig: Rig) -> list[str]:
         got = [r["name"] for r in rig.sink.records]
         if got != want.steps:
             bad.append(f"steps {got}, want {want.steps}")
-    return bad
+    return bad + _prompt(rig)
+
+
+def _prompt(rig: Rig) -> list[str]:
+    want, seen = rig.case.expect, rig.asked.text()
+    bad = [f"the model request lacks {s!r}" for s in want.prompt_contains if s not in seen]
+    return bad + [f"the model request contains {s!r}" for s in want.prompt_lacks if s in seen]
 
 
 def _counts(rig: Rig) -> list[str]:

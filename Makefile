@@ -1,9 +1,9 @@
-.PHONY: redteam redteam-dry agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-support demo-trace verify-db demo-api demo-console console db-up db-down verify fmt-check vet cyclo imports words test learn learn-build check-install evals-live evals-report evals-report-check
+.PHONY: walk walks walk-record redteam redteam-dry agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-support demo-trace verify-db demo-api demo-console console db-up db-down verify fmt-check vet cyclo imports words test learn learn-build check-install evals-live evals-report evals-report-check
 
 AGENT_DIRS := examples/minimal/agents/widget_reset examples/delivery/agents/order_exceptions examples/support/agents/ticket_triage
 AGENT_DIRS_LIVE := examples/delivery/agents/order_exceptions examples/support/agents/ticket_triage
 
-verify: fmt-check vet cyclo imports words learn console test agents-check
+verify: fmt-check vet cyclo imports words learn console test agents-check walks
 
 fmt-check:
 	test -z "$$(gofmt -l .)"
@@ -115,6 +115,20 @@ evals-report:
 
 evals-report-check:
 	uv run --locked python -m tools.evalsreport --check
+
+# walk prints one pattern's case without and with the pattern, one line per trace record (keyless).
+# LIVE=1 uses the live CLI model AAG_MODEL names; walk-record rewrites the unit's recorded traces.
+WALK_PATTERNS := parallelization memory
+walk:
+	@test -n "$(P)" || { echo "usage: make walk P=<pattern id> (one of: $(WALK_PATTERNS))" >&2; exit 2; }
+	uv run --locked python -m aag walk --unit docs/learn/units/$(P).json $(if $(LIVE),--live)
+
+walks: agents-check
+	@for p in $(WALK_PATTERNS); do $(MAKE) --no-print-directory walk P=$$p || exit $$?; done
+
+walk-record:
+	@test -n "$(P)" || { echo "usage: make walk-record P=<pattern id>" >&2; exit 2; }
+	uv run --locked python -m aag walk --unit docs/learn/units/$(P).json --write
 
 agents-evals:
 	@for dir in $(AGENT_DIRS); do uv run --locked python -m aag eval $$dir || exit $$?; done

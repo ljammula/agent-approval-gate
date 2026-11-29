@@ -24,6 +24,7 @@ func Validate(c *Corpus) []string {
 	p = append(p, validateCycles(c)...)
 	p = append(p, validateMarks(c)...)
 	p = append(p, validateBuilt(c)...)
+	p = append(p, validateRecorded(c)...)
 	p = append(p, validateResults(c)...)
 	return p
 }
@@ -248,6 +249,26 @@ func validateBuilt(c *Corpus) []string {
 			p = append(p, unitErr(u, "phase %d is built but eval file %q does not exist", u.Code.Phase, u.Eval.File))
 		}
 	}
+	return p
+}
+
+// recordedFromPhase is the first plan phase whose units replay a recorded trace (`aag walk --write`).
+const recordedFromPhase = 12
+
+// validateRecorded covers check 5: a built unit from phase 12 on has no hand-written trace left.
+func validateRecorded(c *Corpus) []string {
+	var p []string
+	for _, u := range c.Units {
+		if u.Code == nil || u.Eval == nil || u.Traces == nil || u.Code.Phase < recordedFromPhase || u.Code.Phase > c.Paths.BuiltPhase {
+			continue
+		}
+		for side, t := range map[string]Trace{"without": u.Traces.Without, "with": u.Traces.With} {
+			if t.Source == "illustrative" {
+				p = append(p, unitErr(u, "phase %d is built, so traces.%s must be recorded (make walk-record), not illustrative", u.Code.Phase, side))
+			}
+		}
+	}
+	sort.Strings(p)
 	return p
 }
 

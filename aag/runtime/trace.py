@@ -86,11 +86,14 @@ class Tracer:
         model: dict[str, Any] | None = None,
         tool: dict[str, Any] | None = None,
         span_id: str | None = None,
+        ended_at: datetime | None = None,
     ) -> None:
+        """`ended_at` is when the step finished, for a step whose record is written later (the reads
+        of a parallel gather); by default it is now."""
         self._emit(
-            "step", span_id=span_id, pattern=pattern, actor=actor, name=name, mark=mark, input=input,
-            output=output, note=note, status="fault" if fault else "ok", fault=fault, started_at=started_at,
-            model=model, tool=tool,
+            "step", span_id=span_id, ended_at=ended_at, pattern=pattern, actor=actor, name=name, mark=mark,
+            input=input, output=output, note=note, status="fault" if fault else "ok", fault=fault,
+            started_at=started_at, model=model, tool=tool,
         )  # fmt: skip
 
     def outcome(self, outcome: str, fault: str | None, left_claimed: bool, note: str = "") -> None:
@@ -108,10 +111,11 @@ class Tracer:
         started_at: datetime,
         extra: dict[str, Any] | None = None,
         span_id: str | None = None,
+        ended_at: datetime | None = None,
         **f: Any,
     ) -> None:
         self.n += 1
-        duration = max(0, int((self._clock.now() - started_at).total_seconds() * 1000))
+        duration = max(0, int(((ended_at or self._clock.now()) - started_at).total_seconds() * 1000))
         record: dict[str, Any] = {
             **self._base, "kind": kind, "run_id": self.run_id, "n": self.n, **f,
             "started_at": stamp(started_at), "duration_ms": duration,

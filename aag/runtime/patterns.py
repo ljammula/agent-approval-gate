@@ -1,0 +1,48 @@
+"""The patterns that can be switched off: each one is a spec field and the value that means off.
+
+`python -m aag eval <dir> --without <id>` and `make walk P=<id>` use this to run the same case with
+and without a pattern.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from aag.ports.types import Spec
+
+
+@dataclass(frozen=True)
+class Pattern:
+    id: str
+    field: str  # the Spec field that switches it
+    off: str  # the value of that field when the pattern is off
+
+
+PATTERNS: dict[str, Pattern] = {
+    p.id: p
+    for p in (
+        Pattern("parallelization", "gather_mode", "sequential"),
+        Pattern("memory", "memory", "none"),
+    )
+}
+
+
+def known(pattern_id: str) -> Pattern:
+    """The pattern, or a ValueError that lists the ids there are."""
+    pattern = PATTERNS.get(pattern_id)
+    if pattern is None:
+        raise ValueError(f"without: unknown pattern {pattern_id!r}; known: {', '.join(PATTERNS)}")
+    return pattern
+
+
+def enabled(spec: Spec, pattern_id: str) -> bool:
+    pattern = known(pattern_id)
+    return bool(getattr(spec, pattern.field) != pattern.off)
+
+
+def without(spec: Spec, pattern_id: str) -> Spec:
+    """The spec with the pattern switched off. A spec that never switched it on has nothing to ablate."""
+    pattern = known(pattern_id)
+    if not enabled(spec, pattern_id):
+        raise ValueError(f"without: {spec.ref} does not switch on {pattern_id!r}; nothing to ablate")
+    return spec.model_copy(update={pattern.field: pattern.off})

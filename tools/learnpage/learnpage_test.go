@@ -60,6 +60,7 @@ func TestCheckFailures(t *testing.T) {
 		{"bad_oos_common", "docs/learn/units/alpha.json: checks[0]: option 0 needs text and why"},
 		{"bad_path_twice", `docs/learn/paths.json: unit "beta" is listed in more than one path ("p", "q")`},
 		{"bad_path_dup_id", `docs/learn/paths.json: duplicate path id "p"`},
+		{"bad_illustrative_built", "traces.with must be recorded (make walk-record), not illustrative"},
 		{"bad_step_n", "traces.with step 1 has n=2, want 1"},
 		{"bad_mark_substring", `traces.with step 1: mark "1 x" found 0 times in flow, want exactly once`},
 		{"bad_result_better", `evals/results/patterns.json: "beta": better "up" must be higher or lower`},

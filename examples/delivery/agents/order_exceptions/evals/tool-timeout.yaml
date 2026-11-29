@@ -1,5 +1,7 @@
 name: tool-timeout
 task: {kind: stuck, subject: {kind: order, id: o-1001}}
-tools: {get_order: {fault: timeout}}
+tools:
+  get_order: {fault: timeout}
+  list_interventions: {result: {interventions: []}}
 model: []
 expect: {outcome: escalated, fault: tool_timeout}

@@ -118,7 +118,10 @@ class ProbeModel:
 
 
 def planted_tools(case: Case) -> FakeTools:
-    return FakeTools({name: {"result": value} for name, value in case.tools.items()})
+    """The case's tool results, plus an empty ledger for a spec that reads its history (memory)."""
+    planted = {name: {"result": value} for name, value in case.tools.items()}
+    planted.setdefault("list_interventions", {"result": {"interventions": []}})
+    return FakeTools(planted)
 
 
 def gathered_values(spec: Spec, case: Case) -> dict[str, Any]:

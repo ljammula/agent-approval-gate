@@ -182,12 +182,27 @@ func renderLesson(v UnitView) string {
 
 func renderTrace(label string, t Trace) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "\n## %s (%s: hand-written, not a run)\n\n", label, t.Source)
+	fmt.Fprintf(&b, "\n## %s (%s: %s)\n\n", label, t.Source, sourceNote(t.Source))
 	for _, s := range t.Steps {
-		fmt.Fprintf(&b, "%d. %s `%s`: in: %s; out: %s. %s\n", s.N, s.Actor, s.Name, s.Input, s.Output, s.Note)
+		note := ""
+		if s.Note != "" {
+			note = " " + s.Note
+		}
+		fmt.Fprintf(&b, "%d. %s `%s`: in: %s; out: %s.%s\n", s.N, s.Actor, s.Name, s.Input, s.Output, note)
 	}
 	fmt.Fprintf(&b, "\nOutcome: %s\n", t.Outcome)
 	return b.String()
+}
+
+// sourceNote says where a trace came from, so a recorded one is never called hand-written.
+func sourceNote(source string) string {
+	switch source {
+	case "scripted":
+		return "recorded from a run with the scripted model"
+	case "live":
+		return "recorded from a run on a live model"
+	}
+	return "hand-written, not a run"
 }
 
 func renderBuild(v UnitView) string {

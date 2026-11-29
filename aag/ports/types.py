@@ -75,6 +75,9 @@ class Spec(BaseModel):
     expect: dict[str, str] = Field(default_factory=dict)
     playbooks: dict[str, str]
     recover: Literal["escalate_on_fault"] = "escalate_on_fault"
+    # Pattern switches (aag/runtime/patterns.py): both default off.
+    gather_mode: Literal["sequential", "parallel"] = "sequential"
+    memory: Literal["none", "ledger"] = "none"
     limits: Limits = Field(default_factory=Limits)
     # Filled by the loader from the playbook files; never written in the YAML.
     playbook_text: dict[str, str] = Field(default_factory=dict, exclude=True)

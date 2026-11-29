@@ -4,5 +4,6 @@ tools:
   get_order: {result: {id: o-1003, status: ready, courier_id: ""}}
   get_order_timeline: {result: []}
   list_courier_candidates: {result: []}
+  list_interventions: {result: {interventions: []}}
 model: [{action: wait, note: no candidates}]
 expect: {outcome: waited}

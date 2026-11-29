@@ -4,5 +4,6 @@ tools:
   get_order: {result: {id: o-1004, status: picked_up, courier_id: c-30}}
   get_order_timeline: {result: []}
   list_courier_candidates: {result: []}
+  list_interventions: {result: {interventions: []}}
 model: [{action: escalate, note: order picked up}]
 expect: {outcome: escalated}

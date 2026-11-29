@@ -4,6 +4,7 @@ Flow of run():
 
     1. claim    the gate hands over the next task this agent owns
     2. gather   the spec's read tools run, each result wrapped as untrusted
+                (with `memory: ledger` the subject's earlier proposals are added after the reads)
     3. decide   the model is asked once; its answer is parsed and schema-checked
     4. check    guardrails: the kind is allowed, the text fits, the expectation is built
     5. act      propose, report, or nothing (wait, escalate)
@@ -16,26 +17,18 @@ to stop.
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
-import os
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
-from dataclasses import dataclass, field
-from typing import Any
+from collections.abc import Callable
+from dataclasses import dataclass
 
-from aag.ports.clock import Clock
-from aag.ports.gate import GateDenied, GatePort, GateUnavailable
-from aag.ports.model import Model, ModelError, ModelRefused, ModelReply, ModelRequest
-from aag.ports.tools import ToolPort
-from aag.ports.trace import TraceSink
-from aag.ports.types import Spec, Task
+from aag.ports.gate import GateDenied, GateUnavailable
+from aag.ports.model import ModelError, ModelRefused, ModelReply, ModelRequest
+from aag.ports.types import Spec
 from aag.runtime import decision as decisions
-from aag.runtime import guardrails, prompt, recover, tools
-from aag.runtime import spec as spec_mod
+from aag.runtime import gather as gather_mod
+from aag.runtime import guardrails, memory, prompt, recover
 from aag.runtime.decision import Decision
 from aag.runtime.faults import (
-    CANCELLED,
     FINISH_FAILED,
     GATE_DENIED,
     GATE_UNAVAILABLE,
@@ -45,24 +38,16 @@ from aag.runtime.faults import (
     MODEL_REFUSED,
     AgentFault,
 )
+from aag.runtime.step import Ctx, Deps, Gathered, StepOut, traced
 from aag.runtime.trace import Tracer
+
+__all__ = ["Ctx", "Deps", "Gathered", "StepOut", "traced"]
 
 log = logging.getLogger("aag.worker")
 
 IDLE_S = 5.0
 CLAIM_BACKOFF_START_S = 1.0
 CLAIM_BACKOFF_MAX_S = 30.0
-
-
-@dataclass
-class Deps:
-    gate: GatePort
-    tools: ToolPort
-    model: Model
-    clock: Clock
-    sink: TraceSink
-    source: str  # "scripted" or "live": recorded on every trace record
-    rand: Callable[[int], bytes] = os.urandom
 
 
 @dataclass(frozen=True)
@@ -72,68 +57,6 @@ class RunResult:
     outcome: str
     fault: str | None
     left_claimed: bool
-
-
-@dataclass
-class Ctx:
-    deps: Deps
-    spec: Spec
-    task: Task
-    tracer: Tracer
-
-
-@dataclass
-class Gathered:
-    values: dict[str, Any] = field(default_factory=dict)
-    texts: list[tuple[str, str]] = field(default_factory=list)  # (label, text for the prompt)
-
-
-@dataclass
-class StepOut:
-    """What a step fills in while it runs; `traced` writes it into the record."""
-
-    output: str = ""
-    note: str = ""
-    fault: str | None = None
-    model: dict[str, Any] | None = None
-    tool: dict[str, Any] | None = None
-
-
-@contextmanager
-def traced(ctx: Ctx, *, pattern: str, actor: str, name: str, mark: str, input: str) -> Iterator[StepOut]:
-    """Emit one record for the block, including expected and unexpected faults."""
-    out, started = StepOut(), ctx.deps.clock.now()
-
-    with ctx.tracer.span() as span_id:
-
-        def record() -> None:
-            ctx.tracer.step(
-                pattern=pattern, actor=actor, name=name, mark=mark, input=input, output=out.output,
-                started_at=started, note=out.note, fault=out.fault, model=out.model, tool=out.tool,
-                span_id=span_id,
-            )  # fmt: skip
-
-        try:
-            yield out
-        except AgentFault as fault:
-            out.fault, out.note = fault.code, fault.note
-            if not out.output:
-                out.output = f"{fault.note} ({fault.detail})" if fault.detail else fault.note
-            record()
-            raise
-        except Exception as exc:
-            out.fault, out.note = INTERNAL, f"{type(exc).__name__}: {exc}"
-            if not out.output:
-                out.output = out.note
-            record()
-            raise
-        except asyncio.CancelledError:
-            out.fault, out.note = CANCELLED, "the step was cancelled"
-            if not out.output:
-                out.output = out.note
-            record()
-            raise
-        record()
 
 
 async def run(deps: Deps, spec: Spec) -> RunResult | None:
@@ -159,6 +82,8 @@ async def work(ctx: Ctx) -> RunResult:
         record_claim(ctx)
         require_owned(ctx)
         gathered = await gather(ctx)
+        if ctx.spec.memory == "ledger":
+            await memory.run(ctx, gathered)
         decision = await decide(ctx, gathered)
         checked = check(ctx, decision, gathered)
         outcome, note = await act(ctx, decision, checked)
@@ -186,36 +111,14 @@ def require_owned(ctx: Ctx) -> None:
 
 
 async def gather(ctx: Ctx) -> Gathered:
-    """Step 2: each read in the spec, one record each."""
+    """Step 2: each read in the spec, one record each; with `gather_mode: parallel` the reads overlap."""
+    if ctx.spec.gather_mode == "parallel":
+        return await gather_mod.run(ctx)
     got = Gathered()
     for step in ctx.spec.gather:
-        args: dict[str, Any] = {}
-        with traced(
-            ctx, pattern="tool_use", actor="tool", name=f"read {step.into}", mark="[2 gather]",
-            input=f"{step.tool}({json.dumps(step.args, sort_keys=True)})",
-        ) as out:  # fmt: skip
-            out.tool = {"name": step.tool}
-            try:
-                args = spec_mod.resolve_args(step.args, ctx.task.model_dump())
-            except KeyError as exc:
-                ref = next(
-                    value
-                    for value in step.args.values()
-                    if isinstance(value, str) and value.startswith(spec_mod.TASK_PREFIX)
-                )
-                raise AgentFault(
-                    GUARDRAIL, f"gather {step.tool} needs {ref}, which the task does not have"
-                ) from exc
-            try:
-                res = await tools.run(ctx.deps.tools, ctx.spec, step.tool, args, untrusted=step.untrusted)
-            except AgentFault as fault:
-                if not step.optional:
-                    raise
-                res = tools.wrap({"unavailable": fault.note}, untrusted=step.untrusted)
-                out.fault, out.note = fault.code, "optional read failed; the run continues"
-            out.output = res.text
-        got.values[step.into] = res.value
-        got.texts.append((step.label, res.text))
+        read = await gather_mod.read(ctx, step)
+        gather_mod.record(ctx, read)
+        gather_mod.collect(got, read)
     return got
 
 

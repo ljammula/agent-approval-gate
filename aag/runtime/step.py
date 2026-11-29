@@ -1,0 +1,93 @@
+"""The pieces every step shares: what a step is handed (Deps, Ctx), what it fills in (StepOut), what
+the gather steps collect (Gathered) and `traced`, which writes the step's trace.v1 record."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from typing import Any
+
+from aag.ports.clock import Clock
+from aag.ports.gate import GatePort
+from aag.ports.model import Model
+from aag.ports.tools import ToolPort
+from aag.ports.trace import TraceSink
+from aag.ports.types import Spec, Task
+from aag.runtime.faults import CANCELLED, INTERNAL, AgentFault
+from aag.runtime.trace import Tracer
+
+
+@dataclass
+class Deps:
+    gate: GatePort
+    tools: ToolPort
+    model: Model
+    clock: Clock
+    sink: TraceSink
+    source: str  # "scripted" or "live": recorded on every trace record
+    rand: Callable[[int], bytes] = os.urandom
+
+
+@dataclass
+class Ctx:
+    deps: Deps
+    spec: Spec
+    task: Task
+    tracer: Tracer
+
+
+@dataclass
+class Gathered:
+    values: dict[str, Any] = field(default_factory=dict)
+    texts: list[tuple[str, str]] = field(default_factory=list)  # (label, text for the prompt)
+
+
+@dataclass
+class StepOut:
+    """What a step fills in while it runs; `traced` writes it into the record."""
+
+    output: str = ""
+    note: str = ""
+    fault: str | None = None
+    model: dict[str, Any] | None = None
+    tool: dict[str, Any] | None = None
+
+
+@contextmanager
+def traced(ctx: Ctx, *, pattern: str, actor: str, name: str, mark: str, input: str) -> Iterator[StepOut]:
+    """Emit one record for the block, including expected and unexpected faults."""
+    out, started = StepOut(), ctx.deps.clock.now()
+
+    with ctx.tracer.span() as span_id:
+
+        def record() -> None:
+            ctx.tracer.step(
+                pattern=pattern, actor=actor, name=name, mark=mark, input=input, output=out.output,
+                started_at=started, note=out.note, fault=out.fault, model=out.model, tool=out.tool,
+                span_id=span_id,
+            )  # fmt: skip
+
+        try:
+            yield out
+        except AgentFault as fault:
+            out.fault, out.note = fault.code, fault.note
+            if not out.output:
+                out.output = f"{fault.note} ({fault.detail})" if fault.detail else fault.note
+            record()
+            raise
+        except Exception as exc:
+            out.fault, out.note = INTERNAL, f"{type(exc).__name__}: {exc}"
+            if not out.output:
+                out.output = out.note
+            record()
+            raise
+        except asyncio.CancelledError:
+            out.fault, out.note = CANCELLED, "the step was cancelled"
+            if not out.output:
+                out.output = out.note
+            record()
+            raise
+        record()

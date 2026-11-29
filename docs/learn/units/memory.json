@@ -10,7 +10,7 @@
   "requires": [
     "tool_use"
   ],
-  "problem": "An agent proposing again on a subject it already proposed on has no way to know it was rejected.",
+  "problem": "An agent that proposes again on a subject it already proposed on has no way to know the first proposal was rejected, so it asks a person for the same refusal twice.",
   "flow": [
     "task --> [1 read ledger] --> earlier proposals on the subject",
     "ledger --> [2 include] --> prompt"
@@ -28,9 +28,121 @@
     "phase": 12
   },
   "eval": {
-    "ref": "delivery/ledger-memory",
+    "ref": "delivery/stuck-rejected-before",
     "walk": "make walk P=memory",
-    "file": "examples/delivery/agents/order_exceptions/evals/stuck-order-read.yaml"
+    "file": "examples/delivery/agents/order_exceptions/evals/stuck-rejected-before.yaml"
+  },
+  "traces": {
+    "without": {
+      "source": "scripted",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "tool",
+          "name": "read order",
+          "input": "get_order({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>{\"courier_id\": \"c-17\", \"id\": \"o-1001\", \"status\": \"assigned\"}</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 2,
+          "actor": "tool",
+          "name": "read timeline",
+          "input": "get_order_timeline({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>[]</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 3,
+          "actor": "tool",
+          "name": "read candidates",
+          "input": "list_courier_candidates({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>[]</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 4,
+          "actor": "model",
+          "name": "decide",
+          "input": "prompt of 710 characters, ending: 7\", \"id\": \"o-1001\", \"status\": \"assigned\"}</untrusted> Coded timeline: <untrusted>[]</untrusted> Nearby couriers: <untrusted>[]</untrusted>",
+          "output": "{\"action\": \"propose\", \"kind\": \"unassign_courier\", \"reason\": \"stuck\", \"evidence\": [\"read\"], \"args\": {}}",
+          "note": ""
+        },
+        {
+          "n": 5,
+          "actor": "gate",
+          "name": "act",
+          "input": "propose",
+          "output": "unassign_courier iv-1 pending_approval",
+          "note": ""
+        }
+      ],
+      "outcome": "proposed, 1 proposal sent"
+    },
+    "with": {
+      "source": "scripted",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "tool",
+          "name": "read order",
+          "input": "get_order({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>{\"courier_id\": \"c-17\", \"id\": \"o-1001\", \"status\": \"assigned\"}</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 2,
+          "actor": "tool",
+          "name": "read timeline",
+          "input": "get_order_timeline({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>[]</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 3,
+          "actor": "tool",
+          "name": "read candidates",
+          "input": "list_courier_candidates({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>[]</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 4,
+          "actor": "tool",
+          "name": "read ledger",
+          "mark": "[1 read ledger]",
+          "input": "list_interventions(order o-1001)",
+          "output": "1 earlier intervention",
+          "note": ""
+        },
+        {
+          "n": 5,
+          "actor": "code",
+          "name": "include",
+          "mark": "[2 include]",
+          "input": "1 earlier intervention",
+          "output": "<untrusted>unassign_courier rejected 2026-11-20T09:05:00Z</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 6,
+          "actor": "model",
+          "name": "decide",
+          "input": "prompt of 816 characters, ending: ouriers: <untrusted>[]</untrusted> Earlier proposals on this subject: <untrusted>unassign_courier rejected 2026-11-20T09:05:00Z</untrusted>",
+          "output": "{\"action\": \"escalate\", \"note\": \"unassign_courier was rejected on this order before\"}",
+          "note": ""
+        },
+        {
+          "n": 7,
+          "actor": "gate",
+          "name": "act",
+          "input": "escalate",
+          "output": "escalate: nothing sent to the gate",
+          "note": ""
+        }
+      ],
+      "outcome": "escalated, 0 proposals sent"
+    }
   },
   "checks": [
     {
@@ -52,7 +164,35 @@
           "why": "A self-edited note would escape review."
         }
       ]
+    },
+    {
+      "question": "What does the agent put in its prompt as memory of a subject?",
+      "options": [
+        {
+          "text": "The kind, status and date of earlier interventions, from the gate's ledger",
+          "correct": true,
+          "why": "Coded fields only: nothing a past run wrote as free text can steer this one."
+        },
+        {
+          "text": "The reasons and notes earlier runs wrote",
+          "correct": false,
+          "why": "Free text from one run would reach the next as instructions; the ledger view leaves it out."
+        },
+        {
+          "text": "Everything ever proposed, for any subject",
+          "correct": false,
+          "why": "Only the newest few on this subject are shown, so the prompt stays small and relevant."
+        }
+      ]
     }
   ],
-  "out_of_scope": null
+  "out_of_scope": null,
+  "pitch": {
+    "prompt": "A colleague asks why the agent reads the ledger before it decides. Answer in 60 seconds.",
+    "rubric": [
+      "says a rejected proposal is otherwise invisible to the next run",
+      "says the history comes from the gate's ledger as coded fields, not free text",
+      "names the cost or the limit (prompt size, a stale history)"
+    ]
+  }
 }

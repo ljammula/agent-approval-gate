@@ -4,5 +4,6 @@ tools:
   get_order: {result: {id: o-1003, status: ready, courier_id: ""}}
   get_order_timeline: {result: []}
   list_courier_candidates: {result: [{courier_id: c-21}, {courier_id: c-17}]}
+  list_interventions: {result: {interventions: []}}
 model: [{action: propose, kind: assign_courier, reason: assign nearest, args: {courier_id: c-21}}]
 expect: {outcome: proposed, proposal: {kind: assign_courier, expect: {status: ready, courier_id: ""}, args: {courier_id: c-21}}}

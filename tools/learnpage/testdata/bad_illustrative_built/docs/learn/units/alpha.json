@@ -1,0 +1,102 @@
+{
+  "id": "alpha",
+  "title": "Alpha",
+  "aliases": [],
+  "sources": {
+    "gulli": null,
+    "anthropic": null
+  },
+  "path": "p",
+  "requires": [],
+  "problem": "A problem.",
+  "flow": [
+    "a --> [1 x] --> b"
+  ],
+  "cost": "c",
+  "not_for": "n",
+  "confused_with": [],
+  "switch": "s",
+  "scenario": {
+    "example": "support",
+    "text": "t"
+  },
+  "code": {
+    "file": "code/alpha.py",
+    "phase": 12
+  },
+  "eval": {
+    "ref": "support/e",
+    "walk": "w",
+    "file": "evals/alpha.yaml"
+  },
+  "checks": [
+    {
+      "question": "q",
+      "options": [
+        {
+          "text": "a",
+          "correct": true,
+          "why": "w"
+        },
+        {
+          "text": "b",
+          "correct": false,
+          "why": "w"
+        }
+      ]
+    },
+    {
+      "question": "q",
+      "options": [
+        {
+          "text": "a",
+          "correct": true,
+          "why": "w"
+        },
+        {
+          "text": "b",
+          "correct": false,
+          "why": "w"
+        }
+      ]
+    }
+  ],
+  "out_of_scope": null,
+  "traces": {
+    "without": {
+      "source": "illustrative",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "model",
+          "name": "s",
+          "input": "i",
+          "output": "o",
+          "note": "n"
+        }
+      ],
+      "outcome": "x"
+    },
+    "with": {
+      "source": "illustrative",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "model",
+          "name": "s",
+          "mark": "[1 x]",
+          "input": "i",
+          "output": "o",
+          "note": "n"
+        }
+      ],
+      "outcome": "x"
+    }
+  },
+  "pitch": {
+    "prompt": "p",
+    "rubric": [
+      "r"
+    ]
+  }
+}

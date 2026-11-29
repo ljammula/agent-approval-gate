@@ -4,5 +4,6 @@ tools:
   get_order: {result: {id: o-1001, status: delivered, courier_id: c-17}}
   get_order_timeline: {result: [{reason_code: delivered}]}
   list_courier_candidates: {result: []}
+  list_interventions: {result: {interventions: []}}
 model: [{action: escalate, note: no safe cause}]
 expect: {outcome: escalated}
