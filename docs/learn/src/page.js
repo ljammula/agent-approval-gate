@@ -233,7 +233,7 @@
   function renderResult(u) {
     if (!u.result) { return null; }
     var r = u.result;
-    var text = r.metric + ' over ' + r.n + ' runs of ' + r.cases.length + ' cases: with ' + r.with + ', without ' + r.without + '. ' + VERDICTS[r.verdict] +
+    var text = r.metric + ' over ' + r.n + ' runs of ' + r.cases.length + ' cases: with ' + r.with + ', without ' + r.without + '. ' + VERDICTS[r.verdict] + ' (' + L.verdictLabel(r) + ').' +
       ' Cost per task: with ' + usd(r.cost_with) + ', without ' + usd(r.cost_without) + '. ';
     return h('div', { 'class': 'measured-box' + (u.loss ? ' loss' : '') }, text,
       h('a', { href: '../../' + r.sources.with }, 'with'), ' ', h('a', { href: '../../' + r.sources.without }, 'without'));

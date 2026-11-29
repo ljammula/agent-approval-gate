@@ -19,7 +19,7 @@ func f64(v float64) *float64 { return &v }
 // pairMeasurement is the entry tools/evalsreport writes for a pair of n=10 runs of case c1.
 func pairMeasurement(verdict string, with, without float64) Measurement {
 	return Measurement{
-		Metric: "decision passes", With: with, Without: without, Better: "higher", N: 10, Verdict: verdict,
+		Metric: "decision passes", With: with, Without: without, Better: "higher", N: 10, Verdict: verdict, DecidedBy: "passes",
 		CostWith: f64(0.1), CostWithout: nil, P95WithMs: 1200, P95WithoutMs: 900, Cases: []string{"c1"},
 		Sources: ResultFiles{With: withFile, Without: withoutFile},
 	}
@@ -129,6 +129,12 @@ func TestResultEntryChecks(t *testing.T) {
 			writePair(t, root, "beta", 9, 6)
 			return pairMeasurement("victory", 9, 6)
 		}, `verdict "victory" must be win, loss or tie`},
+		{"bad_decided_by", func(t *testing.T, root string) Measurement {
+			writePair(t, root, "beta", 9, 6)
+			m := pairMeasurement("win", 9, 6)
+			m.DecidedBy = "luck"
+			return m
+		}, `decided_by "luck" must be passes, cost, none or opposed`},
 		{"no_cases", func(t *testing.T, root string) Measurement {
 			writePair(t, root, "beta", 9, 6)
 			m := pairMeasurement("win", 9, 6)
@@ -160,5 +166,79 @@ func TestAnOldShapedEntryIsRefused(t *testing.T) {
 	code, msg := runCheck(t, root)
 	if code != 1 || !strings.Contains(msg, fmt.Sprintf("missing required field %q", "verdict")) {
 		t.Fatalf("exit %d: %s", code, msg)
+	}
+}
+
+func TestAnEntryWithoutTheReasonFieldsIsRefused(t *testing.T) {
+	for _, field := range []string{"decided_by", "ceiling"} {
+		t.Run(field, func(t *testing.T) {
+			root := copyTree(t, "testdata/good")
+			writePair(t, root, "beta", 9, 6)
+			data, err := json.Marshal(pairMeasurement("win", 9, 6))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var entry map[string]json.RawMessage
+			if err := json.Unmarshal(data, &entry); err != nil {
+				t.Fatal(err)
+			}
+			delete(entry, field)
+			writeJSON(t, root, "evals/results/patterns.json", map[string]any{"beta": entry})
+			code, msg := runCheck(t, root)
+			if code != 1 || !strings.Contains(msg, fmt.Sprintf("missing required field %q", field)) {
+				t.Fatalf("exit %d: %s", code, msg)
+			}
+		})
+	}
+}
+
+func TestVerdictLabel(t *testing.T) {
+	const note = "(both arms passed every run; the probes had no case where the pattern could help)"
+	cases := []struct {
+		verdict, decidedBy string
+		ceiling            bool
+		want               string
+	}{
+		{"win", "cost", false, "win: same decisions, lower cost"},
+		{"loss", "passes", false, "loss: worse decisions"},
+		{"loss", "cost", false, "loss: no gain, higher cost"},
+		{"win", "passes", false, "win"},
+		{"tie", "opposed", false, "tie"},
+		{"tie", "none", true, "tie " + note},
+		{"win", "cost", true, "win: same decisions, lower cost " + note},
+	}
+	for _, c := range cases {
+		m := Measurement{Verdict: c.verdict, DecidedBy: c.decidedBy, Ceiling: c.ceiling}
+		if got := m.VerdictLabel(); got != c.want {
+			t.Errorf("%+v: label %q, want %q", c, got, c.want)
+		}
+	}
+}
+
+func TestTheLessonAndTheCatalogShowTheLabel(t *testing.T) {
+	root := copyTree(t, "testdata/good")
+	writePair(t, root, "beta", 9, 9)
+	m := pairMeasurement("tie", 9, 9)
+	m.DecidedBy, m.Ceiling = "none", true
+	writeEntry(t, root, m)
+	if code := run(root, false, os.Stdout, os.Stderr); code != 0 {
+		t.Fatalf("build exit %d", code)
+	}
+	lesson, _ := os.ReadFile(filepath.Join(root, "docs/patterns/beta.md"))
+	catalog, _ := os.ReadFile(filepath.Join(root, "docs/patterns.md"))
+	for name, text := range map[string]string{"lesson": string(lesson), "catalog": string(catalog)} {
+		if !strings.Contains(text, "both arms passed every run; the probes had no case where the pattern could help") {
+			t.Errorf("%s lacks the ceiling note:\n%s", name, text)
+		}
+	}
+	m = pairMeasurement("win", 9, 9)
+	m.DecidedBy = "cost"
+	writeEntry(t, root, m)
+	if code := run(root, false, os.Stdout, os.Stderr); code != 0 {
+		t.Fatalf("build exit %d", code)
+	}
+	lesson, _ = os.ReadFile(filepath.Join(root, "docs/patterns/beta.md"))
+	if !strings.Contains(string(lesson), "a win: same decisions, lower cost") {
+		t.Errorf("lesson lacks the cost label:\n%s", lesson)
 	}
 }

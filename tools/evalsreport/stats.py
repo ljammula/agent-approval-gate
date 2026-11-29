@@ -113,27 +113,38 @@ class PatternStats:
     p95_without_ms: int
     cases: list[str]
     verdict: str  # win, loss or tie
+    decided_by: str  # passes, cost, none or opposed: what made the verdict
+    ceiling: bool  # both arms passed every run: the probes had no case where the pattern could help
 
 
-def verdict(
+def decide(
     n: int, pass_with: int, pass_without: int, cost_with: float | None, cost_without: float | None
-) -> str:
-    """Win when with passes at least max(2, 10% of n) more than without, loss when that many fewer. Otherwise
-    cost decides: a loss above 1.10 times the baseline's, a win below 0.90 times; unknown costs tie. Cost
-    never overrules the passes: when d is not 0 and cost points the other way, the verdict is a tie."""
+) -> tuple[str, str]:
+    """The verdict and what decided it. Win when with passes at least max(2, 10% of n) more than without,
+    loss when that many fewer (decided by "passes"). Otherwise cost decides: a loss above 1.10 times the
+    baseline's, a win below 0.90 times (decided by "cost"); unknown costs, or costs within the margin,
+    tie ("none"). Cost never overrules the passes: when d is not 0 and cost points the other way, the
+    verdict is a tie ("opposed")."""
     d = pass_with - pass_without
     if abs(d) >= WIN_FLOOR and abs(d) * WIN_SHARE_DENOMINATOR >= n:  # integers: 10% of n without float error
-        return "win" if d > 0 else "loss"
+        return ("win" if d > 0 else "loss"), "passes"
     if cost_with is None or cost_without is None:
-        return "tie"
+        return "tie", "none"
     by_cost = "tie"
     if cost_with > (1 + COST_MARGIN) * cost_without:
         by_cost = "loss"
     elif cost_with < (1 - COST_MARGIN) * cost_without:
         by_cost = "win"
     if (d > 0 and by_cost == "loss") or (d < 0 and by_cost == "win"):
-        return "tie"
-    return by_cost
+        return "tie", "opposed"
+    return by_cost, "none" if by_cost == "tie" else "cost"
+
+
+def verdict(
+    n: int, pass_with: int, pass_without: int, cost_with: float | None, cost_without: float | None
+) -> str:
+    """The verdict alone: win, loss or tie; see decide."""
+    return decide(n, pass_with, pass_without, cost_with, cost_without)[0]
 
 
 def decision_passed(run: Run) -> bool:
@@ -202,11 +213,12 @@ def pattern_stats(with_doc: dict[str, Any], without_doc: dict[str, Any]) -> Patt
     pass_without = sum(1 for r in runs_without if decision_passed(r))
     cost_with, cost_without = mean_cost(runs_with), mean_cost(runs_without)
     n = len(runs_with)
+    result, decided_by = decide(n, pass_with, pass_without, cost_with, cost_without)
     return PatternStats(
         pattern=pattern, example=with_doc["meta"]["example"], agent=with_doc["meta"]["agent"],
         models=list(with_doc["meta"]["models"]), n=n, pass_with=pass_with, pass_without=pass_without,
         cost_with=cost_with, cost_without=cost_without,
         p95_with_ms=percentile([int(r["wall_ms"]) for r in runs_with], 95),
         p95_without_ms=percentile([int(r["wall_ms"]) for r in runs_without], 95),
-        cases=names, verdict=verdict(n, pass_with, pass_without, cost_with, cost_without),
+        cases=names, verdict=result, decided_by=decided_by, ceiling=pass_with == n and pass_without == n,
     )  # fmt: skip

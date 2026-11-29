@@ -35,7 +35,9 @@ type Measurement struct {
 	Without      float64     `json:"without"`
 	Better       string      `json:"better"` // "higher" or "lower"
 	N            int         `json:"n"`
-	Verdict      string      `json:"verdict"` // "win", "loss" or "tie"
+	Verdict      string      `json:"verdict"`    // "win", "loss" or "tie"
+	DecidedBy    string      `json:"decided_by"` // "passes", "cost", "none" or "opposed": what made the verdict
+	Ceiling      bool        `json:"ceiling"`    // both arms passed every run: the probes could not show a gain
 	CostWith     *float64    `json:"cost_with"`
 	CostWithout  *float64    `json:"cost_without"`
 	P95WithMs    int         `json:"p95_with_ms"`
@@ -103,11 +105,13 @@ func DeriveState(root string, u Unit, results map[string]Measurement) UnitState 
 }
 
 var measurementRequired = []string{
-	"metric", "with", "without", "better", "n", "verdict", "cost_with", "cost_without",
+	"metric", "with", "without", "better", "n", "verdict", "decided_by", "ceiling", "cost_with", "cost_without",
 	"p95_with_ms", "p95_without_ms", "cases", "sources",
 }
 
 var verdicts = map[string]bool{"win": true, "loss": true, "tie": true}
+
+var decidedBys = map[string]bool{"passes": true, "cost": true, "none": true, "opposed": true}
 
 // resultProblems checks every entry of the results file: a known, implemented unit and an honest shape.
 func resultProblems(root string, known func(id string) (Unit, bool)) []string {
@@ -156,6 +160,9 @@ func entryProblems(root, id string, entry json.RawMessage, known func(string) (U
 	}
 	if !verdicts[m.Verdict] {
 		p = append(p, fmt.Sprintf("%s: verdict %q must be win, loss or tie", where, m.Verdict))
+	}
+	if !decidedBys[m.DecidedBy] {
+		p = append(p, fmt.Sprintf("%s: decided_by %q must be passes, cost, none or opposed", where, m.DecidedBy))
 	}
 	if len(m.Cases) == 0 {
 		p = append(p, fmt.Sprintf("%s: cases must name at least one case", where))

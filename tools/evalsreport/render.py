@@ -95,7 +95,23 @@ PATTERN_NOTES = [
     "The token cap and the step cap are judged by cost and by cap escalations on ordinary inputs "
     "(expected 0), not by pass rate.",
 ]
+LABEL_NOTE = (
+    "The verdict column says why: a win or loss on the passes, or on cost with the passes level, and a note "
+    "when both arms passed every run, since then the probes had no case where the pattern could help."
+)
+CEILING_NOTE = "(both arms passed every run; the probes had no case where the pattern could help)"
+LABELS = {
+    ("win", "cost"): "win: same decisions, lower cost",
+    ("loss", "passes"): "loss: worse decisions",
+    ("loss", "cost"): "loss: no gain, higher cost",
+}
 NO_PATTERNS = "No with/without runs are committed yet. Run `make evals-patterns`, then `make evals-report`."
+
+
+def verdict_label(p: PatternStats) -> str:
+    """The verdict with why it is what it is; a ceiling adds that the probes could not show a gain."""
+    label = LABELS.get((p.verdict, p.decided_by), p.verdict)
+    return f"{label} {CEILING_NOTE}" if p.ceiling else label
 
 
 def delta(p: PatternStats) -> str:
@@ -112,7 +128,7 @@ def pattern_table(rows: Sequence[PatternStats]) -> list[str]:
         f"| {p.pattern} | {p.example}/{p.agent} | {', '.join(p.models)} | {p.n} | {p.pass_with} "
         f"({pct(p.pass_with, p.n)}) | {p.pass_without} ({pct(p.pass_without, p.n)}) | {delta(p)} "
         f"| {usd(p.cost_with)} | {usd(p.cost_without)} | {seconds(p.p95_with_ms)} "
-        f"| {seconds(p.p95_without_ms)} | {p.verdict} |"
+        f"| {seconds(p.p95_without_ms)} | {verdict_label(p)} |"
         for p in rows
     ]
 
@@ -129,6 +145,8 @@ def patterns_section(rows: Sequence[PatternStats], unpaired: Sequence[str]) -> l
         "is the nearest-rank p95 per task.",
         "",
         f"Verdict rule: {VERDICT_RULE}",
+        "",
+        LABEL_NOTE,
         "",
     ]
     lines += [NO_PATTERNS, ""] if not rows else [*pattern_table(rows), ""]
@@ -166,7 +184,9 @@ def agent_pattern_rows(patterns: Sequence[PatternStats]) -> list[str]:
     rows = []
     for key in sorted({(p.example, p.agent) for p in patterns}):
         mine = [p for p in patterns if (p.example, p.agent) == key]
-        verdicts = "; ".join(f"{p.pattern} {p.verdict} ({p.pass_with} vs {p.pass_without})" for p in mine)
+        verdicts = "; ".join(
+            f"{p.pattern} {verdict_label(p)} ({p.pass_with} vs {p.pass_without})" for p in mine
+        )
         rows.append(
             f"| Patterns with and without, {key[1]} | {verdicts} | {', '.join(mine[0].models)}, "
             "decision pass, passes with vs without over n per pattern; see EVALS.md |"

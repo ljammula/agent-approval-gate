@@ -127,12 +127,20 @@ func renderCatalog(c *Corpus, views []UnitView) string {
 	var b strings.Builder
 	b.WriteString(genCatalog)
 	b.WriteString("# Agentic design patterns\n\nOne row per pattern. State is derived from the repo: concept, implemented or measured.\nThe interactive version is [`learn/index.html`](learn/index.html).\n\n")
-	b.WriteString("| Pattern | Path | Sources | State | Code | Scenario |\n|---|---|---|---|---|---|\n")
+	b.WriteString("| Pattern | Path | Sources | State | Result | Code | Scenario |\n|---|---|---|---|---|---|---|\n")
 	for _, v := range views {
-		fmt.Fprintf(&b, "| [%s](patterns/%s.md) | %s | %s | %s | %s | %s |\n",
-			v.Title, v.ID, title[v.Path], sourcesText(v.Sources), v.State, codeCell(v, "../"), scenarioCell(v))
+		fmt.Fprintf(&b, "| [%s](patterns/%s.md) | %s | %s | %s | %s | %s | %s |\n",
+			v.Title, v.ID, title[v.Path], sourcesText(v.Sources), v.State, resultCell(v), codeCell(v, "../"), scenarioCell(v))
 	}
 	return b.String()
+}
+
+// resultCell is the measured verdict with its reason, or a dash when the pattern has no result.
+func resultCell(v UnitView) string {
+	if v.Result == nil {
+		return "-"
+	}
+	return v.Result.VerdictLabel()
 }
 
 func codeCell(v UnitView, up string) string {
@@ -225,7 +233,7 @@ func renderResult(v UnitView) string {
 	}
 	r := v.Result
 	var b strings.Builder
-	fmt.Fprintf(&b, "\n## Measured\n\n%s over %d runs of %d cases: with %g, without %g; %s.\n", r.Metric, r.N, len(r.Cases), r.With, r.Without, verdictText(r.Verdict))
+	fmt.Fprintf(&b, "\n## Measured\n\n%s over %d runs of %d cases: with %g, without %g; %s.\n", r.Metric, r.N, len(r.Cases), r.With, r.Without, verdictText(*r))
 	fmt.Fprintf(&b, "\n- Cost per task: with %s, without %s (API-equivalent).\n", costText(r.CostWith), costText(r.CostWithout))
 	fmt.Fprintf(&b, "- p95 wall time per task: with %.1f s, without %.1f s.\n", float64(r.P95WithMs)/1000, float64(r.P95WithoutMs)/1000)
 	fmt.Fprintf(&b, "- Cases: %s.\n", strings.Join(r.Cases, ", "))
@@ -233,15 +241,49 @@ func renderResult(v UnitView) string {
 	return b.String()
 }
 
-// verdictText says what a verdict means for the pattern, without hiding a loss or a tie.
-func verdictText(verdict string) string {
+// ceilingNote is added to a verdict when both arms passed every run.
+const ceilingNote = "(both arms passed every run; the probes had no case where the pattern could help)"
+
+// verdictLabels are the verdicts that say what decided them; the others keep their plain name.
+var verdictLabels = map[[2]string]string{
+	{"win", "cost"}:    "win: same decisions, lower cost",
+	{"loss", "passes"}: "loss: worse decisions",
+	{"loss", "cost"}:   "loss: no gain, higher cost",
+}
+
+// VerdictLabel is the verdict with why it is what it is, built from verdict, decided_by and ceiling.
+func (m Measurement) VerdictLabel() string {
+	label, ok := verdictLabels[[2]string{m.Verdict, m.DecidedBy}]
+	if !ok {
+		label = m.Verdict
+	}
+	if m.Ceiling {
+		label += " " + ceilingNote
+	}
+	return label
+}
+
+// verdictText says what a verdict means for the pattern, without hiding a loss or a tie. A verdict with a
+// reason says the reason; a plain one says what the name means.
+func verdictText(m Measurement) string {
+	text := "a " + m.VerdictLabel()
+	if _, ok := verdictLabels[[2]string{m.Verdict, m.DecidedBy}]; !ok {
+		text = "a " + m.Verdict + ": " + verdictMeaning(m.Verdict)
+		if m.Ceiling {
+			text += " " + ceilingNote
+		}
+	}
+	return text
+}
+
+func verdictMeaning(verdict string) string {
 	switch verdict {
 	case "win":
-		return "a win: better than the baseline"
+		return "better than the baseline"
 	case "loss":
-		return "a loss: worse than the baseline"
+		return "worse than the baseline"
 	}
-	return "a tie: no clear difference from the baseline"
+	return "no clear difference from the baseline"
 }
 
 func costText(c *float64) string {
