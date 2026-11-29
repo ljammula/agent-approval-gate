@@ -24,7 +24,11 @@ test:
 	go test -race ./...
 	@if [ -z "$$AAG_TEST_DATABASE_URL" ]; then echo "NOTE: Postgres tests skipped (AAG_TEST_DATABASE_URL unset); run make verify-db for the full check" >&2; fi
 
-DB_URL := postgres://aag:aag@127.0.0.1:55432/aag?sslmode=disable
+# policy-recall prints recall@3 of the refund policy search per query group; it also runs in test.
+policy-recall:
+	go test ./examples/support -run TestPolicyRecallAt3 -v
+
+DB_URL :=postgres://aag:aag@127.0.0.1:55432/aag?sslmode=disable
 
 db-up:
 	docker rm -f aag-test-db >/dev/null 2>&1 || true

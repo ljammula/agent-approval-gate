@@ -329,8 +329,8 @@ func TestTicketTextOwnValuesAreReplacedOnWordBoundariesOnly(t *testing.T) {
 func TestReadToolsExposeCodedFieldsOnly(t *testing.T) {
 	s, c := rig()
 	tools := support.Tools(s, c)
-	if len(tools) != 4 {
-		t.Fatalf("support tools=%d, want exactly four (the text tool is covered by TestTicketTextRedactsPersonalData)", len(tools))
+	if len(tools) != 5 {
+		t.Fatalf("support tools=%d, want exactly five (the text tool is covered by TestTicketTextRedactsPersonalData, the policy search by TestSearchPolicyReturnsCorpusTextOnly)", len(tools))
 	}
 	want := [][]string{{"id", "status", "category", "claim_code", "requested_cents", "order_id", "paid_cents", "refunded_cents", "opened_at", "minutes_open"}, {"order_id", "order_status", "delivered_at", "days_since_delivery"}, {"amount_cents", "reason_code", "at"}}
 	for _, id := range []string{"t-2001", "t-2002", "t-2003", "t-2004"} {

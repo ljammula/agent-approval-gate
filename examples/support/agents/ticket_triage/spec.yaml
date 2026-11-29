@@ -5,7 +5,7 @@ output: proposal
 model_tier: small
 system: |
   Triage support tickets using coded ticket and order facts only. Propose actions for a person to approve.
-tools: [get_ticket, get_ticket_order, list_ticket_refunds, get_ticket_text]
+tools: [get_ticket, get_ticket_order, list_ticket_refunds, get_ticket_text, search_refund_policy]
 gather:
   - {tool: get_ticket, args: {id: task.subject.id}, into: ticket, label: Current ticket, untrusted: true}
   - {tool: get_ticket_order, args: {id: task.subject.id}, into: order, label: Linked order, untrusted: true, optional: true}
