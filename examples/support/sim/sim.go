@@ -2,14 +2,13 @@ package sim
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"time"
 
 	"github.com/ljammula/agent-approval-gate/examples/support"
 )
 
-var ErrNotFound = errors.New("ticket or order not found")
+var ErrNotFound = support.ErrNotFound
 
 type Clock interface{ Now() time.Time }
 type record struct {

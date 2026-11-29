@@ -179,7 +179,8 @@ func TestAnchorEnforcesRefundPolicy(t *testing.T) {
 		ticket: support.Ticket{ID: "t-1", ClaimCode: "damaged_item", RequestedCents: 1800, OrderID: "o-1"},
 		order:  support.Order{ID: "o-1", PaidCents: 4200, DeliveredAt: c.now.Add(-3 * 24 * time.Hour)},
 	}
-	wrongClaim, wrongAmount, stale := good, good, good
+	wrongClaim, wrongAmount, stale, undelivered := good, good, good, good
+	undelivered.order.DeliveredAt = time.Time{}
 	wrongClaim.ticket.ClaimCode = "wrong_item"
 	wrongAmount.ticket.RequestedCents = 900
 	stale.order.DeliveredAt = c.now.Add(-31 * 24 * time.Hour)
@@ -187,13 +188,33 @@ func TestAnchorEnforcesRefundPolicy(t *testing.T) {
 	for name, tc := range map[string]struct {
 		tickets policyTickets
 		deny    bool
-	}{"valid": {good, false}, "claim code differs": {wrongClaim, true}, "amount differs": {wrongAmount, true}, "delivered 31 days ago": {stale, true}} {
+	}{"valid": {good, false}, "claim code differs": {wrongClaim, true}, "amount differs": {wrongAmount, true}, "delivered 31 days ago": {stale, true}, "never delivered": {undelivered, true}} {
 		t.Run(name, func(t *testing.T) {
 			_, err := support.Module(tc.tickets, c).Actions[0].Anchor(context.Background(), p)
 			if tc.deny != errors.Is(err, gate.ErrMoveRefused) || (!tc.deny && err != nil) {
 				t.Fatalf("Anchor err=%v, deny want %v", err, tc.deny)
 			}
 		})
+	}
+}
+
+type failingOrder struct{ support.Tickets }
+
+var errStoreDown = errors.New("store down")
+
+func (failingOrder) Get(context.Context, string) (support.Ticket, error) {
+	return support.Ticket{ClaimCode: "damaged_item", RequestedCents: 1800, OrderID: "o-1"}, nil
+}
+func (failingOrder) Order(context.Context, string) (support.Order, error) {
+	return support.Order{}, errStoreDown
+}
+
+func TestAnchorPassesStoreErrorsThrough(t *testing.T) {
+	_, c := rig()
+	p := gate.Proposal{Subject: gate.Subject{Kind: "ticket", ID: "t-1"}, Args: map[string]any{"amount_cents": 1800, "reason_code": "damaged_item"}}
+	_, err := support.Module(failingOrder{}, c).Actions[0].Anchor(context.Background(), p)
+	if !errors.Is(err, errStoreDown) || errors.Is(err, gate.ErrSubjectNotFound) {
+		t.Fatalf("Anchor err=%v, want the store error unchanged", err)
 	}
 }
 
@@ -342,7 +363,7 @@ func assertDeniedProposal(t *testing.T, agent *mcp.ClientSession, kind, ticketID
 	t.Helper()
 	args := map[string]any{"kind": kind, "subject": map[string]any{"kind": "ticket", "id": ticketID}, "reason": "test", "evidence": []string{"read with get_ticket"}, "expect": map[string]string{"status": "open", "paid_cents": "4200", "refunded_cents": "0"}, "client_key": key}
 	if kind == "refund" {
-		args["args"] = map[string]any{"amount_cents": 100, "reason_code": "other"}
+		args["args"] = map[string]any{"amount_cents": 100, "reason_code": "damaged_item"}
 	}
 	result, err := agent.CallTool(context.Background(), &mcp.CallToolParams{Name: "propose", Arguments: args})
 	if err != nil {

@@ -451,9 +451,13 @@ func TestSpecMatchesModuleAgent(t *testing.T) {
 type shrinkingCandidates struct {
 	delivery.Orders
 	gone bool
+	err  error
 }
 
 func (f *shrinkingCandidates) Candidates(ctx context.Context, id string) ([]delivery.Candidate, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
 	if f.gone {
 		return nil, nil
 	}
@@ -476,5 +480,17 @@ func TestAssignRefusedWhenCourierLeftCandidates(t *testing.T) {
 	}
 	if o, _ := s.Get(context.Background(), "o-1003"); o.Status != "ready" || o.CourierID != "" {
 		t.Fatalf("order changed: %+v", o)
+	}
+}
+
+func TestAssignCandidateLookupErrorIsNotARefusal(t *testing.T) {
+	s, c := rig()
+	down := errors.New("store down")
+	orders := &shrinkingCandidates{Orders: s, err: down}
+	assign := delivery.Module(orders, c).Actions[1]
+	iv := gate.Intervention{ID: uuid.New(), Kind: delivery.AssignKind, Subject: gate.Subject{Kind: delivery.OrderKind, ID: "o-1003"}, Args: map[string]any{"courier_id": "c-21"}}
+	err := assign.Execute(context.Background(), iv, gate.Observed{"status": "ready", "courier_id": ""}, "dispatcher")
+	if !errors.Is(err, down) || errors.Is(err, gate.ErrMoveRefused) {
+		t.Fatalf("Execute err=%v, want the lookup error, not a refusal", err)
 	}
 }

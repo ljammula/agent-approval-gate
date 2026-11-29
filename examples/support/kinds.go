@@ -2,6 +2,7 @@ package support
 
 import (
 	"context"
+	"errors"
 	"github.com/ljammula/agent-approval-gate/core/gate"
 	"strconv"
 	"time"
@@ -100,7 +101,7 @@ var refundableClaims = map[string]bool{"damaged_item": true, "not_delivered": tr
 func (a action) Anchor(ctx context.Context, p gate.Proposal) (gate.Proposal, error) {
 	t, err := a.tickets.Get(ctx, p.Subject.ID)
 	if err != nil {
-		return p, gate.ErrSubjectNotFound
+		return p, missing(err)
 	}
 	if a.kind != RefundKind {
 		return p, nil
@@ -114,12 +115,23 @@ func (a action) Anchor(ctx context.Context, p gate.Proposal) (gate.Proposal, err
 	}
 	o, err := a.tickets.Order(ctx, t.OrderID)
 	if err != nil {
-		return p, gate.ErrSubjectNotFound
+		return p, missing(err)
+	}
+	if o.DeliveredAt.IsZero() {
+		return p, gate.Refused("order has no delivery date")
 	}
 	if a.clock.Now().Sub(o.DeliveredAt) > RefundWindow {
 		return p, gate.Refused("order was delivered more than 30 days ago")
 	}
 	return p, nil
+}
+
+// missing is ErrSubjectNotFound for a store's not-found answer; any other error passes through so the gate can retry.
+func missing(err error) error {
+	if errors.Is(err, ErrNotFound) {
+		return gate.ErrSubjectNotFound
+	}
+	return err
 }
 func (a action) Current(ctx context.Context, p gate.Proposal) (gate.Observed, error) {
 	t, err := a.tickets.Get(ctx, p.Subject.ID)

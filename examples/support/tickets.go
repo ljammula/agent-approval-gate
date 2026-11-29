@@ -2,6 +2,7 @@ package support
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -26,6 +27,9 @@ type RefundRecord struct {
 	At                        time.Time `json:"at"`
 	Decider, PaymentReference string
 }
+
+// ErrNotFound is what a Tickets store returns for an unknown ticket or order.
+var ErrNotFound = errors.New("ticket or order not found")
 
 // Tickets is the support business port used by rules, alerts, and tools.
 type Tickets interface {

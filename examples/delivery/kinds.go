@@ -70,24 +70,28 @@ func (a action) Anchor(ctx context.Context, p gate.Proposal) (gate.Proposal, err
 	}
 	if a.kind == AssignKind {
 		id := p.Args["courier_id"].(string)
-		if !courierExists(ctx, a.orders, p.Subject.ID, id) {
+		found, err := courierExists(ctx, a.orders, p.Subject.ID, id)
+		if err != nil {
+			return p, err
+		}
+		if !found {
 			return p, fmt.Errorf("%w: courier %q", gate.ErrSubjectNotFound, id)
 		}
 	}
 	p.Args = maps.Clone(p.Args)
 	return p, nil
 }
-func courierExists(ctx context.Context, o Orders, orderID, id string) bool {
+func courierExists(ctx context.Context, o Orders, orderID, id string) (bool, error) {
 	cs, err := o.Candidates(ctx, orderID)
 	if err != nil {
-		return false
+		return false, err
 	}
 	for _, c := range cs {
 		if c.CourierID == id {
-			return true
+			return true, nil
 		}
 	}
-	return false
+	return false, nil
 }
 func (a action) Current(ctx context.Context, p gate.Proposal) (gate.Observed, error) {
 	o, err := a.orders.Get(ctx, p.Subject.ID)
@@ -103,7 +107,11 @@ func (a action) Execute(ctx context.Context, iv gate.Intervention, seen gate.Obs
 		ok = a.orders.Unassign(ctx, iv.Subject.ID, seen["status"], seen["courier_id"])
 	case AssignKind:
 		id, _ := iv.Args["courier_id"].(string)
-		if !courierExists(ctx, a.orders, iv.Subject.ID, id) {
+		found, err := courierExists(ctx, a.orders, iv.Subject.ID, id)
+		if err != nil {
+			return err
+		}
+		if !found {
 			return gate.Refused("courier no longer available")
 		}
 		ok = a.orders.Assign(ctx, iv.Subject.ID, seen["status"], seen["courier_id"], id)
