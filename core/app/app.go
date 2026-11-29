@@ -19,7 +19,6 @@ import (
 	"github.com/ljammula/agent-approval-gate/core/auth"
 	"github.com/ljammula/agent-approval-gate/core/gate"
 	"github.com/ljammula/agent-approval-gate/core/outcome"
-	"github.com/ljammula/agent-approval-gate/core/outcome/outcometest"
 	"github.com/ljammula/agent-approval-gate/core/report"
 	"github.com/ljammula/agent-approval-gate/core/router"
 	"github.com/ljammula/agent-approval-gate/core/store/postgres"
@@ -58,8 +57,7 @@ func Handler(pool *pgxpool.Pool, a auth.Authenticator, clk gate.Clock, m Module,
 	return built.Handler, nil
 }
 
-// Build wires one business module to the durable gate, router, reports, outcomes and APIs. With
-// no pool the outcomes are kept in memory.
+// Build wires one business module to the durable gate, router, reports, outcomes and APIs.
 func Build(pool *pgxpool.Pool, a auth.Authenticator, clk gate.Clock, m Module, tokens TokenInfo) (*App, error) {
 	known := map[string]bool{}
 	if tokens != nil {
@@ -95,15 +93,7 @@ func Build(pool *pgxpool.Pool, a auth.Authenticator, clk gate.Clock, m Module, t
 	}
 	require := auth.Require(a)
 	h := routes(require(httpapi.New(httpapi.Deps{Gate: g, Reports: reports})), require(mcp))
-	return &App{Handler: h, Outcomes: outcome.New(gs, outcomeStore(pool, gs), clk, m.Actions)}, nil
-}
-
-// outcomeStore keeps outcomes in Postgres, or in memory when there is no pool.
-func outcomeStore(pool *pgxpool.Pool, gs gate.Store) outcome.Store {
-	if pool == nil {
-		return outcometest.NewMemStore(gs)
-	}
-	return postgres.NewOutcomeStore(pool)
+	return &App{Handler: h, Outcomes: outcome.New(gs, postgres.NewOutcomeStore(pool), clk, m.Actions)}, nil
 }
 
 // routes mounts the authenticated APIs, and the console and health check that need no token.

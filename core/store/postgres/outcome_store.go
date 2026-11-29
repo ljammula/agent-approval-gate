@@ -25,13 +25,13 @@ var _ outcome.Store = (*OutcomeStore)(nil)
 // NewOutcomeStore keeps outcomes in the schema on pool's search path; see Migrate.
 func NewOutcomeStore(pool *pgxpool.Pool) *OutcomeStore { return &OutcomeStore{pool: pool} }
 
-const outcomeColumns = `intervention_id, kind, subject_kind, subject_id, goal, status, reason, executed_at, deadline, settled_at`
+const outcomeColumns = `intervention_id, kind, subject_kind, subject_id, goal, status, reason, executed_at, deadline, settled_at, read_failures`
 
 func scanOutcome(row pgx.Row) (outcome.Outcome, error) {
 	var o outcome.Outcome
 	var kind, status, reason string
 	err := row.Scan(&o.InterventionID, &kind, &o.Subject.Kind, &o.Subject.ID, &o.Goal, &status, &reason,
-		&o.ExecutedAt, &o.Deadline, &o.SettledAt)
+		&o.ExecutedAt, &o.Deadline, &o.SettledAt, &o.ReadFailures)
 	if err != nil {
 		return outcome.Outcome{}, err
 	}
@@ -76,6 +76,21 @@ func (s *OutcomeStore) Due(ctx context.Context, now time.Time, limit int) ([]out
 	rows, err := s.pool.Query(ctx, `SELECT `+outcomeColumns+` FROM outcomes
 WHERE status = 'pending' AND deadline <= $1 ORDER BY deadline, seq LIMIT $2`, micro(now), limit)
 	return collectOutcomes(rows, err)
+}
+
+func (s *OutcomeStore) RecordReadFailure(ctx context.Context, id uuid.UUID) error {
+	tag, err := s.pool.Exec(ctx, `UPDATE outcomes SET read_failures = read_failures + 1
+WHERE intervention_id = $1 AND status = 'pending'`, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 1 {
+		return nil
+	}
+	if _, err := s.Get(ctx, id); err != nil {
+		return err
+	}
+	return outcome.ErrSettled
 }
 
 func (s *OutcomeStore) Settle(ctx context.Context, id uuid.UUID, set outcome.Settlement) (outcome.Outcome, error) {

@@ -15,10 +15,11 @@ package outcome
 //	            not know and asks each kind for its goal (a name and a deadline)
 //	3. open     a goal opens a pending outcome; a kind with no goal is recorded as no_goal
 //	4. wait     nothing reads the subject before the deadline
-//	5. read     at the deadline the sweep reads the subject through the kind's own Current and
-//	            asks the kind whether the goal was reached
-//	6. settle   met or missed is recorded once, as of the deadline; a check that came too late,
-//	            a read that kept failing, a gone subject or a gone kind is recorded as unknown
+//	5. read     at the first sweep at or after the deadline the sweep reads the subject through
+//	            the kind's own Current and asks the kind whether the goal was reached
+//	6. settle   met or missed is recorded once, stamped with the time of that read, which is
+//	            within Grace of the deadline; a check past Grace, a read that kept failing, a
+//	            gone subject, a gone kind or a goal with no usable deadline is recorded as unknown
 //
 // Switch: Watched. A kind that does not declare a goal is recorded as no_goal and never read;
 // declaring one is the only way an action gets an outcome. Service.Lookback and Service.Grace
@@ -39,6 +40,9 @@ package outcome
 // Eval: TestMissedIsRecordedAtTheDeadlineNotBefore, TestMetIsRecordedAtTheDeadline,
 // TestLateCheckIsUnknown, TestReadErrorRetriesUntilGrace, TestSubjectGoneIsUnknown,
 // TestUnregisteredKindIsUnknown, TestNoGoalIsRecordedOnce, TestSweepTwiceOpensOne,
+// TestSettledAtIsTheReadTimeNotTheDeadline, TestEarlierReadFailureMakesALateCheckReadFailed,
+// TestZeroOrPastDeadlineIsBadGoal, TestAPanickingKindDoesNotStopTheSweep,
+// TestCancelledSweepSettlesAndRecordsNothing,
 // TestTwoSweepersSettleOnce.
 //
 // Walk: go test ./examples/... -run TestOutcomeWalk -v (added with the first example goal, phase 16b)
@@ -55,7 +59,7 @@ import (
 // Defaults of Service.
 const (
 	DefaultLookback = time.Hour
-	DefaultGrace    = 2 * time.Minute
+	DefaultGrace    = 45 * time.Second // longer than the sweep interval, so a read is never later than this
 	// MaxList is the most outcomes List returns, and the default.
 	MaxList = gate.MaxList
 )
@@ -88,6 +92,7 @@ const (
 	ReasonReadFailed  Reason = "read_failed"
 	ReasonSubjectGone Reason = "subject_gone"
 	ReasonKindGone    Reason = "kind_gone"
+	ReasonBadGoal     Reason = "bad_goal" // the kind gave a zero deadline, or one not after the action
 )
 
 // Outcome is whether one executed intervention reached its goal.
@@ -100,7 +105,8 @@ type Outcome struct {
 	Reason         Reason
 	ExecutedAt     time.Time
 	Deadline       *time.Time // nil: no goal
-	SettledAt      *time.Time // nil: pending
+	SettledAt      *time.Time // nil: pending; for met and missed, when the subject was read
+	ReadFailures   int        // reads of the subject that failed while pending
 }
 
 // Settlement is how a pending outcome ends.

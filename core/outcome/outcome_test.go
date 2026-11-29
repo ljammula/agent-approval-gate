@@ -9,13 +9,14 @@ import (
 	"github.com/ljammula/agent-approval-gate/core/gate"
 	"github.com/ljammula/agent-approval-gate/core/gate/gatetest"
 	"github.com/ljammula/agent-approval-gate/core/outcome"
+	"github.com/ljammula/agent-approval-gate/core/outcome/memstore"
 	"github.com/ljammula/agent-approval-gate/core/outcome/outcometest"
 )
 
 type rig struct {
 	t     *testing.T
 	gate  *gatetest.MemStore
-	store *outcometest.MemStore
+	store *memstore.Store
 	clock *gatetest.FixedClock
 	kind  *outcometest.Kind
 	svc   *outcome.Service
@@ -25,7 +26,7 @@ type rig struct {
 func newRig(t *testing.T, register bool) *rig {
 	t.Helper()
 	g := gatetest.NewMemStore()
-	r := &rig{t: t, gate: g, store: outcometest.NewMemStore(g), clock: gatetest.NewFixedClock(outcometest.Epoch), kind: outcometest.NewKind()}
+	r := &rig{t: t, gate: g, store: memstore.New(g), clock: gatetest.NewFixedClock(outcometest.Epoch), kind: outcometest.NewKind()}
 	r.kind.SetState("w1", "on")
 	var kinds []gate.ActionKind
 	if register {
@@ -70,8 +71,8 @@ func TestMissedIsRecordedAtTheDeadlineNotBefore(t *testing.T) {
 		t.Fatalf("before the deadline: %+v, want pending", o)
 	}
 	r.sweepAt(outcometest.GoalWindow)
-	if o := r.only(); o.Status != outcome.StatusMissed || o.SettledAt == nil || !o.SettledAt.Equal(*o.Deadline) || !o.Deadline.Equal(r.deadline()) {
-		t.Errorf("at the deadline: %+v, want missed, settled at the deadline", o)
+	if o := r.only(); o.Status != outcome.StatusMissed || o.SettledAt == nil || !o.SettledAt.Equal(r.deadline()) || !o.Deadline.Equal(r.deadline()) {
+		t.Errorf("at the deadline: %+v, want missed, settled at the sweep that read it, at the deadline", o)
 	}
 }
 
@@ -81,8 +82,18 @@ func TestMetIsRecordedAtTheDeadline(t *testing.T) {
 	r.sweepAt(10 * time.Second)
 	r.kind.SetState("w1", "off")
 	r.sweepAt(outcometest.GoalWindow + 30*time.Second) // inside grace
-	if o := r.only(); o.Status != outcome.StatusMet || o.SettledAt == nil || !o.SettledAt.Equal(r.deadline()) {
-		t.Errorf("outcome = %+v, want met, settled at the deadline", o)
+	if o := r.only(); o.Status != outcome.StatusMet || o.SettledAt == nil || !o.SettledAt.Equal(r.deadline().Add(30*time.Second)) {
+		t.Errorf("outcome = %+v, want met, settled when it was read", o)
+	}
+}
+
+func TestSettledAtIsTheReadTimeNotTheDeadline(t *testing.T) {
+	r := newRig(t, true)
+	outcometest.Executed(t, r.gate, "w1", outcometest.Epoch)
+	r.sweep()
+	r.sweepAt(outcometest.GoalWindow + 20*time.Second)
+	if o := r.only(); o.Status != outcome.StatusMissed || !o.SettledAt.Equal(r.deadline().Add(20*time.Second)) {
+		t.Errorf("outcome = %+v, want missed, settled at the sweep 20 s after the deadline", o)
 	}
 }
 
@@ -103,7 +114,7 @@ func TestReadErrorRetriesUntilGrace(t *testing.T) {
 	outcometest.Executed(t, r.gate, "w1", outcometest.Epoch)
 	r.sweep()
 	r.kind.FailReads(errors.New("backend down"))
-	for _, d := range []time.Duration{outcometest.GoalWindow, outcometest.GoalWindow + time.Minute} {
+	for _, d := range []time.Duration{outcometest.GoalWindow, outcometest.GoalWindow + 20*time.Second} {
 		r.sweepAt(d)
 		if o := r.only(); o.Status != outcome.StatusPending {
 			t.Fatalf("after a failed read at +%v: %+v, want still pending", d, o)
@@ -111,9 +122,22 @@ func TestReadErrorRetriesUntilGrace(t *testing.T) {
 	}
 	r.kind.FailReads(nil)
 	r.kind.SetState("w1", "off")
-	r.sweepAt(outcometest.GoalWindow + 90*time.Second)
-	if o := r.only(); o.Status != outcome.StatusMet {
-		t.Errorf("after the read recovered: %+v, want met", o)
+	r.sweepAt(outcometest.GoalWindow + 40*time.Second)
+	if o := r.only(); o.Status != outcome.StatusMet || o.ReadFailures != 2 {
+		t.Errorf("after the read recovered: %+v, want met after 2 failed reads", o)
+	}
+}
+
+func TestEarlierReadFailureMakesALateCheckReadFailed(t *testing.T) {
+	r := newRig(t, true)
+	outcometest.Executed(t, r.gate, "w1", outcometest.Epoch)
+	r.sweep()
+	r.kind.FailReads(errors.New("backend down"))
+	r.sweepAt(outcometest.GoalWindow)
+	r.kind.FailReads(nil)
+	r.sweepAt(outcometest.GoalWindow + outcome.DefaultGrace + time.Second)
+	if o := r.only(); o.Status != outcome.StatusUnknown || o.Reason != outcome.ReasonReadFailed {
+		t.Errorf("outcome = %+v, want unknown/read_failed", o)
 	}
 }
 
@@ -200,7 +224,72 @@ func TestOnlyRecentExecutedInterventionsAreOpened(t *testing.T) {
 	}
 }
 
+func TestZeroOrPastDeadlineIsBadGoal(t *testing.T) {
+	for name, set := range map[string]func(*outcometest.Kind){
+		"zero":                 func(k *outcometest.Kind) { k.ZeroDeadline() },
+		"not after the action": func(k *outcometest.Kind) { k.SetWindow(0) },
+		"before the action":    func(k *outcometest.Kind) { k.SetWindow(-time.Hour) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t, true)
+			set(r.kind)
+			outcometest.Executed(t, r.gate, "w1", outcometest.Epoch)
+			r.sweep()
+			if o := r.only(); o.Status != outcome.StatusUnknown || o.Reason != outcome.ReasonBadGoal || o.Deadline != nil || o.SettledAt == nil {
+				t.Errorf("outcome = %+v, want unknown/bad_goal settled at once", o)
+			}
+		})
+	}
+}
+
+func TestAPanickingKindDoesNotStopTheSweep(t *testing.T) {
+	for _, where := range []string{"goal", "current"} {
+		t.Run(where, func(t *testing.T) {
+			r := newRig(t, true)
+			outcometest.Executed(t, r.gate, "w1", outcometest.Epoch)
+			r.kind.PanicIn(where)
+			r.sweepAt(outcometest.GoalWindow) // must not panic
+			if where == "goal" {
+				if all, _ := r.store.List(context.Background(), outcome.Filter{}); len(all) != 0 {
+					t.Fatalf("outcomes after a panicking Goal = %d, want 0", len(all))
+				}
+			} else if o := r.only(); o.Status != outcome.StatusPending {
+				t.Fatalf("outcome after a panicking Current = %+v, want pending", o)
+			}
+			r.kind.PanicIn("")
+			r.sweepAt(outcometest.GoalWindow + time.Second)
+			if o := r.only(); o.Status != outcome.StatusMissed {
+				t.Errorf("outcome after the kind recovered = %+v, want missed", o)
+			}
+		})
+	}
+}
+
+func TestCancelledSweepSettlesAndRecordsNothing(t *testing.T) {
+	for name, readErr := range map[string]error{"read fails": context.Canceled, "read answers": nil} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t, true)
+			outcometest.Executed(t, r.gate, "w1", outcometest.Epoch)
+			r.sweep()
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			r.kind.OnRead(cancel)
+			r.kind.SetState("w1", "off")
+			if readErr != nil {
+				r.kind.FailReads(readErr)
+			}
+			r.clock.Advance(outcometest.GoalWindow)
+			if err := r.svc.Sweep(ctx); err != nil && !errors.Is(err, context.Canceled) {
+				t.Fatalf("Sweep: %v", err)
+			}
+			if o := r.only(); o.Status != outcome.StatusPending || o.ReadFailures != 0 {
+				t.Errorf("outcome = %+v, want still pending with no failed read recorded", o)
+			}
+		})
+	}
+}
+
 func TestTwoSweepersSettleOnce(t *testing.T) {
 	g := gatetest.NewMemStore()
-	outcometest.CheckConcurrentSweeps(t, outcometest.NewMemStore(g), g)
+	outcometest.CheckConcurrentSweeps(t, memstore.New(g), g)
 }

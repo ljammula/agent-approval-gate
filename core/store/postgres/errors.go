@@ -85,8 +85,12 @@ func mapReportError(err error) error {
 // mapOutcomeError turns a refused insert into the gate error for the rule it broke.
 func mapOutcomeError(err error) error {
 	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == foreignKeyViol && pg.ConstraintName == outcomesExists {
+	switch {
+	case !errors.As(err, &pg):
+	case pg.Code == foreignKeyViol && pg.ConstraintName == outcomesExists:
 		return gate.ErrNotFound
+	case pg.Code == checkViolation:
+		return fmt.Errorf("%w: %s", gate.ErrInvalid, pg.Message)
 	}
 	return err
 }

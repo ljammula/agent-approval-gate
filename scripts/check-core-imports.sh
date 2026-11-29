@@ -15,3 +15,12 @@ if [ -n "$sdk" ]; then
 	echo "$sdk" >&2
 	exit 1
 fi
+# Test-support packages (core/.../gatetest, dbtest, ...) may be imported by tests only. A package
+# that is itself test support may import another one.
+bad=$(go list -f '{{.ImportPath}} {{join .Imports " "}}' ./core/... | awk '
+	$1 !~ /test$/ { for (i = 2; i <= NF; i++) if ($i ~ /\/core\/.*test$/) print $1 " imports " $i }')
+if [ -n "$bad" ]; then
+	echo "non-test code under core/ must not import a test-support package:" >&2
+	echo "$bad" >&2
+	exit 1
+fi

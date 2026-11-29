@@ -37,6 +37,9 @@ type Store interface {
 	Known(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]bool, error)
 	// Due returns up to limit pending outcomes whose deadline is at or before now, earliest first.
 	Due(ctx context.Context, now time.Time, limit int) ([]Outcome, error)
+	// RecordReadFailure counts one failed read of a pending outcome's subject: ErrNotFound, or
+	// ErrSettled when it is no longer pending.
+	RecordReadFailure(ctx context.Context, id uuid.UUID) error
 	// Settle ends a pending outcome: ErrNotFound, or ErrSettled with the stored row.
 	Settle(ctx context.Context, id uuid.UUID, s Settlement) (Outcome, error)
 	Get(ctx context.Context, id uuid.UUID) (Outcome, error) // ErrNotFound

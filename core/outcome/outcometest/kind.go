@@ -1,3 +1,4 @@
+// Package outcometest holds the test action kind and the store contract the outcome tests share.
 package outcometest
 
 import (
@@ -29,6 +30,10 @@ type Kind struct {
 	readErr error
 	goalErr error
 	noGoal  bool
+	window  *time.Duration
+	zero    bool
+	panicIn string // "goal" or "current"
+	onRead  func()
 }
 
 var (
@@ -56,6 +61,18 @@ func (k *Kind) FailReads(err error) { k.mu.Lock(); k.readErr = err; k.mu.Unlock(
 // FailGoal makes Goal return err; nil restores it.
 func (k *Kind) FailGoal(err error) { k.mu.Lock(); k.goalErr = err; k.mu.Unlock() }
 
+// SetWindow makes the goal due d after the action, instead of GoalWindow.
+func (k *Kind) SetWindow(d time.Duration) { k.mu.Lock(); k.window = &d; k.mu.Unlock() }
+
+// ZeroDeadline makes Goal return a zero deadline.
+func (k *Kind) ZeroDeadline() { k.mu.Lock(); k.zero = true; k.mu.Unlock() }
+
+// PanicIn makes "goal" (Goal) or "current" (Current) panic; "" restores it.
+func (k *Kind) PanicIn(where string) { k.mu.Lock(); k.panicIn = where; k.mu.Unlock() }
+
+// OnRead sets a function Current calls before it answers, with no lock held.
+func (k *Kind) OnRead(f func()) { k.mu.Lock(); k.onRead = f; k.mu.Unlock() }
+
 // DeclareNoGoal makes Goal say there is no goal.
 func (k *Kind) DeclareNoGoal() { k.mu.Lock(); k.noGoal = true; k.mu.Unlock() }
 
@@ -64,6 +81,15 @@ func (*Kind) Check(gate.Proposal) string                                       {
 func (*Kind) Anchor(_ context.Context, p gate.Proposal) (gate.Proposal, error) { return p, nil }
 
 func (k *Kind) Current(_ context.Context, p gate.Proposal) (gate.Observed, error) {
+	k.mu.Lock()
+	onRead, panics := k.onRead, k.panicIn == "current"
+	k.mu.Unlock()
+	if panics {
+		panic("test kind: Current panics")
+	}
+	if onRead != nil {
+		onRead()
+	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if k.readErr != nil {
@@ -81,10 +107,20 @@ func (*Kind) Execute(context.Context, gate.Intervention, gate.Observed, string) 
 func (k *Kind) Goal(_ context.Context, iv gate.Intervention) (string, time.Time, bool, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	if k.panicIn == "goal" {
+		panic("test kind: Goal panics")
+	}
 	if k.goalErr != nil || k.noGoal {
 		return "", time.Time{}, false, k.goalErr
 	}
-	return "off", iv.ExecutedAt.Add(GoalWindow), true, nil
+	window := GoalWindow
+	if k.window != nil {
+		window = *k.window
+	}
+	if k.zero {
+		return "off", time.Time{}, true, nil
+	}
+	return "off", iv.ExecutedAt.Add(window), true, nil
 }
 
 func (*Kind) Reached(_ gate.Intervention, seen gate.Observed) bool { return seen["state"] == "off" }

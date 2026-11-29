@@ -1,29 +1,32 @@
-// Package outcometest holds the in-memory outcome store and the store contract the outcome tests share.
-package outcometest
+// Package memstore is an in-memory outcome.Store, for tests and for a process that keeps nothing.
+package memstore
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/ljammula/agent-approval-gate/core/gate"
 	"github.com/ljammula/agent-approval-gate/core/outcome"
 )
 
-// MemStore is an in-memory outcome.Store, safe for concurrent use. Like a database with a foreign
-// key, it refuses an outcome for an intervention its gate does not know. It returns copies.
-type MemStore struct {
+// Store is an in-memory outcome.Store, safe for concurrent use. Like a database with a foreign
+// key and check constraints, it refuses an outcome for an intervention its gate does not know and
+// a row whose status disagrees with its deadline and settled time. It returns copies.
+type Store struct {
 	gate outcome.Gate
 	mu   sync.Mutex
 	rows []outcome.Outcome // oldest stored first
 }
 
-// NewMemStore returns an empty store that checks outcomes against gate.
-func NewMemStore(gate outcome.Gate) *MemStore { return &MemStore{gate: gate} }
+// New returns an empty store that checks outcomes against gate.
+func New(gate outcome.Gate) *Store { return &Store{gate: gate} }
 
-var _ outcome.Store = (*MemStore)(nil)
+var _ outcome.Store = (*Store)(nil)
 
 func micro(t time.Time) time.Time { return t.UTC().Truncate(time.Microsecond) }
 
@@ -41,25 +44,37 @@ func clone(o outcome.Outcome) outcome.Outcome {
 	return o
 }
 
+// consistent says whether o's status agrees with its deadline and settled time.
+func consistent(o outcome.Outcome) bool {
+	if o.Status == outcome.StatusPending {
+		return o.Deadline != nil && o.SettledAt == nil
+	}
+	return o.SettledAt != nil
+}
+
 // find is the index of the row of id, or -1. The caller holds the lock.
-func (s *MemStore) find(id uuid.UUID) int {
+func (s *Store) find(id uuid.UUID) int {
 	return slices.IndexFunc(s.rows, func(o outcome.Outcome) bool { return o.InterventionID == id })
 }
 
-func (s *MemStore) Open(ctx context.Context, o outcome.Outcome) (outcome.Outcome, error) {
+func (s *Store) Open(ctx context.Context, o outcome.Outcome) (outcome.Outcome, error) {
 	if _, err := s.gate.Get(ctx, o.InterventionID); err != nil {
 		return outcome.Outcome{}, err
+	}
+	if !consistent(o) {
+		return outcome.Outcome{}, fmt.Errorf("%w: outcome status disagrees with its deadline and settled time", gate.ErrInvalid)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if i := s.find(o.InterventionID); i >= 0 {
 		return clone(s.rows[i]), nil
 	}
+	o.ReadFailures = 0
 	s.rows = append(s.rows, clone(o))
 	return clone(o), nil
 }
 
-func (s *MemStore) Known(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
+func (s *Store) Known(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	known := map[uuid.UUID]bool{}
@@ -71,7 +86,7 @@ func (s *MemStore) Known(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]bool
 	return known, nil
 }
 
-func (s *MemStore) Due(_ context.Context, now time.Time, limit int) ([]outcome.Outcome, error) {
+func (s *Store) Due(_ context.Context, now time.Time, limit int) ([]outcome.Outcome, error) {
 	now = micro(now)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -88,7 +103,21 @@ func (s *MemStore) Due(_ context.Context, now time.Time, limit int) ([]outcome.O
 	return due, nil
 }
 
-func (s *MemStore) Settle(_ context.Context, id uuid.UUID, set outcome.Settlement) (outcome.Outcome, error) {
+func (s *Store) RecordReadFailure(_ context.Context, id uuid.UUID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := s.find(id)
+	switch {
+	case i < 0:
+		return outcome.ErrNotFound
+	case s.rows[i].Status != outcome.StatusPending:
+		return outcome.ErrSettled
+	}
+	s.rows[i].ReadFailures++
+	return nil
+}
+
+func (s *Store) Settle(_ context.Context, id uuid.UUID, set outcome.Settlement) (outcome.Outcome, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	i := s.find(id)
@@ -103,7 +132,7 @@ func (s *MemStore) Settle(_ context.Context, id uuid.UUID, set outcome.Settlemen
 	return clone(s.rows[i]), nil
 }
 
-func (s *MemStore) Get(_ context.Context, id uuid.UUID) (outcome.Outcome, error) {
+func (s *Store) Get(_ context.Context, id uuid.UUID) (outcome.Outcome, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	i := s.find(id)
@@ -113,7 +142,7 @@ func (s *MemStore) Get(_ context.Context, id uuid.UUID) (outcome.Outcome, error)
 	return clone(s.rows[i]), nil
 }
 
-func (s *MemStore) List(_ context.Context, f outcome.Filter) ([]outcome.Outcome, error) {
+func (s *Store) List(_ context.Context, f outcome.Filter) ([]outcome.Outcome, error) {
 	if f.Limit < 1 || f.Limit > outcome.MaxList {
 		f.Limit = outcome.MaxList
 	}

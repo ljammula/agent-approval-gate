@@ -14,11 +14,17 @@ CREATE TABLE outcomes (
     executed_at timestamptz NOT NULL,
     deadline timestamptz,
     settled_at timestamptz,
-    CONSTRAINT outcomes_status_known CHECK (status IN ('pending', 'met', 'missed', 'unknown', 'no_goal'))
+    read_failures int NOT NULL DEFAULT 0,
+    CONSTRAINT outcomes_status_known CHECK (status IN ('pending', 'met', 'missed', 'unknown', 'no_goal')),
+    -- a pending row has a deadline and is not settled; every other row is settled
+    CONSTRAINT outcomes_settled_matches_status CHECK (
+        (status = 'pending' AND deadline IS NOT NULL AND settled_at IS NULL)
+        OR (status <> 'pending' AND settled_at IS NOT NULL))
 );
 
 CREATE INDEX outcomes_due ON outcomes (deadline) WHERE status = 'pending';
 CREATE INDEX outcomes_executed ON outcomes (executed_at DESC, seq DESC);
+CREATE INDEX outcomes_subject ON outcomes (subject_kind, subject_id, executed_at DESC);
 
 -- +goose Down
 DROP TABLE outcomes;

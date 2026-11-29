@@ -27,6 +27,8 @@ func RunStoreContract(t *testing.T, newStore func(t *testing.T) (outcome.Store, 
 		{"open for an unknown intervention", contractUnknownIntervention},
 		{"known", contractKnown},
 		{"due sequence and edge", contractDue},
+		{"open refuses a row that disagrees with its status", contractOpenInvalid},
+		{"record read failures", contractReadFailures},
 		{"settle once", contractSettle},
 		{"settle under concurrency has one winner", contractConcurrentSettle},
 		{"settle and get unknown", contractUnknown},
@@ -313,5 +315,51 @@ func contractCopies(t *testing.T, s outcome.Store, g gate.Store) {
 	again, _ := s.Get(ctx, iv.ID)
 	if !again.Deadline.Equal(time.Date(2030, 1, 1, 12, 1, 0, 123456000, time.UTC)) {
 		t.Errorf("deadline = %v; a returned or passed-in pointer shares memory with the store", again.Deadline)
+	}
+}
+
+func contractOpenInvalid(t *testing.T, s outcome.Store, g gate.Store) {
+	ctx := context.Background()
+	at := Epoch
+	noDeadline := pending(Executed(t, g, "w1", Epoch), time.Minute)
+	noDeadline.Deadline = nil
+	settledPending := pending(Executed(t, g, "w2", Epoch), time.Minute)
+	settledPending.SettledAt = &at
+	unsettled := pending(Executed(t, g, "w3", Epoch), time.Minute)
+	unsettled.Status = outcome.StatusMet
+	for name, o := range map[string]outcome.Outcome{"pending without a deadline": noDeadline, "pending but settled": settledPending, "settled status without a settled time": unsettled} {
+		if _, err := s.Open(ctx, o); !errors.Is(err, gate.ErrInvalid) {
+			t.Errorf("Open %s = %v, want gate.ErrInvalid", name, err)
+		}
+	}
+	if got, _ := s.List(ctx, outcome.Filter{}); len(got) != 0 {
+		t.Errorf("outcomes stored = %d, want none", len(got))
+	}
+}
+
+func contractReadFailures(t *testing.T, s outcome.Store, g gate.Store) {
+	ctx := context.Background()
+	iv := Executed(t, g, "w1", Epoch)
+	mustOpen(t, s, pending(iv, time.Minute))
+	for range 2 {
+		if err := s.RecordReadFailure(ctx, iv.ID); err != nil {
+			t.Fatalf("RecordReadFailure: %v", err)
+		}
+	}
+	if got, _ := s.Get(ctx, iv.ID); got.ReadFailures != 2 {
+		t.Errorf("ReadFailures = %d, want 2", got.ReadFailures)
+	}
+	due, _ := s.Due(ctx, Epoch.Add(time.Hour), 10)
+	if len(due) != 1 || due[0].ReadFailures != 2 {
+		t.Errorf("Due = %+v, want the outcome with 2 read failures", due)
+	}
+	if _, err := s.Settle(ctx, iv.ID, outcome.Settlement{Status: outcome.StatusMet, At: Epoch}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RecordReadFailure(ctx, iv.ID); !errors.Is(err, outcome.ErrSettled) {
+		t.Errorf("RecordReadFailure on a settled outcome = %v, want ErrSettled", err)
+	}
+	if err := s.RecordReadFailure(ctx, uuid.New()); !errors.Is(err, outcome.ErrNotFound) {
+		t.Errorf("RecordReadFailure unknown = %v, want ErrNotFound", err)
 	}
 }
