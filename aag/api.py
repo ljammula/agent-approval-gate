@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from aag.adapters import claude_cli, codex_cli
+from aag.adapters import claude_cli, codex_cli, openai_http
 from aag.adapters.clock import SystemClock
 from aag.adapters.scripted import ScriptedModel
 from aag.ports.clock import Clock
@@ -82,6 +82,9 @@ def model_from_setting(setting: str) -> tuple[Model, str]:
         return claude_cli.ClaudeCli(model, tiers=tiers), "live"
     if kind == "codex-cli":
         return codex_cli.CodexCli(rest or codex_cli.DEFAULT_MODEL), "live"
+    if kind == openai_http.KIND:
+        return openai_http.OpenAiHttp(rest), "live"
     raise ValueError(
-        f"AAG_MODEL {setting!r}: use scripted:<file>, claude-cli[:<model>] or codex-cli[:<model>]"
+        f"AAG_MODEL {setting!r}: use scripted:<file>, claude-cli[:<model>], codex-cli[:<model>] "
+        f"or {openai_http.KIND}:<model-id>"
     )

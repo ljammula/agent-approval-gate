@@ -1,4 +1,4 @@
-"""The CLI models for a live eval run, with what the port drops: cost and the model id.
+"""The CLI and local models for a live eval run, with what the port drops: cost and the model id.
 
 `claude -p` reports `total_cost_usd` and the model ids it used in its JSON envelope; the model port
 carries tokens only. A recording runner wraps the adapter's own runner, reads those two values from
@@ -12,11 +12,11 @@ import json
 import threading
 from dataclasses import dataclass, field
 
-from aag.adapters import claude_cli, codex_cli
+from aag.adapters import claude_cli, codex_cli, openai_http
 from aag.evals.live import Usage
 from aag.ports.model import Model
 
-LIVE_KINDS = ("claude-cli", "codex-cli")
+LIVE_KINDS = ("claude-cli", "codex-cli", openai_http.KIND)
 
 
 @dataclass
@@ -81,7 +81,8 @@ def refuse_unless_cli(setting: str) -> tuple[str, str]:
     kind, _, rest = setting.partition(":")
     if kind not in LIVE_KINDS:
         raise ValueError(
-            f"AAG_MODEL {setting!r}: a live eval runs only on claude-cli[:<model>] or codex-cli[:<model>]"
+            f"AAG_MODEL {setting!r}: a live eval runs only on claude-cli[:<model>], codex-cli[:<model>] "
+            f"or {openai_http.KIND}:<model-id>"
         )
     return kind, rest
 
@@ -93,5 +94,7 @@ def live_model(setting: str) -> tuple[Model, ClaudeRecorder | FixedModelUsage]:
         recorder = ClaudeRecorder()
         model, tiers = claude_cli.parse_setting(rest)
         return claude_cli.ClaudeCli(model, tiers=tiers, runner=recorder.run), recorder
+    if kind == openai_http.KIND:
+        return openai_http.OpenAiHttp(rest), FixedModelUsage(f"{openai_http.KIND}:{rest}")
     name = rest or codex_cli.DEFAULT_MODEL
     return codex_cli.CodexCli(name), FixedModelUsage(f"codex-cli:{name}")
