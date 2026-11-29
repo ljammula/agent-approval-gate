@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ljammula/agent-approval-gate/core/gate"
+	"github.com/ljammula/agent-approval-gate/core/outcome"
 	"github.com/ljammula/agent-approval-gate/core/router"
 )
 
@@ -22,6 +23,8 @@ const (
 	stateOff    = "off"
 	stateKey    = "state"
 	resetRefuse = "widget is already off"
+	// resetGoalWindow is how long after a reset the widget must read as off.
+	resetGoalWindow = time.Minute
 )
 
 type widget struct {
@@ -69,7 +72,10 @@ func (w *widgets) Open(context.Context) ([]router.AlertRef, error) {
 // resetAction is the demo's one action kind: switch a widget that is on to off.
 type resetAction struct{ w *widgets }
 
-var _ gate.ActionKind = resetAction{}
+var (
+	_ gate.ActionKind = resetAction{}
+	_ outcome.Watched = resetAction{}
+)
 
 func (resetAction) Name() gate.Kind { return resetKind }
 
@@ -107,6 +113,19 @@ func (a resetAction) Execute(_ context.Context, iv gate.Intervention, _ gate.Obs
 	}
 	a.w.byID[iv.Subject.ID] = widget{state: stateOff, since: cur.since}
 	return nil
+}
+
+// Goal is that the widget is off a minute after the reset.
+func (resetAction) Goal(_ context.Context, iv gate.Intervention) (string, time.Time, bool, error) {
+	if iv.ExecutedAt == nil {
+		return "", time.Time{}, false, nil
+	}
+	return "widget is off", iv.ExecutedAt.Add(resetGoalWindow), true, nil
+}
+
+// Reached says whether the widget read as off.
+func (resetAction) Reached(_ gate.Intervention, seen gate.Observed) bool {
+	return seen[stateKey] == stateOff
 }
 
 func (a resetAction) read(id string) (string, error) {

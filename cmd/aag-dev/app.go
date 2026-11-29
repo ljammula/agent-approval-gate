@@ -23,3 +23,8 @@ func widgetModule(clk gate.Clock) app.Module {
 func newApp(pool *pgxpool.Pool, tokens *auth.DevTokens, clk systemClock) (http.Handler, error) {
 	return app.Handler(pool, tokens, clk, widgetModule(clk), tokens)
 }
+
+// buildApp is newApp that also returns the outcome sweep, on any clock.
+func buildApp(pool *pgxpool.Pool, tokens *auth.DevTokens, clk gate.Clock) (*app.App, error) {
+	return app.Build(pool, tokens, clk, widgetModule(clk), tokens)
+}
