@@ -28,7 +28,7 @@ Outcome: nothing changed: the agent has no record that a person said no
 3. code `draft case`: in: L-0b3f6a18; out: cases/lesson-unassign_courier-0b3f6a18.yaml.draft: reads at courier_id, status; the script escalates.
 4. code `draft rule`: in: L-0b3f6a18; out: L-0b3f6a18: when courier_id=c-17, status=assigned, do not propose unassign_courier; escalate.
 5. code `write`: in: --out <dir>; out: 4 files, none under evals/ or playbooks/.
-6. person `commit`: in: add the rules to the unassigned playbook, name the task kind, drop .draft; out: eval: 15 of 15 cases pass.
+6. person `commit`: in: add the rules to the unassigned playbook, name the task kind, drop .draft; out: eval: 20 of 20 cases pass.
 
 Outcome: 2 drafts wait for review; the agent changes only on a person's commit
 

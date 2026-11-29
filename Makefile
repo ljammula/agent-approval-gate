@@ -163,6 +163,5 @@ lessons-walk:
 	diff -r examples/delivery/lessons/golden $$out; rc=$$?; rm -rf $$out; exit $$rc
 
 lessons-golden:
-	rm -rf examples/delivery/lessons/golden
 	uv run --locked python -m aag lessons --ledger examples/delivery/lessons/fixture-ledger.json \
-		--agent-dir examples/delivery/agents/order_exceptions --out examples/delivery/lessons/golden >/dev/null
+		--agent-dir examples/delivery/agents/order_exceptions --out examples/delivery/lessons/golden --force >/dev/null

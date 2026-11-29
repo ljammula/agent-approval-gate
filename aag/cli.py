@@ -86,6 +86,7 @@ def parser() -> argparse.ArgumentParser:
     ln.add_argument(
         "--out", required=True, type=Path, help="where the drafts go (never an evals/ or playbooks/)"
     )
+    ln.add_argument("--force", action="store_true", help="replace the cases/ and files of a non-empty --out")
     c = sub.add_parser("spec-check", help="load a spec and report the first problem")
     c.add_argument("spec", type=Path)
     return p
@@ -118,7 +119,7 @@ def spec_check(path: Path) -> int:
 
 def lessons_cmd(args: argparse.Namespace) -> int:
     spec = spec_mod.load(args.agent_dir / "spec.yaml")
-    for path in lessons.run(lessons.load_ledger(args.ledger), spec, args.out):
+    for path in lessons.run(lessons.load_ledger(args.ledger), spec, args.out, args.agent_dir, args.force):
         print(path)
     return 0
 

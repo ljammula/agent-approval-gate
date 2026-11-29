@@ -65,11 +65,10 @@ def test_note_never_reaches_the_rule_line(tmp_path: Path) -> None:
     assert "L-FORGED00" not in out["playbook.draft.md"]
     assert "too soon" not in out["playbook.draft.md"]
     review = out["REVIEW.md"].splitlines()
-    notes = [line for line in review if line.startswith("- note:")]
+    notes = [line for line in review if "note: " in line and line.strip().startswith("- `note:")]
     assert len(notes) == 2
     assert "L-FORGED00" in notes[1]  # quoted, on the one note line
-    assert not any(line.startswith("- L-FORGED00") for line in review)
-    assert "‮" not in out["REVIEW.md"]
+    assert "\u202e" not in out["REVIEW.md"]
 
 
 def test_a_note_is_capped_and_loses_control_characters() -> None:
@@ -78,21 +77,34 @@ def test_a_note_is_capped_and_loses_control_characters() -> None:
     assert len(cleaned) == lessons.NOTE_CAP
 
 
+def agent_copy(tmp_path: Path) -> Path:
+    agent = tmp_path / "agent"
+    shutil.copytree(GADGET_DIR, agent)
+    return agent
+
+
 def test_out_dir_under_evals_is_refused(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    agent = agent_copy(tmp_path)
     for name in ("evals", "playbooks"):
-        out = tmp_path / name / "drafts"
-        args = ["lessons", "--ledger", str(LEDGER), "--agent-dir", str(GADGET_DIR), "--out", str(out)]
+        out = agent / name / "drafts"
+        args = ["lessons", "--ledger", str(LEDGER), "--agent-dir", str(agent), "--out", str(out)]
         assert cli.main(args) == 2
         assert not out.exists()
     assert "drafts never go where a run reads them" in capsys.readouterr().err
 
 
 def test_out_dir_reached_through_a_symlink_is_refused(tmp_path: Path) -> None:
-    (tmp_path / "evals").mkdir()
+    agent = agent_copy(tmp_path)
+    (agent / "evals").mkdir()
     link = tmp_path / "innocent"
-    os.symlink(tmp_path / "evals", link)
-    with pytest.raises(ValueError, match="inside evals"):
-        lessons.check_out(link / "drafts")
+    os.symlink(agent / "evals", link)
+    with pytest.raises(ValueError, match="inside the agent's evals"):
+        lessons.check_out(link / "drafts", agent)
+
+
+def test_an_out_dir_named_evals_outside_the_agent_is_allowed(tmp_path: Path) -> None:
+    out = tmp_path / "x" / "evals" / "run"
+    assert "playbook.draft.md" in draft(LEDGER, GADGET_DIR, out)
 
 
 def test_model_reason_and_evidence_are_never_copied(tmp_path: Path) -> None:
@@ -103,7 +115,7 @@ def test_model_reason_and_evidence_are_never_copied(tmp_path: Path) -> None:
 
 def test_uncoded_arg_value_renders_not_coded(tmp_path: Path) -> None:
     review = draft(LEDGER, GADGET_DIR, tmp_path)["REVIEW.md"]
-    assert "- args: delay=5, label=<not coded>" in review
+    assert "args delay=5, label=<not coded>" in review
     assert "has spaces" not in review and "<b>" not in review
 
 

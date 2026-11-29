@@ -109,7 +109,7 @@
           "name": "commit",
           "mark": "[5 person commits]",
           "input": "add the rules to the unassigned playbook, name the task kind, drop .draft",
-          "output": "eval: 15 of 15 cases pass",
+          "output": "eval: 20 of 20 cases pass",
           "note": ""
         }
       ],
