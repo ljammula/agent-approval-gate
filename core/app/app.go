@@ -7,6 +7,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -77,7 +78,7 @@ func Build(pool *pgxpool.Pool, a auth.Authenticator, clk gate.Clock, m Module, t
 		owners[agent.ID] = agent.Owns
 		allow[agent.ID] = agent.Tools
 	}
-	gs, ts, rs := postgres.NewGateStore(pool), postgres.NewTaskStore(pool), postgres.NewReportStore(pool)
+	gs, ts, rs, outs := postgres.NewGateStore(pool), postgres.NewTaskStore(pool), postgres.NewReportStore(pool), postgres.NewOutcomeStore(pool)
 	g, err := gate.New(gs, clk, gate.Config{Actions: m.Actions, Principals: principals})
 	if err != nil {
 		return nil, err
@@ -87,13 +88,16 @@ func Build(pool *pgxpool.Pool, a auth.Authenticator, clk gate.Clock, m Module, t
 		return nil, err
 	}
 	reports := report.New(ts, rs, clk)
-	mcp, err := mcpapi.New(mcpapi.Deps{Gate: g, Router: rt, Reports: reports, Ledger: g}, mcpapi.Config{Extra: m.Tools, Allow: allow})
+	if slices.ContainsFunc(m.Tools, func(t mcpapi.Tool) bool { return t.Name == mcpapi.ListOutcomesName }) {
+		return nil, fmt.Errorf("module tool %q: the name is taken by the outcome tool the app adds", mcpapi.ListOutcomesName)
+	}
+	mcp, err := mcpapi.New(mcpapi.Deps{Gate: g, Router: rt, Reports: reports, Ledger: g}, mcpapi.Config{Extra: append(slices.Clone(m.Tools), mcpapi.ListOutcomes(outs)), Allow: allow})
 	if err != nil {
 		return nil, err
 	}
 	require := auth.Require(a)
-	h := routes(require(httpapi.New(httpapi.Deps{Gate: g, Reports: reports})), require(mcp))
-	return &App{Handler: h, Outcomes: outcome.New(gs, postgres.NewOutcomeStore(pool), clk, m.Actions)}, nil
+	h := routes(require(httpapi.New(httpapi.Deps{Gate: g, Reports: reports, Outcomes: outs})), require(mcp))
+	return &App{Handler: h, Outcomes: outcome.New(gs, outs, clk, m.Actions)}, nil
 }
 
 // routes mounts the authenticated APIs, and the console and health check that need no token.

@@ -101,7 +101,8 @@
   }
 
   function traceSource(t) {
-    return t.source === 'illustrative' ? 'Illustrative: hand-written, not a run' : (t.source === 'scripted' ? 'Scripted run' : 'Live run');
+    var names = { illustrative: 'Illustrative: hand-written, not a run', scripted: 'Scripted run', recorded: 'Recorded run (Go test)' };
+    return names[t.source] || 'Live run';
   }
 
   function lane(kind, label, trace) {

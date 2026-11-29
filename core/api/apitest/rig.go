@@ -13,6 +13,9 @@ import (
 	"github.com/ljammula/agent-approval-gate/core/auth"
 	"github.com/ljammula/agent-approval-gate/core/gate"
 	"github.com/ljammula/agent-approval-gate/core/gate/gatetest"
+	"github.com/ljammula/agent-approval-gate/core/outcome"
+	"github.com/ljammula/agent-approval-gate/core/outcome/memstore"
+	"github.com/ljammula/agent-approval-gate/core/outcome/outcometest"
 	"github.com/ljammula/agent-approval-gate/core/report"
 	"github.com/ljammula/agent-approval-gate/core/report/reporttest"
 	"github.com/ljammula/agent-approval-gate/core/router"
@@ -78,12 +81,14 @@ func (k *Kind) State() string {
 
 // Rig is the rules over memory stores.
 type Rig struct {
-	Gate    *gate.Gate
-	Router  *router.Router
-	Reports *report.Reports
-	Clock   *gatetest.FixedClock
-	Kind    *Kind
-	Tokens  *auth.DevTokens
+	Gate     *gate.Gate
+	Store    *gatetest.MemStore // the gate's store
+	Outcomes *memstore.Store    // the outcomes of its executed interventions
+	Router   *router.Router
+	Reports  *report.Reports
+	Clock    *gatetest.FixedClock
+	Kind     *Kind
+	Tokens   *auth.DevTokens
 }
 
 // NewRig builds the rig. Agent a1 may propose "reset" and owns kind "stuck" with one open alert
@@ -92,7 +97,8 @@ func NewRig(t *testing.T) *Rig {
 	t.Helper()
 	clk := gatetest.NewFixedClock(Start)
 	kind := &Kind{state: "on"}
-	g, err := gate.New(gatetest.NewMemStore(), clk, gate.Config{
+	store := gatetest.NewMemStore()
+	g, err := gate.New(store, clk, gate.Config{
 		Actions:    []gate.ActionKind{kind},
 		Principals: map[string]gate.Allow{"a1": {Actions: []gate.Kind{"reset"}}, "a2": {Actions: []gate.Kind{"reset"}}},
 	})
@@ -108,7 +114,7 @@ func NewRig(t *testing.T) *Rig {
 		t.Fatal(err)
 	}
 	return &Rig{
-		Gate: g, Router: rt, Reports: report.New(tasks, reporttest.NewMemStore(tasks), clk), Clock: clk, Kind: kind,
+		Gate: g, Store: store, Outcomes: memstore.New(store), Router: rt, Reports: report.New(tasks, reporttest.NewMemStore(tasks), clk), Clock: clk, Kind: kind,
 		Tokens: devTokens(t),
 	}
 }
@@ -140,4 +146,27 @@ func (r *Rig) Propose(t *testing.T, key string) gate.Intervention {
 		t.Fatal(err)
 	}
 	return iv
+}
+
+// OpenOutcome stores an executed "reset" of widget id that ran at the given time and opens its
+// outcome with the given status: pending is due an hour later, no_goal has no deadline, and the
+// others are settled at that deadline.
+func (r *Rig) OpenOutcome(t *testing.T, id string, ran time.Time, status outcome.Status) outcome.Outcome {
+	t.Helper()
+	iv := outcometest.Executed(t, r.Store, id, ran)
+	o := outcome.Outcome{InterventionID: iv.ID, Kind: iv.Kind, Subject: iv.Subject, Status: status, ExecutedAt: ran}
+	if status != outcome.StatusNoGoal {
+		o.Goal = "off"
+		due := ran.Add(time.Hour)
+		o.Deadline = &due
+	}
+	if status != outcome.StatusPending {
+		settled := ran.Add(time.Hour)
+		o.SettledAt = &settled
+	}
+	stored, err := r.Outcomes.Open(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return stored
 }

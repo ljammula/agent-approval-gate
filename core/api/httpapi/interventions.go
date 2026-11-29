@@ -77,22 +77,39 @@ func interventionFilter(q url.Values) (gate.Filter, error) {
 	if f.Status != "" && !statuses[f.Status] {
 		return f, wire.BadRequest("unknown status %q", f.Status)
 	}
-	if q.Has("subject_kind") != q.Has("subject_id") {
-		return f, wire.BadRequest("subject_kind and subject_id go together")
+	var err error
+	if f.Subject, err = parseSubject(q); err != nil {
+		return f, err
 	}
-	if q.Has("subject_kind") {
-		f.Subject = &gate.Subject{Kind: q.Get("subject_kind"), ID: q.Get("subject_id")}
+	if f.Since, err = parseSince(q); err != nil {
+		return f, err
 	}
-	if v := q.Get("since"); v != "" {
-		t, err := time.Parse(time.RFC3339, v)
-		if err != nil {
-			return f, wire.BadRequest("since is not an RFC 3339 time")
-		}
-		f.Since = t
-	}
-	limit, err := parseLimit(q)
-	f.Limit = limit
+	f.Limit, err = parseLimit(q)
 	return f, err
+}
+
+// parseSubject reads subject_kind with subject_id; nil when the query has neither.
+func parseSubject(q url.Values) (*gate.Subject, error) {
+	if q.Has("subject_kind") != q.Has("subject_id") {
+		return nil, wire.BadRequest("subject_kind and subject_id go together")
+	}
+	if !q.Has("subject_kind") {
+		return nil, nil
+	}
+	return &gate.Subject{Kind: q.Get("subject_kind"), ID: q.Get("subject_id")}, nil
+}
+
+// parseSince reads since as an RFC 3339 time; the zero time when absent.
+func parseSince(q url.Values) (time.Time, error) {
+	v := q.Get("since")
+	if v == "" {
+		return time.Time{}, nil
+	}
+	t, err := time.Parse(time.RFC3339, v)
+	if err != nil {
+		return time.Time{}, wire.BadRequest("since is not an RFC 3339 time")
+	}
+	return t, nil
 }
 
 // parseLimit reads limit from the query; absent is 0, which the gate turns into its maximum.

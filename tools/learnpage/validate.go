@@ -11,7 +11,7 @@ var bracketToken = regexp.MustCompile(`\[[^\]]*\]`)
 
 var actors = map[string]bool{"code": true, "model": true, "tool": true, "person": true, "gate": true}
 
-var sourceKinds = map[string]bool{"illustrative": true, "scripted": true, "live": true}
+var sourceKinds = map[string]bool{"illustrative": true, "scripted": true, "recorded": true, "live": true}
 
 // Validate returns every problem found in the corpus; empty means valid.
 func Validate(c *Corpus) []string {
@@ -25,6 +25,7 @@ func Validate(c *Corpus) []string {
 	p = append(p, validateMarks(c)...)
 	p = append(p, validateBuilt(c)...)
 	p = append(p, validateRecorded(c)...)
+	p = append(p, validateGoHeaders(c)...)
 	p = append(p, validateResults(c)...)
 	return p
 }
@@ -103,7 +104,7 @@ func validateFull(u Unit) []string {
 func validateTrace(u Unit, side string, t Trace) []string {
 	var p []string
 	if !sourceKinds[t.Source] {
-		p = append(p, unitErr(u, "traces.%s.source %q is not illustrative, scripted or live", side, t.Source))
+		p = append(p, unitErr(u, "traces.%s.source %q is not illustrative, scripted, recorded or live", side, t.Source))
 	}
 	if len(t.Steps) == 0 || t.Outcome == "" {
 		p = append(p, unitErr(u, "traces.%s needs steps and an outcome", side))

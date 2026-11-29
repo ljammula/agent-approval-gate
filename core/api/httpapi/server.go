@@ -14,6 +14,7 @@ import (
 	"github.com/ljammula/agent-approval-gate/core/api/wire"
 	"github.com/ljammula/agent-approval-gate/core/auth"
 	"github.com/ljammula/agent-approval-gate/core/gate"
+	"github.com/ljammula/agent-approval-gate/core/outcome"
 	"github.com/ljammula/agent-approval-gate/core/report"
 )
 
@@ -35,11 +36,18 @@ type Reports interface {
 	Ack(ctx context.Context, by gate.Principal, id uuid.UUID, note string) (report.Report, error)
 }
 
+// Outcomes is what the API needs of the outcome store.
+type Outcomes interface {
+	Get(ctx context.Context, id uuid.UUID) (outcome.Outcome, error)
+	List(ctx context.Context, f outcome.Filter) ([]outcome.Outcome, error)
+}
+
 // Deps are what the API is built from.
 type Deps struct {
-	Gate    Gate
-	Reports Reports
-	Log     *slog.Logger // nil: slog.Default()
+	Gate     Gate
+	Reports  Reports
+	Outcomes Outcomes     // nil: the outcome routes are not served
+	Log      *slog.Logger // nil: slog.Default()
 }
 
 type server struct{ Deps }
@@ -64,6 +72,10 @@ func New(d Deps) http.Handler {
 	mux.Handle("GET /v1/reports", s.serve(s.listReports))
 	mux.Handle("GET /v1/reports/{id}", s.serve(s.getReport))
 	mux.Handle("POST /v1/reports/{id}/ack", s.serve(s.ack))
+	if d.Outcomes != nil {
+		mux.Handle("GET /v1/outcomes", s.serve(s.listOutcomes))
+		mux.Handle("GET /v1/interventions/{id}/outcome", s.serve(s.getOutcome))
+	}
 	return jsonMisses(mux)
 }
 

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
@@ -11,6 +13,21 @@ import (
 	"github.com/ljammula/agent-approval-gate/core/store/postgres"
 	"github.com/ljammula/agent-approval-gate/core/store/postgres/dbtest"
 )
+
+// httpDoList GETs a JSON list.
+func httpDoList(t *testing.T, url, token string) (int, []map[string]any) {
+	t.Helper()
+	req, _ := http.NewRequest("GET", url, nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var out []map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&out)
+	return resp.StatusCode, out
+}
 
 // TestResetOutcomeIsMetAMinuteAfterTheReset executes a reset, sweeps before and after its
 // one-minute goal deadline on a fixed clock, and reads the outcome the sweep recorded.
@@ -56,5 +73,11 @@ func TestResetOutcomeIsMetAMinuteAfterTheReset(t *testing.T) {
 	got, err = outcomes.List(ctx, outcome.Filter{})
 	if err != nil || len(got) != 1 || got[0].Status != outcome.StatusMet || got[0].SettledAt == nil || !got[0].SettledAt.Equal(*got[0].Deadline) {
 		t.Errorf("outcomes a minute later = %+v, %v; want one met, settled at its deadline", got, err)
+	}
+	if code, listed := httpDoList(t, srv.URL+"/v1/outcomes?status=met", personToken); code != 200 || len(listed) != 1 || listed[0]["intervention_id"] != iv["id"] || listed[0]["goal"] != "widget is off" {
+		t.Errorf("GET /v1/outcomes?status=met = %d %v, want the reset's met outcome", code, listed)
+	}
+	if code, one := httpDo(t, "GET", srv.URL+"/v1/interventions/"+iv["id"].(string)+"/outcome", personToken, ""); code != 200 || one["status"] != "met" {
+		t.Errorf("GET the reset's outcome = %d %v, want met", code, one)
 	}
 }

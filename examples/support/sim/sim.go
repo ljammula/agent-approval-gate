@@ -105,3 +105,18 @@ func (s *Simulator) Queue(id string) string {
 	defer s.mu.Unlock()
 	return s.rows[id].queue
 }
+
+// Resolve is the simulator's stand-in for the human team finishing a handed-off ticket: nothing in
+// the gate's actions leaves with_human, so a goal that waits for resolution needs it. It reports
+// whether the ticket was with a human.
+func (s *Simulator) Resolve(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.rows[id]
+	if !ok || r.ticket.Status != "with_human" {
+		return false
+	}
+	r.ticket.Status = "resolved"
+	s.rows[id] = r
+	return true
+}

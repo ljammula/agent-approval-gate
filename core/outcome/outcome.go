@@ -45,7 +45,7 @@ package outcome
 // TestCancelledSweepSettlesAndRecordsNothing,
 // TestTwoSweepersSettleOnce.
 //
-// Walk: go test ./examples/... -run TestOutcomeWalk -v (added with the first example goal, phase 16b)
+// Walk: go test ./examples/... -run TestOutcomeWalk -v
 
 import (
 	"errors"

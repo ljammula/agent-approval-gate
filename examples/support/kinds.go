@@ -3,9 +3,11 @@ package support
 import (
 	"context"
 	"errors"
-	"github.com/ljammula/agent-approval-gate/core/gate"
 	"strconv"
 	"time"
+
+	"github.com/ljammula/agent-approval-gate/core/gate"
+	"github.com/ljammula/agent-approval-gate/core/outcome"
 )
 
 const (
@@ -14,6 +16,15 @@ const (
 	RefundKind           gate.Kind = "refund"
 	EscalateKind         gate.Kind = "escalate_to_human"
 )
+
+// GoalResolved is the goal of an escalation: the ticket is resolved within ResolveWithin. refund has
+// no goal: Refund settles at once and no later state tells whether it worked.
+const (
+	GoalResolved  = "resolved"
+	ResolveWithin = 4 * time.Hour
+)
+
+var _ outcome.Watched = action{}
 
 type action struct {
 	tickets Tickets
@@ -168,4 +179,17 @@ func (a action) Execute(ctx context.Context, iv gate.Intervention, seen gate.Obs
 		return gate.Refused("status or refunded_cents changed before execution")
 	}
 	return nil
+}
+
+// Goal is that an escalated ticket is resolved within ResolveWithin. refund has no goal.
+func (a action) Goal(_ context.Context, iv gate.Intervention) (string, time.Time, bool, error) {
+	if a.kind != EscalateKind || iv.ExecutedAt == nil {
+		return "", time.Time{}, false, nil
+	}
+	return GoalResolved, iv.ExecutedAt.Add(ResolveWithin), true, nil
+}
+
+// Reached says whether the ticket read as resolved.
+func (action) Reached(_ gate.Intervention, seen gate.Observed) bool {
+	return seen["status"] == "resolved"
 }

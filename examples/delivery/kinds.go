@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"time"
 
 	"github.com/ljammula/agent-approval-gate/core/gate"
+	"github.com/ljammula/agent-approval-gate/core/outcome"
 )
 
 const (
@@ -14,6 +16,19 @@ const (
 	AssignKind   gate.Kind = "assign_courier"
 	CancelKind   gate.Kind = "cancel_order"
 )
+
+// The goals of the kinds that have one, and when each is checked. cancel_order has none: nothing
+// is expected to follow a cancellation.
+const (
+	GoalReassigned = "reassigned"
+	GoalDelivered  = "delivered"
+	// ReassignWithin is how long after an unassignment the order must have a courier again.
+	ReassignWithin = 10 * time.Minute
+	// DeliverLateWithin is the deadline of an assignment whose order is already past its promised time.
+	DeliverLateWithin = 45 * time.Minute
+)
+
+var _ outcome.Watched = action{}
 
 type action struct {
 	orders Orders
@@ -122,4 +137,44 @@ func (a action) Execute(ctx context.Context, iv gate.Intervention, seen gate.Obs
 		return gate.Refused("status or courier_id changed before execution")
 	}
 	return nil
+}
+
+// Goal is the goal of an executed action: an unassigned order has a courier again within
+// ReassignWithin, and an assigned order is delivered by its promised time (DeliverLateWithin after
+// the action when that time had already passed). cancel_order has no goal.
+func (a action) Goal(ctx context.Context, iv gate.Intervention) (string, time.Time, bool, error) {
+	if iv.ExecutedAt == nil {
+		return "", time.Time{}, false, nil
+	}
+	ran := *iv.ExecutedAt
+	switch a.kind {
+	case UnassignKind:
+		return GoalReassigned, ran.Add(ReassignWithin), true, nil
+	case AssignKind:
+		o, err := a.orders.Get(ctx, iv.Subject.ID)
+		if err != nil {
+			// As Current does: a failed read of the order means the order is gone.
+			return "", time.Time{}, false, gate.ErrSubjectNotFound
+		}
+		deadline := o.PromisedBy
+		if !deadline.After(ran) {
+			deadline = ran.Add(DeliverLateWithin)
+		}
+		return GoalDelivered, deadline, true, nil
+	}
+	return "", time.Time{}, false, nil
+}
+
+// Reached says whether the order read as the goal wants: a courier again (assigned, picked up or
+// delivered) after an unassignment, delivered after an assignment. The goal is a point-in-time
+// check at the deadline: an order reassigned and then cancelled before it reads as missed.
+func (a action) Reached(_ gate.Intervention, seen gate.Observed) bool {
+	switch a.kind {
+	case UnassignKind:
+		s := seen["status"]
+		return s == "assigned" || s == "picked_up" || s == "delivered"
+	case AssignKind:
+		return seen["status"] == "delivered"
+	}
+	return false
 }
