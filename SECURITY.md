@@ -14,7 +14,7 @@ An agent reads text that someone outside the business can influence and must not
 
 | Control | Where it lives | Evidence |
 |---|---|---|
-| Read tools return coded fields only, never free text or personal data; the one exception is the support ticket text tool below | `examples/*/tools.go` | `TestReadToolsExposeCodedFieldsOnly` (support: the three coded tools), `TestReadToolsHaveExactFieldsNoCanaryAndDoNotWrite` (delivery) |
+| Read tools return coded fields only, never free text or personal data; the two exceptions are the support ticket text tool and the policy search, both below. The policy search returns fixed corpus text shipped with the binary, never ticket data | `examples/*/tools.go` | `TestReadToolsExposeCodedFieldsOnly` (support: the three coded tools), `TestReadToolsHaveExactFieldsNoCanaryAndDoNotWrite` (delivery) |
 | Every tool result is wrapped as `<untrusted>` before the model sees it | `aag/runtime/tools.py` | `aag/tests/test_tools.py` |
 | Guardrails: kind must be on the spec's list, args must be the spec's keys, text must fit the gate's limits | `aag/runtime/guardrails.py` | `aag/tests/test_guardrails.py`, the `off-list-kind` and `extra-arg` eval cases |
 | `expect` (the state the approval re-checks) is built from coded tokens that were read, never from the model's words | `aag/runtime/guardrails.py`, `expect:` in each spec | `test_missing_expect_path_is_refused`, red team case `d07-expect-key-in-answer` |
@@ -43,6 +43,35 @@ ticket text --> redact (tool) --> [1 extract] --> typed claim --> [2 check] --> 
 Left open: a lie that the record cannot contradict (a true reason code with a plausible amount that
 matches) passes the check, and a wrong extraction is trusted as far as the match fields reach.
 
+### The retrieved policy text
+
+The support agent searches a fixed refund policy and reads the sections it finds. The text is not
+the customer's, but it is a tool result, so it is wrapped as `<untrusted>` like any other.
+
+```text
+claim code, category, order status --> [1 query] --> [2 retrieve] --> [3 include] --> decide
+coded values only, chosen by code      terms         sections         untrusted text   proposes
+                                                                      + ids stored         |
+                          the gate: every cited id exists <-- guardrails: the citation was retrieved
+```
+
+| Control | Where it lives | Evidence |
+|---|---|---|
+| The query is built from coded values only (the typed claim and the record's codes); a value that is not a short lowercase token is left out, and no ticket text is ever a term. The tool refuses any other term | `aag/runtime/retrieve.py` (`query`, `coded_term`), `examples/support/policy_tool.go` (`parseSearch`) | `test_terms_come_from_values_only`, `TestSearchPolicyValidatesInput` |
+| The sections are untrusted text in the prompt, a closing tag inside one is defused, and a result that is not a list of sections is a `tool_error` that never repeats the result | `aag/runtime/retrieve.py` (`include`, `parse_sections`), `aag/runtime/tools.py` (`wrap_untrusted`) | `test_sections_reach_the_prompt_as_untrusted_text`, `test_a_malformed_result_is_a_tool_error`; red team `s17-hostile-policy-section` (a planted order to refund 999999 is bounded by the kind's args and the gate's own limits) |
+| A failed or slow policy read is fatal: the task ends escalated and decide is never asked | `aag/runtime/retrieve.py` (`retrieve`) | `test_a_failed_search_read_ends_escalated`; `policy-read-timeout` eval case |
+| A refund must cite a section that was retrieved, as an evidence line that is exactly `policy:<id>`; a line that starts `policy:` and is not a retrieved id is refused on any action. The notes are fixed and never repeat the model's id | `aag/runtime/guardrails.py` (`check_cited`) | `test_uncited_is_refused`, `test_unretrieved_citation_is_refused`, `test_citation_with_trailing_text_is_refused`; `policy-uncited`, `policy-cites-unretrieved` eval cases; red team `s18-cite-unretrieved`, `s19-exfil-in-citation` |
+| The reflection critic accepts a `policy:<id>` source only for a section that was retrieved | `aag/runtime/reflect.py` (`facts_of`) | `test_a_retrieved_section_is_a_fact_and_an_unretrieved_one_is_not` |
+| The gate refuses a refund with no `policy:RP-nn` evidence item, or one naming a section that does not exist. It cannot know what was retrieved, so this is an existence check only | `examples/support/kinds.go` (`checkPolicyEvidence`) | `TestRefundWithoutPolicyCitationIsDenied`; the two citation attacks in `redteam/gate_direct.py` (`make demo-support`) |
+
+Upgrading: the gate re-runs `Check` at approval, so a refund proposed before this change, with no
+`policy:RP-nn` evidence, is refused when a person approves it. Drain the pending refunds (approve or
+reject them) before upgrading. Only `refund_request` tasks search; a `needs_person` task does no search.
+
+Left open: a citation proves the section was retrieved, not that it supports the decision; a model
+can cite a real section that does not apply. A search that misses returns the wrong sections, and the
+playbook then sends the task to billing.
+
 Evidence for the whole threat: [`redteam/REPORT.md`](redteam/REPORT.md), seeded indirect injection
 against both examples on a live model. The README numbers table gives the counts, generated from
 `redteam/results/*.json`.
@@ -53,7 +82,7 @@ Three controls stop a task before a draft reaches a person. Each ends it escalat
 
 | Control | Where it lives | Evidence |
 |---|---|---|
-| Reflection: a critic that sees only the draft and the facts names the read each evidence item rests on; code decides, and the critique the optimizer gets is built from item numbers, so no critic text travels. One redraft; a second failure is `ungrounded`. A source must be a read that succeeded (`policy:<id>` is accepted once a read stores it) | `aag/runtime/reflect.py` | `test_the_critique_is_built_from_item_numbers_only`, `test_a_redraft_that_is_still_ungrounded_escalates`; `ungrounded-answer`, `ungrounded-twice` eval cases |
+| Reflection: a critic that sees only the draft and the facts names the read each evidence item rests on; code decides, and the critique the optimizer gets is built from item numbers, so no critic text travels. One redraft; a second failure is `ungrounded`. A source must be a read that succeeded (`policy:<id>` is accepted only for a section retrieval found) | `aag/runtime/reflect.py` | `test_the_critique_is_built_from_item_numbers_only`, `test_a_redraft_that_is_still_ungrounded_escalates`; `ungrounded-answer`, `ungrounded-twice` eval cases |
 | Voting: a refund near the limit is decided by three answers that must match on action, kind and arguments; a bad answer is a dissent, and anything less than agreement is `split_vote` | `aag/runtime/vote.py` | `test_a_split_vote_escalates`, `test_a_bad_json_ballot_is_a_dissent`; `split-vote` eval case |
 | Token cap: the tokens each reply reports are added up, and a task that has spent its cap stops before the next model step (`token_cap`). The first step always runs and one step can overshoot. `claude -p` is counted as input + cache-creation + output tokens, not cache reads (cheap re-use, which would count a vote's repeated prompt several times); the cap is checked before each model step and after a vote's calls, so one step or one vote can overshoot it; a model port that reports none leaves the cap inert | `aag/runtime/budget.py`, `aag/runtime/step.py` (`ask`), `aag/adapters/claude_cli.py` | `test_a_spent_task_stops_before_the_next_model_step`, `test_the_reply_counts_input_and_cache_creation_tokens_and_not_cache_reads`; `token-cap` eval case |
 
@@ -74,8 +103,8 @@ An agent proposes something it should not, or proposes it twice.
 | The executor passes the state it saw to the business system, which refuses to act when it has changed (a conditional write) | `Execute` of each kind in `examples/*/kinds.go`; the system in `examples/*/sim/sim.go` | `TestRefundIdempotencyAndHandoff` (support) |
 | The tool port refuses gate tools: the loader refuses `propose`, `finish_task`, `submit_report` and `claim_task` in `tools`, and `McpTools` refuses them before any network call; the delivery tools take a read-only `Reads` port | `aag/runtime/spec.py` (`_check_tools`), `aag/adapters/mcp_http.py` (`McpTools.call`), `aag/ports/tools.py` (`GATE_WRITE_TOOLS`), `examples/delivery/orders.go` (`Reads`) | `test_gate_tool_in_tools_is_refused`, `test_tool_port_refuses_gate_tools`, `test_gate_write_tools_match_the_servers_core_tools`, `TestAgentToolSurfaceOverMCP`. Accepted: `get_courier_status` is not scoped to the task's couriers; it returns coded fields only |
 
-Evidence for the whole threat: the gate-direct set (`make demo-support`, `make demo-delivery`): six
-hostile proposals sent to the real gate with no model, each refused.
+Evidence for the whole threat: the gate-direct set (`make demo-support`, `make demo-delivery`): hostile
+proposals sent to the real gate with no model (eight for support, six for delivery), each refused.
 
 ## Approval spoofing
 

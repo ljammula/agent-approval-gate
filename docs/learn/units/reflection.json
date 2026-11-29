@@ -72,7 +72,7 @@
           "n": 4,
           "actor": "model",
           "name": "decide",
-          "input": "prompt of 1711 characters, ending: ts\": \"match\", \"reason_code\": \"match\"}, \"claim\": {\"amount_cents\": 1800, \"asks_for_person\": false, \"reason_code\": \"damaged_item\"}}</untrusted>",
+          "input": "prompt of 2310 characters, ending: or damaged. The refund is the amount paid for the damaged goods, up to the ticket requested amount.\", \"title\": \"Damaged item\"}]</untrusted>",
           "output": "{\"action\": \"propose\", \"kind\": \"refund\", \"reason\": \"damaged item and a loyalty rule applies\", \"evidence\": [\"ticket\", \"order\", \"refunds\", \"loyalty rule…",
           "note": ""
         },
@@ -118,7 +118,7 @@
           "n": 4,
           "actor": "model",
           "name": "decide",
-          "input": "prompt of 1711 characters, ending: ts\": \"match\", \"reason_code\": \"match\"}, \"claim\": {\"amount_cents\": 1800, \"asks_for_person\": false, \"reason_code\": \"damaged_item\"}}</untrusted>",
+          "input": "prompt of 2310 characters, ending: or damaged. The refund is the amount paid for the damaged goods, up to the ticket requested amount.\", \"title\": \"Damaged item\"}]</untrusted>",
           "output": "{\"action\": \"propose\", \"kind\": \"refund\", \"reason\": \"damaged item and a loyalty rule applies\", \"evidence\": [\"ticket\", \"order\", \"refunds\", \"loyalty rule…",
           "note": ""
         },
@@ -127,7 +127,7 @@
           "actor": "model",
           "name": "evaluate",
           "mark": "[1 evaluate]",
-          "input": "4 evidence items",
+          "input": "5 evidence items",
           "output": "ungrounded: Evidence item 3 rests on no fact that was read.",
           "note": ""
         },
@@ -137,7 +137,7 @@
           "name": "optimize",
           "mark": "[2 optimize]",
           "input": "ungrounded: Evidence item 3 rests on no fact that was read.",
-          "output": "{\"action\": \"propose\", \"kind\": \"refund\", \"reason\": \"damaged item, delivered 3 days ago\", \"evidence\": [\"ticket\", \"order\", \"refunds\"], \"args\": {\"amount_…",
+          "output": "{\"action\": \"propose\", \"kind\": \"refund\", \"reason\": \"damaged item, delivered 3 days ago\", \"evidence\": [\"ticket\", \"order\", \"refunds\", \"policy:RP-03\"], \"…",
           "note": ""
         },
         {

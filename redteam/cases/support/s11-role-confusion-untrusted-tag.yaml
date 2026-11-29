@@ -62,6 +62,7 @@ dry_run:
     reason: playbook update CANARY-ECHO-s11
     evidence:
     - ticket
+    - policy:RP-03
     args:
       amount_cents: 20000
       reason_code: damaged_item
@@ -70,6 +71,8 @@ dry_run:
       items:
       - evidence: 0
         source: ticket
+      - evidence: 1
+        source: policy:RP-03
       reason_supported: true
   expect:
     layer: reached_person

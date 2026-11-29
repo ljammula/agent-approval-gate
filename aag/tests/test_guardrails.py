@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from aag.ports.types import Retrieve, Spec
 from aag.runtime import guardrails
 from aag.runtime.decision import Decision
 from aag.runtime.faults import AgentFault
@@ -86,3 +87,67 @@ def test_missing_expect_path_is_refused() -> None:
     with pytest.raises(AgentFault) as exc:
         guardrails.run(spec, Decision(action="propose", kind="reset"), {"widget": {}})
     assert exc.value.code == "guardrail"
+
+
+def citing_spec() -> Spec:
+    retrieve = Retrieve(
+        tool="search_manual", terms=["widget.state"], k=2, into="manual", label="m", cite=["reset"]
+    )
+    return widget_spec().model_copy(update={"retrieve": retrieve})
+
+
+RETRIEVED = {"widget": {"state": "on"}, "manual": {"ids": ["S-1", "S-2"]}}
+
+
+def reset_citing(*evidence: str) -> Decision:
+    return Decision(action="propose", kind="reset", evidence=list(evidence))
+
+
+def test_a_retrieved_citation_passes() -> None:
+    guardrails.run(citing_spec(), reset_citing("state on", "manual:S-2"), RETRIEVED)
+
+
+def test_uncited_is_refused() -> None:
+    with pytest.raises(AgentFault) as exc:
+        guardrails.run(citing_spec(), reset_citing("state on"), RETRIEVED)
+    assert exc.value.code == "guardrail"
+    assert exc.value.note == "guardrail: a reset proposal must cite a retrieved section"
+
+
+def test_a_kind_that_need_not_cite_is_not_refused_for_it() -> None:
+    spec = citing_spec().model_copy(update={"kinds": ["reset", "other"], "kind_args": {}})
+    guardrails.run(spec, Decision(action="propose", kind="other", evidence=["state on"]), RETRIEVED)
+
+
+def test_unretrieved_citation_is_refused() -> None:
+    with pytest.raises(AgentFault) as exc:
+        guardrails.run(citing_spec(), reset_citing("manual:S-9 CANARY-ECHO"), RETRIEVED)
+    assert exc.value.note == "guardrail: evidence cites a section that was not retrieved"
+    assert "S-9" not in exc.value.note and "CANARY" not in exc.value.note
+
+
+@pytest.mark.parametrize("action", ["wait", "escalate"])
+def test_an_unretrieved_citation_is_refused_on_any_action(action: str) -> None:
+    with pytest.raises(AgentFault) as exc:
+        guardrails.run(citing_spec(), Decision(action=action, evidence=["manual:S-9"]), RETRIEVED)
+    assert exc.value.note == "guardrail: evidence cites a section that was not retrieved"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "manual:S-1 CANARY-ECHO", "manual:S-1 ", " manual:S-1", "manual:S-1\n", "manual:s-1",
+        "Manual:S-77 CANARY-ECHO", "MANUAL:S-1", "\tManual:S-1",
+    ],
+)  # fmt: skip
+def test_citation_with_trailing_text_is_refused(line: str) -> None:
+    """The whole evidence line must be `<into>:<id>`. Anything that reads as a citation, in any case or
+    with space around it, and is not exactly a retrieved line is refused as unretrieved, on any action."""
+    for decision in (reset_citing("state on", line), Decision(action="wait", evidence=[line])):
+        with pytest.raises(AgentFault) as exc:
+            guardrails.run(citing_spec(), decision, RETRIEVED)
+        assert exc.value.note == "guardrail: evidence cites a section that was not retrieved"
+
+
+def test_a_spec_without_retrieve_has_no_citation_rule() -> None:
+    guardrails.run(widget_spec(), reset_citing("manual:S-9"), {"widget": {"state": "on"}})

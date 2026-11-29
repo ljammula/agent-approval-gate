@@ -50,6 +50,8 @@ class Ctx:
 class Gathered:
     values: dict[str, Any] = field(default_factory=dict)
     texts: list[tuple[str, str]] = field(default_factory=list)  # (label, text for the prompt)
+    # What retrieval found, by the name evidence cites it under (`<into>:<id>`), with its text.
+    retrieved: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass

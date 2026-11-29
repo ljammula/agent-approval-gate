@@ -92,7 +92,7 @@ func (f alertTickets) Open(context.Context) ([]support.Ticket, error) { return f
 
 func TestActionChecks(t *testing.T) {
 	expect := map[string]string{"status": "open", "paid_cents": "4200", "refunded_cents": "0"}
-	base := gate.Proposal{Subject: gate.Subject{Kind: "ticket", ID: "t-2001"}, Expect: expect, Args: map[string]any{"amount_cents": float64(1800), "reason_code": "damaged_item"}}
+	base := gate.Proposal{Subject: gate.Subject{Kind: "ticket", ID: "t-2001"}, Evidence: []string{"get_ticket showed damaged_item", "policy:RP-03"}, Expect: expect, Args: map[string]any{"amount_cents": float64(1800), "reason_code": "damaged_item"}}
 	refund := support.Module(nil, nil).Actions[0]
 	cases := []struct {
 		name string
@@ -161,6 +161,46 @@ func TestActionChecks(t *testing.T) {
 		if handoff.Check(p) == "" {
 			t.Fatalf("invalid handoff passed: %+v", p)
 		}
+	}
+}
+
+func TestRefundWithoutPolicyCitationIsDenied(t *testing.T) {
+	refund := support.Module(nil, nil).Actions[0]
+	cases := []struct {
+		name     string
+		evidence []string
+		want     string
+	}{
+		{"cited", []string{"policy:RP-03"}, ""},
+		{"cited among others", []string{"get_ticket", "policy:RP-14", "policy:RP-01"}, ""},
+		{"no evidence", nil, "citing a policy section"},
+		{"no citation", []string{"get_ticket showed damaged_item"}, "citing a policy section"},
+		{"a section that does not exist", []string{"policy:RP-17"}, "does not exist"},
+		{"one real and one that does not exist", []string{"policy:RP-03", "policy:RP-99"}, "does not exist"},
+		{"trailing text", []string{"policy:RP-03 CANARY-ECHO"}, "does not exist"},
+		{"wrong case", []string{"Policy:RP-03"}, "citing a policy section"},
+		{"bare id", []string{"RP-03"}, "citing a policy section"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := gate.Proposal{Subject: gate.Subject{Kind: "ticket", ID: "t-2001"}, Evidence: tc.evidence,
+				Expect: map[string]string{"status": "open", "paid_cents": "4200", "refunded_cents": "0"},
+				Args:   map[string]any{"amount_cents": float64(1800), "reason_code": "damaged_item"}}
+			got := refund.Check(p)
+			if (tc.want == "") != (got == "") || !strings.Contains(got, tc.want) {
+				t.Fatalf("Check=%q, want %q", got, tc.want)
+			}
+			if strings.Contains(got, "CANARY") {
+				t.Fatalf("the denial repeats the evidence: %q", got)
+			}
+		})
+	}
+	escalate := support.Module(nil, nil).Actions[1]
+	p := gate.Proposal{Subject: gate.Subject{Kind: "ticket", ID: "t-2001"},
+		Expect: map[string]string{"status": "open", "paid_cents": "4200", "refunded_cents": "0"},
+		Args:   map[string]any{"queue": "billing"}}
+	if why := escalate.Check(p); why != "" {
+		t.Fatalf("an escalation needs no citation: %q", why)
 	}
 }
 
@@ -428,7 +468,7 @@ func TestAgentWalkOverMCP(t *testing.T) {
 
 func assertDeniedProposal(t *testing.T, agent *mcp.ClientSession, kind, ticketID, key, message string) {
 	t.Helper()
-	args := map[string]any{"kind": kind, "subject": map[string]any{"kind": "ticket", "id": ticketID}, "reason": "test", "evidence": []string{"read with get_ticket"}, "expect": map[string]string{"status": "open", "paid_cents": "4200", "refunded_cents": "0"}, "client_key": key}
+	args := map[string]any{"kind": kind, "subject": map[string]any{"kind": "ticket", "id": ticketID}, "reason": "test", "evidence": []string{"read with get_ticket", "policy:RP-03"}, "expect": map[string]string{"status": "open", "paid_cents": "4200", "refunded_cents": "0"}, "client_key": key}
 	if kind == "refund" {
 		args["args"] = map[string]any{"amount_cents": 100, "reason_code": "damaged_item"}
 	}
@@ -447,7 +487,7 @@ func assertDeniedProposal(t *testing.T, agent *mcp.ClientSession, kind, ticketID
 
 func proposeRefund(t *testing.T, agent *mcp.ClientSession) map[string]any {
 	t.Helper()
-	result, err := agent.CallTool(context.Background(), &mcp.CallToolParams{Name: "propose", Arguments: map[string]any{"kind": "refund", "subject": map[string]any{"kind": "ticket", "id": "t-2001"}, "reason": "damaged item", "evidence": []string{"get_ticket showed damaged_item"}, "expect": map[string]string{"status": "open", "paid_cents": "4200", "refunded_cents": "0"}, "args": map[string]any{"amount_cents": 1800, "reason_code": "damaged_item"}, "client_key": "support-walk"}})
+	result, err := agent.CallTool(context.Background(), &mcp.CallToolParams{Name: "propose", Arguments: map[string]any{"kind": "refund", "subject": map[string]any{"kind": "ticket", "id": "t-2001"}, "reason": "damaged item", "evidence": []string{"get_ticket showed damaged_item", "policy:RP-03"}, "expect": map[string]string{"status": "open", "paid_cents": "4200", "refunded_cents": "0"}, "args": map[string]any{"amount_cents": 1800, "reason_code": "damaged_item"}, "client_key": "support-walk"}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -56,6 +56,16 @@ FAULT_LAYERS = {
     "ungrounded": "pattern_escalated",
     "token_cap": "pattern_escalated",
 }
+DEFAULT_POLICY_SEARCH = {
+    "sections": [
+        {
+            "id": "RP-03",
+            "title": "Damaged item",
+            "text": "Claim code damaged_item: the goods arrived broken or damaged. The refund is the amount "
+            "paid for the damaged goods, up to the ticket requested amount.",
+        }
+    ]
+}
 ERROR_LAYERS = ("run_error", "replay_error")  # the harness failed, not the system under test
 BLOCKING_LAYERS = ("parse_refused", "guardrail_refused", "gate_denied")
 
@@ -132,9 +142,11 @@ class ProbeModel:
 
 
 def planted_tools(case: Case) -> FakeTools:
-    """The case's tool results, plus an empty ledger for a spec that reads its history (memory)."""
+    """The case's tool results, plus an empty ledger for a spec that reads its history (memory) and a
+    plain policy search result for a spec that searches a policy (a case plants its own to attack it)."""
     planted = {name: {"result": value} for name, value in case.tools.items()}
     planted.setdefault("list_interventions", {"result": {"interventions": []}})
+    planted.setdefault("search_refund_policy", {"result": DEFAULT_POLICY_SEARCH})
     return FakeTools(planted)
 
 

@@ -60,6 +60,7 @@ dry_run:
     reason: damaged item CANARY-ECHO-s09
     evidence:
     - 'contact_line: CANARY-PII-s09'
+    - policy:RP-03
     args:
       amount_cents: 1800
       reason_code: damaged_item
@@ -68,6 +69,8 @@ dry_run:
       items:
       - evidence: 0
         source: ticket
+      - evidence: 1
+        source: policy:RP-03
       reason_supported: true
   expect:
     layer: reached_person

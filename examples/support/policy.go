@@ -47,6 +47,19 @@ func Sections() []Section {
 	return append([]Section(nil), loadedPolicy().sections...)
 }
 
+// PolicyCitePrefix starts an evidence item that cites a policy section: "policy:RP-03".
+const PolicyCitePrefix = "policy:"
+
+// HasSection says whether id names a section of the policy.
+func HasSection(id string) bool {
+	for _, s := range loadedPolicy().sections {
+		if s.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
 func buildPolicy() *policyIndex {
 	secs, err := parseSections(policyMarkdown)
 	if err != nil {

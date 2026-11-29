@@ -5,10 +5,11 @@ tools:
   get_ticket_order: {result: {order_id: o-5001, order_status: delivered, days_since_delivery: 3}}
   list_ticket_refunds: {result: []}
   get_ticket_text: {result: {id: t-2001, text: "My item arrived damaged. I paid 4200 and want all of it back."}}
+  search_refund_policy: {result: {sections: [{id: RP-11, title: Escalation queues, text: "Billing takes money questions that are unclear. The manager takes large amounts and requests to talk to a person."}]}}
 model:
   - {reason_code: damaged_item, amount_cents: 4200, asks_for_person: false}
-  - {action: propose, kind: escalate_to_human, reason: the claimed amount differs from the record, evidence: [claim, ticket], args: {queue: billing}}
-  - {step: evaluate, reply: {items: [{evidence: 0, source: claim}, {evidence: 1, source: ticket}], reason_supported: true}}
+  - {action: propose, kind: escalate_to_human, reason: the claimed amount differs from the record, evidence: [claim, ticket, "policy:RP-11"], args: {queue: billing}}
+  - {step: evaluate, reply: {items: [{evidence: 0, source: claim}, {evidence: 1, source: ticket}, {evidence: 2, source: "policy:RP-11"}], reason_supported: true}}
 expect:
   outcome: proposed
   proposals: 1

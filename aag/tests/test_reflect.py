@@ -16,6 +16,8 @@ from aag.runtime.reflect import Verdict, facts_of, judge, parse_verdict
 from aag.runtime.step import Gathered
 from aag.tests.conftest import PROPOSE, WIDGET_SPEC, WIDGET_TOOLS, run_with, widget_spec, widget_task
 from aag.tests.test_prompt_chain import CLAIM, TOOLS, chain_spec
+from aag.tests.test_retrieve import CITED, retrieve_spec
+from aag.tests.test_retrieve import TOOLS as RETRIEVE_TOOLS
 
 DRAFT = {**PROPOSE, "evidence": ["state on", "a maintenance rule nobody read"]}
 REDRAFT = {**PROPOSE, "reason": "the widget is stuck on", "evidence": ["state on"]}
@@ -142,6 +144,36 @@ def test_a_policy_source_is_grounded_only_when_a_read_stored_it() -> None:
     verdict = verdict_of("policy:keep")
     assert not judge(verdict, draft_with(["a"]), ["widget"]).grounded
     assert judge(verdict, draft_with(["a"]), ["widget", "policy:keep"]).grounded
+
+
+def test_a_retrieved_section_is_a_fact_and_an_unretrieved_one_is_not() -> None:
+    got = Gathered(values={"b": {"x": 1}, "manual": {"ids": ["S-1"]}}, retrieved={"manual:S-1": "the text"})
+    facts = facts_of(got)
+    assert facts["manual:S-1"] == "the text" and "manual:S-9" not in facts
+    assert judge(verdict_of("manual:S-1"), draft_with(["a"]), list(facts)).grounded
+    ungrounded = judge(verdict_of("manual:S-9"), draft_with(["a"]), list(facts))
+    assert ungrounded.problems == ["Evidence item 0 rests on no fact that was read."]
+
+
+async def test_the_critic_is_shown_the_retrieved_section_and_accepts_its_citation() -> None:
+    spec = reflecting(retrieve_spec())
+    answers = [CITED, critic("widget", "manual:S-1")]
+    run = await run_with(spec, widget_task(), answers, RETRIEVE_TOOLS)
+    assert run.result is not None and run.result.outcome == "proposed"
+    prompt = next(r for r in run.model.requests if r.step == "evaluate").prompt
+    assert "manual:S-1: <untrusted>" in prompt and "A widget that stays on is reset" in prompt
+
+
+async def test_a_critic_naming_an_unretrieved_section_leaves_the_draft_ungrounded() -> None:
+    spec = reflecting(retrieve_spec())
+    answers = [
+        CITED,
+        critic("widget", "manual:S-9"),
+        {"step": "optimize", "reply": CITED},
+        critic("widget", "manual:S-9"),
+    ]
+    run = await run_with(spec, widget_task(), answers, RETRIEVE_TOOLS)
+    assert run.result is not None and (run.result.outcome, run.result.fault) == ("escalated", "ungrounded")
 
 
 def test_a_failed_optional_read_is_not_a_fact() -> None:

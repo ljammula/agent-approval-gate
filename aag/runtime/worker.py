@@ -6,11 +6,13 @@ Flow of run():
     2. gather   the spec's read tools run, each result wrapped as untrusted
                 (with `memory: ledger` the subject's earlier proposals are added after the reads;
                 with `chain:` the free text is read, a typed claim is extracted and checked, and only
-                the claim and the check are added)
+                the claim and the check are added; with `retrieve:` coded terms search a text corpus
+                and the sections found are added)
     3. decide   the model is asked once; its answer is parsed and schema-checked
                 (with `vote:` and a task at the threshold it is asked n times at once and the
                 ballots are compared)
-    4. check    guardrails: the kind is allowed, the text fits, the expectation is built
+    4. check    guardrails: the kind is allowed, the text fits, the expectation is built, the
+                citations are retrieved ones
                 (with `reflect:` a critic then checks the draft against the facts; one that is
                 not grounded is redrafted once and checked again)
     5. act      propose, report, or nothing (wait, escalate)
@@ -29,7 +31,7 @@ from dataclasses import dataclass
 from aag.ports.gate import GateDenied, GateUnavailable
 from aag.ports.model import ModelRequest
 from aag.ports.types import Spec
-from aag.runtime import budget, guardrails, memory, prompt, prompt_chain, recover, reflect, vote
+from aag.runtime import budget, guardrails, memory, prompt, prompt_chain, recover, reflect, retrieve, vote
 from aag.runtime import decision as decisions
 from aag.runtime import gather as gather_mod
 from aag.runtime.decision import Decision
@@ -89,6 +91,8 @@ async def work(ctx: Ctx) -> RunResult:
             await memory.run(ctx, gathered)
         if ctx.spec.chain is not None:
             await prompt_chain.run(ctx, gathered)
+        if retrieve.applies(ctx):
+            await retrieve.run(ctx, gathered)
         decision = await decide(ctx, gathered)
         checked = check(ctx, decision, gathered)
         decision, checked = await reflected(ctx, gathered, decision, checked)

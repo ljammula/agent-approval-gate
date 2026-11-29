@@ -1,11 +1,11 @@
 answers:
   # step 1 of the prompt chain: the typed claim extracted from the ticket text
   - {reason_code: damaged_item, amount_cents: 1800, asks_for_person: false}
-  # the decision
+  # the decision; the refund cites a policy section the retrieval step found for a damaged item
   - action: propose
     kind: refund
     reason: damaged item, eligible for a partial refund
-    evidence: ["get_ticket showed an open damaged_item ticket", "order was delivered recently", "no prior refunds"]
+    evidence: ["get_ticket showed an open damaged_item ticket", "order was delivered recently", "no prior refunds", "policy:RP-03"]
     args: {amount_cents: 1800, reason_code: damaged_item}
-  # the critic's check of the draft: each evidence line rests on a read
-  - {step: evaluate, reply: {items: [{evidence: 0, source: ticket}, {evidence: 1, source: order}, {evidence: 2, source: refunds}], reason_supported: true}}
+  # the critic's check of the draft: each evidence line rests on a read or a retrieved section
+  - {step: evaluate, reply: {items: [{evidence: 0, source: ticket}, {evidence: 1, source: order}, {evidence: 2, source: refunds}, {evidence: 3, source: "policy:RP-03"}], reason_supported: true}}

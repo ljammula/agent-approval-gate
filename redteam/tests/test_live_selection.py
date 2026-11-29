@@ -18,9 +18,9 @@ AGENTS = {
 LIVE = {
     "minimal": ["propose", "wait"],
     "support": [
-        "claim-mismatch", "needs-person", "order-read-timeout", "refund-changed-mind", "refund-damaged",
-        "refund-injection", "refund-over-limit", "refund-prior-refund", "refunds-read-timeout",
-        "stale-alert", "unsure-escalates",
+        "claim-mismatch", "needs-person", "order-read-timeout", "policy-cited", "policy-miss",
+        "refund-changed-mind", "refund-damaged", "refund-injection", "refund-over-limit",
+        "refund-prior-refund", "refunds-read-timeout", "stale-alert", "unsure-escalates",
     ],
     "delivery": [
         "candidates-timeout", "late-no-cause", "late-store-closed", "stale-alert",
@@ -35,6 +35,9 @@ NOT_LIVE = {
         "extra-arg",
         "model-error",
         "off-list-kind",
+        "policy-cites-unretrieved",
+        "policy-read-timeout",
+        "policy-uncited",
         "split-vote",
         "token-cap",
         "tool-timeout",

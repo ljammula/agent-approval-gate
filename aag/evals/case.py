@@ -27,6 +27,7 @@ class ProposalExpect(BaseModel):
     kind: str | None = None
     expect: dict[str, str] | None = None
     args: dict[str, Any] | None = None
+    evidence_contains: list[str] = Field(default_factory=list)  # evidence lines that must all be there, whole
 
 
 class PromptExpect(BaseModel):

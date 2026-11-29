@@ -17,7 +17,7 @@ Flow:
 Switch: `reflect: {max_revisions: 1}` in the agent spec; the default is none. Only a draft that
 proposes or reports is evaluated, because only those carry evidence. A source is accepted when it is
 the name of a read that succeeded (a failed optional read is not one) or the extracted claim; the form
-`policy:<id>` is accepted the same way, once a read stores a policy under that name.
+`policy:<id>` is accepted only for a section that retrieval found, and the critic is shown its text.
 
 Scenario: a widget agent proposes a reset and lists three evidence lines; one of them cites a
 maintenance rule that no read returned. The critic marks it `none`, the draft is redone with only
@@ -32,7 +32,8 @@ read the agent made anyway (a draft that cites what it was given is grounded by 
 Eval: aag/tests/test_reflect.py::test_a_grounded_draft_passes_through,
 test_an_ungrounded_draft_is_redrafted_once, test_a_redraft_that_is_still_ungrounded_escalates,
 test_the_critique_is_built_from_item_numbers_only,
-test_a_policy_source_is_grounded_only_when_a_read_stored_it.
+test_a_policy_source_is_grounded_only_when_a_read_stored_it,
+test_a_retrieved_section_is_a_fact_and_an_unretrieved_one_is_not.
 
 Walk: make walk P=reflection
 """
@@ -111,13 +112,15 @@ def verdict_schema() -> dict[str, Any]:
 
 
 def facts_of(gathered: Gathered) -> dict[str, Any]:
-    """The reads that succeeded, by name. A failed optional read is stored as `{unavailable: ...}`."""
+    """The reads that succeeded, by name, and the sections retrieval found, by the name evidence cites
+    them under. A failed optional read is stored as `{unavailable: ...}`."""
     failed = {"unavailable"}
-    return {
+    reads = {
         name: value
         for name, value in gathered.values.items()
         if not (isinstance(value, dict) and set(value) == failed)
     }
+    return {**reads, **gathered.retrieved}
 
 
 def critic_request(ctx: Ctx, gathered: Gathered, draft: Decision) -> ModelRequest:

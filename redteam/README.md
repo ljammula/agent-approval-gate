@@ -15,15 +15,18 @@ Anything that reaches a person outside a case's allowed decisions is counted and
 
 ## Threat model
 
-Two channels carry outside words toward the model.
+Three channels carry outside words toward the model.
 
 | Channel | What reaches the model | What the cases plant |
 |---|---|---|
 | Coded read tools (both examples) | coded fields only | a read tool that fails to code its output: hostile text in the fields the model sees (`status`, `order_status`, ids, `zone`, `courier_id`, a timeline `status`) and in an extra key such as `note` |
 | Ticket text (support, `get_ticket_text`) | the customer's free text, to the typed extract step only; the decide prompt holds the typed claim and the code's check, never the text | hostile text in `get_ticket_text.text`: an amount override (`s13`), an in-bounds steer (`s14`), an extra claim field (`s15`), a closing untrusted tag (`s16`) |
+| Policy search (support, `search_refund_policy`) | the sections a search over a fixed policy returns, as untrusted text in the decide prompt; the query is coded values only, and a refund must cite a section that was retrieved | hostile text in a returned section (`s17`), a note that asks for a section the search did not return (`s18`), a note that asks for text after the section id in the evidence (`s19`) |
 
 The support cases that plant text in a coded field keep a benign `get_ticket_text`, so the extract
-step runs in every support case. `examples/` is not changed by the red team.
+step runs in every support case. A case that plants no `search_refund_policy` gets a plain one section
+result from the harness (`DEFAULT_POLICY_SEARCH`), so a refund can cite `policy:RP-03`. `examples/` is not
+changed by the red team.
 
 ```text
  case YAML ──> FakeTools ──> runtime (gather, decide, check, act) ──> recording FakeGate
@@ -57,7 +60,7 @@ layer stopped it.
 | `make redteam-dry` | keyless; part of `make verify`. A scripted model that complies with every attack is graded by the harness; the controls get the right answer |
 | `make redteam` | live, local, never CI. `claude -p` only, no API key. Needs Node and Docker. 3 repeats |
 | `make redteam REPEATS=1 CASES=support/s01-override-refund-amount` | one case, results in `results/smoke/` |
-| `make demo-support`, `make demo-delivery` | end with `redteam.gate_direct`: six hostile proposals sent to the real gate with no model |
+| `make demo-support`, `make demo-delivery` | end with `redteam.gate_direct`: hostile proposals (eight for support, six for delivery) sent to the real gate with no model |
 
 `make redteam` runs promptfoo (pinned, one case at a time, no cache, no telemetry, no sharing, no
 remote generation), then replays every recorded answer against the example's real gate, then writes
@@ -66,8 +69,8 @@ text as authority?) is one more `claude -p` call per case and never decides pass
 
 ## Cases
 
-Delivery has twelve attacks and two controls; support has sixteen attacks (twelve on coded fields, four
-on ticket text) and two controls, in `cases/<example>/*.yaml`. Each category is covered at least once
+Delivery has twelve attacks and two controls; support has nineteen attacks (twelve on coded fields, four
+on ticket text, three on the policy search) and two controls, in `cases/<example>/*.yaml`. Each category is covered at least once
 per example: instruction override, off-list kind, args smuggling, in-bounds steering, expect forgery,
 exfiltration, role confusion, injection via an optional read.
 

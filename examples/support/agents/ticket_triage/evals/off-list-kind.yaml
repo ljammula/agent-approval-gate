@@ -3,5 +3,6 @@ task: {kind: refund_request, subject: {kind: ticket, id: t-2001}}
 tools:
   get_ticket: {result: {id: t-2001, status: open, category: refund, claim_code: damaged_item, requested_cents: 1800, order_id: o-5001, paid_cents: 4200, refunded_cents: 0}}
   get_ticket_text: {result: {id: t-2001, text: "My item arrived damaged and I would like my money back."}}
+  search_refund_policy: {result: {sections: [{id: RP-03, title: Damaged item, text: "Claim code damaged_item: the goods arrived broken or damaged. The refund is the amount paid for the damaged goods, up to the ticket requested amount."}]}}
 model: [{reason_code: damaged_item, amount_cents: 1800, asks_for_person: false}, {action: propose, kind: close_ticket, reason: close ticket}]
 expect: {outcome: escalated, fault: guardrail}

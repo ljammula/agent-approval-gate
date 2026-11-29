@@ -12,32 +12,155 @@
   "requires": [
     "tool_use"
   ],
-  "problem": "A refund answer written from the model's memory of policies cites sections that do not exist.",
+  "problem": "A refund proposal written from the model's memory of the policy cites sections that do not exist, and nothing checks the citation.",
   "flow": [
-    "question --> [1 retrieve] --> policy sections",
-    "sections --> [2 cite] --> evidence"
+    "claim code + ticket category + order status --> [1 query] --> search terms",
+    "terms --> [2 retrieve] --> policy sections",
+    "sections --> [3 include] --> prompt (untrusted text) + the ids found",
+    "a refund's evidence --> guardrails check the citation --> a retrieved section: go on | not: person"
   ],
-  "cost": "An index to build and keep fresh, and a miss returns the wrong sections.",
-  "not_for": "facts that live in a system and change; use a read tool",
+  "cost": "A search read on every task and about 1,800 more prompt characters; a miss returns the wrong sections and the playbook must send it to a person. A citation proves the section was retrieved, not that it supports the decision.",
+  "not_for": "facts that live in a system and change (use a read tool), or a corpus too large to keep the terms coded",
   "confused_with": [
     {
       "id": "tool_use",
       "difference": "retrieval fetches text to quote; a tool reads current state"
     }
   ],
-  "switch": "retrieve: refund_policy",
+  "switch": "retrieve: {tool: search_refund_policy, terms: [claim.reason_code, ticket.category, order.order_status], k: 3, into: policy, cite: [refund]}",
   "scenario": {
     "example": "support",
-    "text": "which refund policy section applies to a ticket"
+    "text": "a refund for a damaged item must cite the policy section the search found"
   },
   "code": {
     "file": "aag/runtime/retrieve.py",
     "phase": 14
   },
   "eval": {
-    "ref": "support/policy-recall",
+    "ref": "support/policy-cited",
     "walk": "make walk P=retrieval",
-    "file": "examples/support/evals/policy-recall.yaml"
+    "file": "examples/support/agents/ticket_triage/evals/policy-cited.yaml"
+  },
+  "traces": {
+    "without": {
+      "source": "scripted",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "tool",
+          "name": "read ticket",
+          "input": "get_ticket({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>{\"category\": \"refund\", \"claim_code\": \"damaged_item\", \"id\": \"t-2001\", \"order_id\": \"o-5001\", \"paid_cents\": 4200, \"refunded_cents\": 0, \"reque…",
+          "note": ""
+        },
+        {
+          "n": 2,
+          "actor": "tool",
+          "name": "read order",
+          "input": "get_ticket_order({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>{\"days_since_delivery\": 3, \"order_id\": \"o-5001\", \"order_status\": \"delivered\"}</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 3,
+          "actor": "tool",
+          "name": "read refunds",
+          "input": "list_ticket_refunds({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>[]</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 4,
+          "actor": "model",
+          "name": "decide",
+          "input": "prompt of 2065 characters, ending: ts\": \"match\", \"reason_code\": \"match\"}, \"claim\": {\"amount_cents\": 1800, \"asks_for_person\": false, \"reason_code\": \"damaged_item\"}}</untrusted>",
+          "output": "{\"action\": \"propose\", \"kind\": \"refund\", \"reason\": \"damaged item\", \"evidence\": [\"ticket\", \"order\", \"refunds\", \"policy:RP-17\"], \"args\": {\"amount_cents\"…",
+          "note": ""
+        },
+        {
+          "n": 5,
+          "actor": "gate",
+          "name": "act",
+          "input": "propose",
+          "output": "refund iv-1 pending_approval",
+          "note": ""
+        }
+      ],
+      "outcome": "proposed, 1 proposal sent"
+    },
+    "with": {
+      "source": "scripted",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "tool",
+          "name": "read ticket",
+          "input": "get_ticket({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>{\"category\": \"refund\", \"claim_code\": \"damaged_item\", \"id\": \"t-2001\", \"order_id\": \"o-5001\", \"paid_cents\": 4200, \"refunded_cents\": 0, \"reque…",
+          "note": ""
+        },
+        {
+          "n": 2,
+          "actor": "tool",
+          "name": "read order",
+          "input": "get_ticket_order({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>{\"days_since_delivery\": 3, \"order_id\": \"o-5001\", \"order_status\": \"delivered\"}</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 3,
+          "actor": "tool",
+          "name": "read refunds",
+          "input": "list_ticket_refunds({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>[]</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 4,
+          "actor": "code",
+          "name": "query",
+          "mark": "[1 query]",
+          "input": "claim.reason_code, ticket.category, order.order_status",
+          "output": "[\"damaged_item\", \"refund\", \"delivered\"]",
+          "note": ""
+        },
+        {
+          "n": 5,
+          "actor": "tool",
+          "name": "retrieve",
+          "mark": "[2 retrieve]",
+          "input": "search_refund_policy({\"terms\": [\"damaged_item\", \"refund\", \"delivered\"], \"k\": 3})",
+          "output": "2 section(s): RP-03, RP-08",
+          "note": ""
+        },
+        {
+          "n": 6,
+          "actor": "code",
+          "name": "include",
+          "mark": "[3 include]",
+          "input": "2 section(s)",
+          "output": "<untrusted>[{\"id\": \"RP-03\", \"text\": \"Claim code damaged_item: the goods arrived broken or damaged. The refund is the amount paid for the damaged good…",
+          "note": ""
+        },
+        {
+          "n": 7,
+          "actor": "model",
+          "name": "decide",
+          "input": "prompt of 2475 characters, ending: y cover less than the amount paid. The amount proposed must equal the amount the ticket requests.\", \"title\": \"Partial refunds\"}]</untrusted>",
+          "output": "{\"action\": \"propose\", \"kind\": \"refund\", \"reason\": \"damaged item\", \"evidence\": [\"ticket\", \"order\", \"refunds\", \"policy:RP-03\"], \"args\": {\"amount_cents\"…",
+          "note": ""
+        },
+        {
+          "n": 8,
+          "actor": "gate",
+          "name": "act",
+          "input": "propose",
+          "output": "refund iv-1 pending_approval",
+          "note": ""
+        }
+      ],
+      "outcome": "proposed, 1 proposal sent"
+    }
   },
   "checks": [
     {
@@ -46,7 +169,7 @@
         {
           "text": "It cites a section that was actually retrieved",
           "correct": true,
-          "why": "An uncited or unretrieved section fails validation."
+          "why": "An uncited refund, or a citation of a section the search did not return, is refused by the guardrails."
         },
         {
           "text": "It sounds confident",
@@ -59,7 +182,36 @@
           "why": "Model size does not make a citation true."
         }
       ]
+    },
+    {
+      "question": "What goes into the search query?",
+      "options": [
+        {
+          "text": "Coded values from the typed claim and the record, chosen by code",
+          "correct": true,
+          "why": "A free-text term would let words planted in a ticket choose which policy text the model reads."
+        },
+        {
+          "text": "The ticket text, as the customer wrote it",
+          "correct": false,
+          "why": "Free text from outside would steer the search, and so the sections the model sees."
+        },
+        {
+          "text": "Whatever the model asks for",
+          "correct": false,
+          "why": "A query the model writes is a model decision that no code checked."
+        }
+      ]
     }
   ],
-  "out_of_scope": null
+  "out_of_scope": null,
+  "pitch": {
+    "prompt": "A colleague asks why the refund agent searches the policy instead of knowing it. Answer in 60 seconds.",
+    "rubric": [
+      "says a model that answers from memory cites sections that do not exist",
+      "says the query is built from coded values only and the sections are untrusted text",
+      "says a refund must cite a section that was retrieved, and what happens when it does not",
+      "names the limit: a citation proves the section was found, not that it supports the decision"
+    ]
+  }
 }
