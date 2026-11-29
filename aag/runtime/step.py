@@ -43,6 +43,7 @@ class Ctx:
     spec: Spec
     task: Task
     tracer: Tracer
+    spent: int = 0  # tokens the model has reported for this task so far (see `ask`)
 
 
 @dataclass
@@ -100,10 +101,13 @@ def traced(ctx: Ctx, *, pattern: str, actor: str, name: str, mark: str, input: s
 
 
 async def ask(ctx: Ctx, request: ModelRequest) -> ModelReply:
-    """One model call with the spec's time limit. A refusal, an error or a timeout is a fault."""
+    """One model call with the spec's time limit. A refusal, an error or a timeout is a fault. The
+    tokens the reply reports are added to `ctx.spent`, which is what the token cap reads."""
     limit = ctx.spec.limits.model_timeout_s
     try:
-        return await asyncio.wait_for(ctx.deps.model.complete(request), limit + 5.0)
+        reply = await asyncio.wait_for(ctx.deps.model.complete(request), limit + 5.0)
+        ctx.spent += reply.input_tokens + reply.output_tokens
+        return reply
     except TimeoutError as exc:
         raise AgentFault(MODEL_ERROR, f"the model did not answer in {limit:g} s") from exc
     except ModelRefused as exc:

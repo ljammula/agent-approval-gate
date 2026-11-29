@@ -8,7 +8,11 @@ Flow of run():
                 with `chain:` the free text is read, a typed claim is extracted and checked, and only
                 the claim and the check are added)
     3. decide   the model is asked once; its answer is parsed and schema-checked
+                (with `vote:` and a task at the threshold it is asked n times at once and the
+                ballots are compared)
     4. check    guardrails: the kind is allowed, the text fits, the expectation is built
+                (with `reflect:` a critic then checks the draft against the facts; one that is
+                not grounded is redrafted once and checked again)
     5. act      propose, report, or nothing (wait, escalate)
     6. finish   the task is finished with how it ended
 
@@ -25,9 +29,9 @@ from dataclasses import dataclass
 from aag.ports.gate import GateDenied, GateUnavailable
 from aag.ports.model import ModelRequest
 from aag.ports.types import Spec
+from aag.runtime import budget, guardrails, memory, prompt, prompt_chain, recover, reflect, vote
 from aag.runtime import decision as decisions
 from aag.runtime import gather as gather_mod
-from aag.runtime import guardrails, memory, prompt, prompt_chain, recover
 from aag.runtime.decision import Decision
 from aag.runtime.faults import (
     FINISH_FAILED,
@@ -87,6 +91,7 @@ async def work(ctx: Ctx) -> RunResult:
             await prompt_chain.run(ctx, gathered)
         decision = await decide(ctx, gathered)
         checked = check(ctx, decision, gathered)
+        decision, checked = await reflected(ctx, gathered, decision, checked)
         outcome, note = await act(ctx, decision, checked)
         done = await finish(ctx, outcome, note)
     except AgentFault as raised:
@@ -127,9 +132,11 @@ async def decide(ctx: Ctx, gathered: Gathered) -> Decision:
     """Step 3: one model call, then the answer parsed. One record, whatever happens."""
     request = ModelRequest(
         system=prompt.system(ctx.spec), prompt=prompt.build(ctx.spec, ctx.task, gathered.texts),
-        schema=decisions.answer_schema(), tier=ctx.spec.model_tier, step="decide",
+        schema=decisions.answer_schema(), tier=budget.run(ctx, "decide"), step="decide",
         timeout_s=ctx.spec.limits.model_timeout_s,
     )  # fmt: skip
+    if vote.applies(ctx.spec, gathered.values):
+        return await vote.run(ctx, request)  # n calls at once; its own records stand for this step
     with traced(
         ctx, pattern="worker", actor="model", name="decide", mark="[3 decide]", input=request.prompt
     ) as out:
@@ -141,6 +148,19 @@ async def decide(ctx: Ctx, gathered: Gathered) -> Decision:
             "output_tokens": reply.output_tokens,
         }
         return decisions.parse(reply.text, ctx.spec)
+
+
+async def reflected(
+    ctx: Ctx, gathered: Gathered, decision: Decision, checked: guardrails.Checked
+) -> tuple[Decision, guardrails.Checked]:
+    """With `reflect:`, a draft that passed the guardrails is checked against the facts; a redraft
+    goes through the guardrails again."""
+    if ctx.spec.reflect is None:
+        return decision, checked
+    revised = await reflect.run(ctx, gathered, decision)
+    if revised is decision:
+        return decision, checked
+    return revised, check(ctx, revised, gathered)
 
 
 def check(ctx: Ctx, decision: Decision, gathered: Gathered) -> guardrails.Checked:

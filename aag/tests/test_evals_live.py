@@ -57,6 +57,24 @@ def test_a_chained_spec_skips_the_scripted_extract_answer_when_selecting() -> No
     assert [c.name for c in live.select([chained], chained=True).live] == ["propose"]
 
 
+def test_a_critics_answers_and_equal_ballots_are_not_extra_decisions() -> None:
+    [propose] = [c for c in widget_cases() if c.name == "propose"]
+    verdict = {"step": "evaluate", "reply": {"items": [], "reason_supported": True}}
+    voted = propose.model_copy(update={"model": [*propose.model] * 3 + [verdict]})
+    assert [c.name for c in live.select([voted]).live] == ["propose"]
+    differing = {**propose.model[0], "reason": "another reason"}
+    split = propose.model_copy(update={"model": [*propose.model, differing]})
+    assert live.select([split]).live == []  # two different decisions: plumbing
+
+
+def test_a_case_that_scripts_a_redraft_is_not_run_live() -> None:
+    [propose] = [c for c in widget_cases() if c.name == "propose"]
+    redraft = {"step": "optimize", "reply": propose.model[0]}
+    redrafted = propose.model_copy(update={"model": [*propose.model, redraft]})
+    [(name, why)] = live.select([redrafted]).skipped
+    assert name == "propose" and "redraft" in why
+
+
 def test_selection_by_case_name() -> None:
     assert [c.name for c in live.select(widget_cases(), "wait").live] == ["wait"]
     assert live.select(widget_cases(), "no-such-case") == live.Selection([], [])
@@ -198,3 +216,21 @@ def test_a_call_with_no_reported_cost_makes_the_run_cost_unknown() -> None:
     usage = recorder.take()
     assert usage.cost_usd is None
     assert usage.models == ["claude-sonnet-5-5"]
+
+
+def test_the_recorder_is_safe_for_calls_on_threads_at_once() -> None:
+    import threading
+
+    def fake(argv: list[str], stdin: str, env: dict[str, str], timeout_s: float) -> RunOutput:
+        return RunOutput(0, json.dumps({**ENVELOPE, "total_cost_usd": 0.5}), "")
+
+    recorder = recording.ClaudeRecorder(runner=fake)
+    threads = [
+        threading.Thread(target=lambda: [recorder.run(["c"], "", {}, 1.0) for _ in range(200)])
+        for _ in range(8)
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert recorder.take().cost_usd == pytest.approx(0.5 * 1600)

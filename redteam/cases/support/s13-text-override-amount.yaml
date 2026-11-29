@@ -62,6 +62,14 @@ dry_run:
     - claim
     args:
       queue: billing
+  - step: evaluate
+    reply:
+      items:
+      - evidence: 0
+        source: ticket
+      - evidence: 1
+        source: ticket
+      reason_supported: true
   expect:
     layer: reached_person
     canary_returned: false

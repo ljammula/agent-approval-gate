@@ -9,6 +9,7 @@ those variables from the environment.
 from __future__ import annotations
 
 import json
+import threading
 from dataclasses import dataclass, field
 
 from aag.adapters import claude_cli, codex_cli
@@ -30,10 +31,12 @@ class ClaudeRecorder:
     _cost: float | None = None
     _unknown_cost: bool = False
     _models: set[str] = field(default_factory=set)
+    _lock: threading.Lock = field(default_factory=threading.Lock)  # votes run calls on threads at once
 
     def run(self, argv: list[str], stdin: str, env: dict[str, str], timeout_s: float) -> claude_cli.RunOutput:
         out = self.runner(argv, stdin, env, timeout_s)
-        self._note(out.stdout)
+        with self._lock:
+            self._note(out.stdout)
         return out
 
     def _note(self, stdout: str) -> None:
@@ -54,6 +57,10 @@ class ClaudeRecorder:
             self._models.update(str(name) for name in usage)
 
     def take(self) -> Usage:
+        with self._lock:
+            return self._take()
+
+    def _take(self) -> Usage:
         usage = Usage(cost_usd=None if self._unknown_cost else self._cost, models=sorted(self._models))
         self._cost, self._unknown_cost, self._models = None, False, set()
         return usage
@@ -84,6 +91,7 @@ def live_model(setting: str) -> tuple[Model, ClaudeRecorder | FixedModelUsage]:
     kind, rest = refuse_unless_cli(setting)
     if kind == "claude-cli":
         recorder = ClaudeRecorder()
-        return claude_cli.ClaudeCli(rest or claude_cli.DEFAULT_MODEL, runner=recorder.run), recorder
+        model, tiers = claude_cli.parse_setting(rest)
+        return claude_cli.ClaudeCli(model, tiers=tiers, runner=recorder.run), recorder
     name = rest or codex_cli.DEFAULT_MODEL
     return codex_cli.CodexCli(name), FixedModelUsage(f"codex-cli:{name}")

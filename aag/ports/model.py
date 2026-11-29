@@ -34,3 +34,8 @@ class ModelReply:
 
 class Model(Protocol):
     async def complete(self, request: ModelRequest) -> ModelReply: ...
+
+
+def unwrap(entry: Any) -> Any:
+    """The answer inside a scripted entry: a `{reply: ...}` mapping holds it; any other entry is it."""
+    return entry["reply"] if isinstance(entry, dict) and "reply" in entry else entry

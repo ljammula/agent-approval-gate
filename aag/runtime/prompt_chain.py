@@ -46,7 +46,7 @@ from typing import Any
 
 from aag.ports.model import ModelRequest
 from aag.ports.types import Chain, ClaimField
-from aag.runtime import decision, tools
+from aag.runtime import budget, decision, tools
 from aag.runtime.faults import BAD_JSON, INTERNAL, AgentFault
 from aag.runtime.gather import bound_args
 from aag.runtime.paths import as_text, lookup
@@ -127,7 +127,7 @@ def extract_request(ctx: Ctx, chain: Chain, wrapped_text: str) -> ModelRequest:
     """The extract call: the wrapped text only, with no playbook and no kinds."""
     return ModelRequest(
         system=INSTRUCTION.format(fields=describe(chain)), prompt=wrapped_text,
-        schema=claim_schema(chain), tier=ctx.spec.model_tier, step="extract",
+        schema=claim_schema(chain), tier=budget.run(ctx, "extract"), step="extract",
         timeout_s=ctx.spec.limits.model_timeout_s,
     )  # fmt: skip
 

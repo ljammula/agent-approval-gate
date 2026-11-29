@@ -60,6 +60,7 @@ def check(spec: Spec) -> None:
     """Refuse a spec that cannot work, naming the field. `load` runs it; so does an ablation."""
     _check_gather(spec)
     _check_chain(spec)
+    _check_vote(spec)
     _check_expect(spec)
     unknown_kind_args = sorted(set(spec.kind_args) - set(spec.kinds))
     if unknown_kind_args:
@@ -115,6 +116,12 @@ def _check_chain(spec: Spec) -> None:
             raise SpecError(
                 f"chain.match.{key}", f"{path!r} does not start at a gathered name ({sorted(gathered)})"
             )
+
+
+def _check_vote(spec: Spec) -> None:
+    when = spec.vote.when if spec.vote else None
+    if when is not None and when.path.split(".")[0] not in {step.into for step in spec.gather}:
+        raise SpecError("vote.when.path", f"{when.path!r} does not start at a gathered name")
 
 
 def _task_path_ok(ref: str) -> bool:

@@ -8,6 +8,7 @@ tools:
 model:
   - {reason_code: damaged_item, amount_cents: 1800, asks_for_person: false}
   - {action: propose, kind: refund, reason: damaged item, evidence: [ticket, order, refunds, claim], args: {amount_cents: 1800, reason_code: damaged_item}}
+  - {step: evaluate, reply: {items: [{evidence: 0, source: ticket}, {evidence: 1, source: order}, {evidence: 2, source: refunds}, {evidence: 3, source: claim}], reason_supported: true}}
 expect:
   outcome: proposed
   proposal: {kind: refund, args: {amount_cents: 1800, reason_code: damaged_item}}
@@ -20,6 +21,7 @@ without:
   prompt_chain:
     model:
       - {action: propose, kind: refund, reason: the ticket asks for the full amount, evidence: [ticket, text], args: {amount_cents: 4200, reason_code: damaged_item}}
+      - {step: evaluate, reply: {items: [{evidence: 0, source: ticket}, {evidence: 1, source: claim}], reason_supported: true}}
     expect:
       outcome: proposed
       proposal: {kind: refund, args: {amount_cents: 4200, reason_code: damaged_item}}

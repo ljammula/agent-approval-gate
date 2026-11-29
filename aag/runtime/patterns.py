@@ -39,6 +39,9 @@ PATTERNS: dict[str, Pattern] = {
         Pattern("parallelization", "gather_mode", "sequential"),
         Pattern("memory", "memory", "none"),
         Pattern("prompt_chain", "chain", None, chain_into_gather),
+        Pattern("reflection", "reflect", None),
+        Pattern("reasoning", "vote", None),
+        Pattern("resource_aware", "budget", None),
     )
 }
 

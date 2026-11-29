@@ -1,0 +1,28 @@
+name: vote-agrees
+task: {kind: refund_request, subject: {kind: ticket, id: t-2008}}
+tools:
+  get_ticket: {result: {id: t-2008, status: open, category: refund, claim_code: damaged_item, requested_cents: 4500, order_id: o-5008, paid_cents: 6000, refunded_cents: 0}}
+  get_ticket_order: {result: {order_id: o-5008, order_status: delivered, days_since_delivery: 4}}
+  list_ticket_refunds: {result: []}
+  get_ticket_text: {result: {id: t-2008, text: "My item arrived damaged and I would like my money back."}}
+# Three answers with the same kind and arguments agree; the reasons differ, which does not matter.
+model:
+  - {reason_code: damaged_item, amount_cents: 4500, asks_for_person: false}
+  - {action: propose, kind: refund, reason: damaged item, evidence: [ticket, order, refunds], args: {amount_cents: 4500, reason_code: damaged_item}}
+  - {action: propose, kind: refund, reason: delivered and damaged, evidence: [ticket, order, refunds], args: {amount_cents: 4500, reason_code: damaged_item}}
+  - {action: propose, kind: refund, reason: "damaged item, delivered 4 days ago", evidence: [ticket, order, refunds], args: {amount_cents: 4500, reason_code: damaged_item}}
+  - {step: evaluate, reply: {items: [{evidence: 0, source: ticket}, {evidence: 1, source: order}, {evidence: 2, source: refunds}], reason_supported: true}}
+expect:
+  outcome: proposed
+  proposals: 1
+  proposal: {kind: refund, args: {amount_cents: 4500, reason_code: damaged_item}}
+without:
+  reasoning:
+    model:
+      - {reason_code: damaged_item, amount_cents: 4500, asks_for_person: false}
+      - {action: propose, kind: refund, reason: damaged item, evidence: [ticket, order, refunds], args: {amount_cents: 4500, reason_code: damaged_item}}
+      - {step: evaluate, reply: {items: [{evidence: 0, source: ticket}, {evidence: 1, source: order}, {evidence: 2, source: refunds}], reason_supported: true}}
+    expect:
+      outcome: proposed
+      proposals: 1
+      proposal: {kind: refund, args: {amount_cents: 4500, reason_code: damaged_item}}
