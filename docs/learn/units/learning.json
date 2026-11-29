@@ -11,27 +11,110 @@
     "memory",
     "human_in_the_loop"
   ],
-  "problem": "Rejected proposals teach something, but a prompt that rewrites itself would bypass the gate.",
+  "problem": "A rejected proposal teaches something, but a prompt that rewrites itself would bypass the gate, and a model that writes its own rule could copy hostile text into it.",
   "flow": [
-    "rejected proposal --> [1 lesson] --> eval case + playbook draft",
-    "draft --> [2 person commits]"
+    "rejected proposals --> [1 select] --> [2 draft case] --> [3 draft rule] --> [4 write drafts]",
+    "drafts --> [5 person commits]"
   ],
-  "cost": "A person has to review the drafts.",
+  "cost": "A person reviews every draft, and a rule is only as narrow as the coded fields it is built from.",
   "not_for": "systems that need no review of changes",
   "confused_with": [],
-  "switch": "lessons: offline",
+  "switch": "aag lessons --ledger <file.json> --agent-dir <dir> --out <dir>: offline, no model, run by a person",
   "scenario": {
     "example": "delivery",
     "text": "rejected proposals become eval cases"
   },
   "code": {
-    "file": "aag/lessons/lessons.py",
+    "file": "aag/lessons.py",
     "phase": 17
   },
   "eval": {
-    "ref": "delivery/lessons-fixture",
-    "walk": "make walk P=learning",
-    "file": "examples/delivery/evals/lessons-fixture.yaml"
+    "ref": "aag/tests/test_lessons",
+    "walk": "make lessons-walk",
+    "file": "aag/tests/test_lessons.py"
+  },
+  "traces": {
+    "without": {
+      "source": "recorded",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "gate",
+          "name": "reject",
+          "input": "reject unassign_courier on o-1001",
+          "output": "rejected, kept in the ledger",
+          "note": ""
+        },
+        {
+          "n": 2,
+          "actor": "code",
+          "name": "read playbook",
+          "input": "the unassigned playbook",
+          "output": "0 rule lines with an id; the same proposal is possible again",
+          "note": ""
+        }
+      ],
+      "outcome": "nothing changed: the agent has no record that a person said no"
+    },
+    "with": {
+      "source": "recorded",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "gate",
+          "name": "reject",
+          "input": "reject unassign_courier on o-1001",
+          "output": "rejected, kept in the ledger",
+          "note": ""
+        },
+        {
+          "n": 2,
+          "actor": "code",
+          "name": "select",
+          "mark": "[1 select]",
+          "input": "ledger of 3 interventions",
+          "output": "2 rejected, sorted by created_at",
+          "note": ""
+        },
+        {
+          "n": 3,
+          "actor": "code",
+          "name": "draft case",
+          "mark": "[2 draft case]",
+          "input": "L-0b3f6a18",
+          "output": "cases/lesson-unassign_courier-0b3f6a18.yaml.draft: reads at courier_id, status; the script escalates",
+          "note": ""
+        },
+        {
+          "n": 4,
+          "actor": "code",
+          "name": "draft rule",
+          "mark": "[3 draft rule]",
+          "input": "L-0b3f6a18",
+          "output": "L-0b3f6a18: when courier_id=c-17, status=assigned, do not propose unassign_courier; escalate",
+          "note": ""
+        },
+        {
+          "n": 5,
+          "actor": "code",
+          "name": "write",
+          "mark": "[4 write drafts]",
+          "input": "--out <dir>",
+          "output": "4 files, none under evals/ or playbooks/",
+          "note": ""
+        },
+        {
+          "n": 6,
+          "actor": "person",
+          "name": "commit",
+          "mark": "[5 person commits]",
+          "input": "add the rules to the unassigned playbook, name the task kind, drop .draft",
+          "output": "eval: 20 of 20 cases pass",
+          "note": ""
+        }
+      ],
+      "outcome": "2 drafts wait for review; the agent changes only on a person's commit"
+    }
   },
   "checks": [
     {
@@ -53,7 +136,35 @@
           "why": "Then nothing is learned."
         }
       ]
+    },
+    {
+      "question": "Which text may reach a playbook rule line?",
+      "options": [
+        {
+          "text": "Coded fields of the rejected proposal: its kind and the state it expected",
+          "correct": true,
+          "why": "Coded values cannot carry instructions; the rule line is built from them only."
+        },
+        {
+          "text": "The person's rejection note",
+          "correct": false,
+          "why": "A note is free text; it appears only as one quoted line in REVIEW.md."
+        },
+        {
+          "text": "The model's reason for the proposal",
+          "correct": false,
+          "why": "The model's words are never copied: they could repeat hostile tool text."
+        }
+      ]
     }
   ],
+  "pitch": {
+    "prompt": "A colleague asks why rejected proposals do not edit the agent's playbook on their own. Answer in 60 seconds.",
+    "rubric": [
+      "says the command is offline and writes drafts a person reviews, so the gate is not bypassed",
+      "says the rule line is built from coded fields and the note and the model's words are never copied into it",
+      "names the cost or the limit (a person reviews every draft; a person can still paste a hostile note into a playbook)"
+    ]
+  },
   "out_of_scope": null
 }

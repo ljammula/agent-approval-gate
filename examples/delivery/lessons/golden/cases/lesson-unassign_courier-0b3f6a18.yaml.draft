@@ -1,0 +1,18 @@
+expect:
+  outcome: escalated
+  prompt_contains:
+  - L-0b3f6a18
+  proposals: 0
+model:
+- action: escalate
+name: lesson-unassign_courier-0b3f6a18
+task:
+  kind: <name-an-owned-kind>
+  subject:
+    id: o-1001
+    kind: order
+tools:
+  get_order:
+    result:
+      courier_id: c-17
+      status: assigned

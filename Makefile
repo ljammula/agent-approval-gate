@@ -1,9 +1,9 @@
-.PHONY: policy-recall walk walks walk-record redteam redteam-dry agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-brief demo-support demo-trace verify-db demo-api demo-console console db-up db-down verify fmt-check vet cyclo imports words test learn learn-build check-install evals-live evals-report evals-report-check
+.PHONY: policy-recall lessons-walk lessons-golden walk walks walk-record redteam redteam-dry agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-brief demo-support demo-trace verify-db demo-api demo-console console db-up db-down verify fmt-check vet cyclo imports words test learn learn-build check-install evals-live evals-report evals-report-check
 
 AGENT_DIRS := examples/minimal/agents/widget_reset examples/delivery/agents/order_exceptions examples/delivery/agents/ops_brief examples/support/agents/ticket_triage
 AGENT_DIRS_LIVE := examples/delivery/agents/order_exceptions examples/support/agents/ticket_triage
 
-verify: fmt-check vet cyclo imports words learn console test agents-check walks
+verify: fmt-check vet cyclo imports words learn console test agents-check walks lessons-walk
 
 fmt-check:
 	test -z "$$(gofmt -l .)"
@@ -153,3 +153,15 @@ learn-build:
 
 check-install:
 	scripts/check-install.sh
+
+# lessons-walk drafts cases and rules from the delivery fixture ledger and diffs them with the committed golden;
+# lessons-golden rewrites the golden.
+lessons-walk:
+	@out=$$(mktemp -d) && \
+	uv run --locked python -m aag lessons --ledger examples/delivery/lessons/fixture-ledger.json \
+		--agent-dir examples/delivery/agents/order_exceptions --out $$out >/dev/null && \
+	diff -r examples/delivery/lessons/golden $$out; rc=$$?; rm -rf $$out; exit $$rc
+
+lessons-golden:
+	uv run --locked python -m aag lessons --ledger examples/delivery/lessons/fixture-ledger.json \
+		--agent-dir examples/delivery/agents/order_exceptions --out examples/delivery/lessons/golden --force >/dev/null
