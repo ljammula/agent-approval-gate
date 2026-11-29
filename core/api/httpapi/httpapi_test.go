@@ -37,7 +37,9 @@ func call(t *testing.T, a auth.Authenticator, d httpapi.Deps, method, path, toke
 	return rec.Code, strings.TrimSpace(rec.Body.String())
 }
 
-func rigDeps(r *apitest.Rig) httpapi.Deps { return httpapi.Deps{Gate: r.Gate, Reports: r.Reports} }
+func rigDeps(r *apitest.Rig) httpapi.Deps {
+	return httpapi.Deps{Gate: r.Gate, Reports: r.Reports, Outcomes: r.Outcomes}
+}
 
 func field(t *testing.T, body, key string) any {
 	t.Helper()
@@ -55,6 +57,7 @@ func TestNoOrWrongTokenIs401OnEveryRoute(t *testing.T) {
 		{"GET", "/v1/interventions"}, {"GET", "/v1/interventions/" + id},
 		{"POST", "/v1/interventions/" + id + "/approve"}, {"POST", "/v1/interventions/" + id + "/reject"},
 		{"GET", "/v1/reports"}, {"GET", "/v1/reports/" + id}, {"POST", "/v1/reports/" + id + "/ack"},
+		{"GET", "/v1/outcomes"}, {"GET", "/v1/interventions/" + id + "/outcome"},
 	}
 	for _, rt := range routes {
 		for _, token := range []string{"", "not-a-known-token-0123456789abcdef012"} {

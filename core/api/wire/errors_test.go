@@ -7,6 +7,7 @@ import (
 
 	"github.com/ljammula/agent-approval-gate/core/api/wire"
 	"github.com/ljammula/agent-approval-gate/core/gate"
+	"github.com/ljammula/agent-approval-gate/core/outcome"
 	"github.com/ljammula/agent-approval-gate/core/router"
 )
 
@@ -16,6 +17,7 @@ func TestRouterErrorsTheTableAddsKeepTheirStatus(t *testing.T) {
 		status int
 		text   string
 	}{
+		{outcome.ErrNotFound, 404, "outcome not found"},
 		{router.ErrAlreadyFinished, 409, "task already finished"},
 		{router.ErrBadOutcome, 400, "outcome must be proposed, waited, escalated, reported or failed"},
 		{router.ErrNoteTooLong, 400, "note is longer than 1000 characters"},

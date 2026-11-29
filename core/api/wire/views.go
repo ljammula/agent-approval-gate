@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/ljammula/agent-approval-gate/core/gate"
+	"github.com/ljammula/agent-approval-gate/core/outcome"
 	"github.com/ljammula/agent-approval-gate/core/report"
 	"github.com/ljammula/agent-approval-gate/core/router"
 )
@@ -120,4 +121,39 @@ func FromTask(t router.Task) Task {
 		ID: t.ID.String(), Kind: t.Kind, Subject: Subject(t.Subject), Payload: payload,
 		Priority: t.Priority, ClaimedAt: t.ClaimedAt,
 	}
+}
+
+// Outcome is the JSON of an outcome.Outcome: whether an executed intervention reached its goal.
+// Every field is a code, a time or a count, never free text. A view that joins an outcome to an
+// intervention carries it under the key "goal_outcome": "outcome" already names the text of an
+// intervention's result and the way a task ended.
+type Outcome struct {
+	InterventionID string     `json:"intervention_id"`
+	Kind           string     `json:"kind"`
+	Subject        Subject    `json:"subject"`
+	Goal           string     `json:"goal"`
+	Status         string     `json:"status"`
+	Reason         string     `json:"reason"`
+	ExecutedAt     time.Time  `json:"executed_at"`
+	Deadline       *time.Time `json:"deadline"`
+	SettledAt      *time.Time `json:"settled_at"`
+	ReadFailures   int        `json:"read_failures"`
+}
+
+// FromOutcome converts o to its JSON shape.
+func FromOutcome(o outcome.Outcome) Outcome {
+	return Outcome{
+		InterventionID: o.InterventionID.String(), Kind: string(o.Kind), Subject: Subject(o.Subject), Goal: o.Goal,
+		Status: string(o.Status), Reason: string(o.Reason), ExecutedAt: o.ExecutedAt, Deadline: o.Deadline,
+		SettledAt: o.SettledAt, ReadFailures: o.ReadFailures,
+	}
+}
+
+// Outcomes converts a list.
+func Outcomes(list []outcome.Outcome) []Outcome {
+	out := make([]Outcome, 0, len(list))
+	for _, o := range list {
+		out = append(out, FromOutcome(o))
+	}
+	return out
 }

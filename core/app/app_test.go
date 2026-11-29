@@ -2,9 +2,12 @@ package app
 
 import (
 	"context"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +21,7 @@ import (
 	"github.com/ljammula/agent-approval-gate/core/api/mcpapi"
 	"github.com/ljammula/agent-approval-gate/core/auth"
 	"github.com/ljammula/agent-approval-gate/core/gate"
+	"github.com/ljammula/agent-approval-gate/core/store/postgres/dbtest"
 )
 
 func TestRoutesServeTheConsoleAndHealthWithoutATokenButNotTheAPI(t *testing.T) {
@@ -127,6 +131,64 @@ func TestServeLetsARunningRequestFinishAtShutdown(t *testing.T) {
 	}
 	if err := <-served; err != nil {
 		t.Errorf("serve = %v, want nil", err)
+	}
+}
+
+type tokenTransport struct{ token string }
+
+func (t tokenTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer "+t.token)
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+func toolsOf(t *testing.T, url, token string) []string {
+	t.Helper()
+	tr := &mcp.StreamableClientTransport{Endpoint: url + "/mcp", DisableStandaloneSSE: true, HTTPClient: &http.Client{Transport: tokenTransport{token}}}
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(context.Background(), tr, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	listed, err := session.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, tool := range listed.Tools {
+		names = append(names, tool.Name)
+	}
+	return names
+}
+
+func TestBuildOffersListOutcomesOnlyToAnAgentThatListsItAndServesOutcomesOverHTTP(t *testing.T) {
+	rig := apitest.NewRig(t)
+	m := Module{
+		Actions: []gate.ActionKind{rig.Kind},
+		Agents:  []Agent{{ID: "a1", Kinds: []gate.Kind{"reset"}, Tools: []string{mcpapi.ListOutcomesName}}, {ID: "a2", Kinds: []gate.Kind{"reset"}}},
+	}
+	built, err := Build(dbtest.NewPool(t), rig.Tokens, rig.Clock, m, rig.Tokens)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(built.Handler)
+	t.Cleanup(srv.Close)
+
+	if got := toolsOf(t, srv.URL, apitest.AgentToken); !slices.Contains(got, mcpapi.ListOutcomesName) {
+		t.Errorf("a1 tools = %v, want list_outcomes", got)
+	}
+	if got := toolsOf(t, srv.URL, apitest.Agent2Token); slices.Contains(got, mcpapi.ListOutcomesName) {
+		t.Errorf("a2 tools = %v, want no list_outcomes", got)
+	}
+	req, _ := http.NewRequest("GET", srv.URL+"/v1/outcomes", nil)
+	req.Header.Set("Authorization", "Bearer "+apitest.PersonToken)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if body, _ := io.ReadAll(resp.Body); resp.StatusCode != 200 || strings.TrimSpace(string(body)) != "[]" {
+		t.Errorf("GET /v1/outcomes = %d %q, want 200 []", resp.StatusCode, body)
 	}
 }
 

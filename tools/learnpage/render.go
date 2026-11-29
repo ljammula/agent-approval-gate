@@ -199,6 +199,8 @@ func sourceNote(source string) string {
 	switch source {
 	case "scripted":
 		return "recorded from a run with the scripted model"
+	case "recorded":
+		return "recorded from a run of the repo's Go walk test"
 	case "live":
 		return "recorded from a run on a live model"
 	}

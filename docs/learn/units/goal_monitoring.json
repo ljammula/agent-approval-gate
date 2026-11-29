@@ -10,27 +10,100 @@
   "requires": [
     "human_in_the_loop"
   ],
-  "problem": "An executed action is recorded as done, but nobody records whether the order was actually delivered by the deadline.",
+  "problem": "An executed action is recorded as done, but nobody records whether it worked: an unassigned order may still have no courier ten minutes later.",
   "flow": [
     "action executed --> [1 set goal and deadline]",
-    "deadline --> [2 record met | missed]"
+    "deadline --> [2 read order] --> [3 record met | missed]"
   ],
-  "cost": "A goal and deadline per action kind, and storage for the outcome.",
-  "not_for": "actions with no measurable goal",
+  "cost": "A goal and a deadline per action kind, one outcome row per executed action, and one read of the subject at the deadline.",
+  "not_for": "actions with no goal a later read of the subject can answer, such as a refund that settles at once",
   "confused_with": [],
-  "switch": "outcome: {goal, deadline}",
+  "switch": "Watched: a kind that declares a goal (unassign_courier, assign_courier, escalate_to_human); a kind without one is recorded as no_goal",
   "scenario": {
     "example": "delivery",
-    "text": "a reassigned order that should reach the customer by a deadline"
+    "text": "an unassigned order should have a courier again within ten minutes"
   },
   "code": {
     "file": "core/outcome/outcome.go",
     "phase": 16
   },
   "eval": {
-    "ref": "delivery/outcome-deadline",
-    "walk": "make walk P=goal_monitoring",
-    "file": "examples/delivery/evals/outcome-deadline.yaml"
+    "ref": "examples/delivery/outcome_test",
+    "walk": "go test ./examples/delivery -run TestOutcomeWalk -v",
+    "file": "examples/delivery/outcome_test.go"
+  },
+  "traces": {
+    "without": {
+      "source": "recorded",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "gate",
+          "name": "execute",
+          "input": "approve cancel_order on o-1001",
+          "output": "executed; o-1001: status cancelled, courier c-17",
+          "note": ""
+        },
+        {
+          "n": 2,
+          "actor": "code",
+          "name": "sweep",
+          "input": "sweep +0s",
+          "output": "no_goal: no deadline, nothing to read",
+          "note": ""
+        }
+      ],
+      "outcome": "executed is the last fact: nothing records whether the cancellation did what it was for"
+    },
+    "with": {
+      "source": "recorded",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "gate",
+          "name": "execute",
+          "input": "approve unassign_courier on o-1001",
+          "output": "executed; o-1001: status ready, courier none",
+          "note": ""
+        },
+        {
+          "n": 2,
+          "actor": "code",
+          "name": "set goal",
+          "mark": "[1 set goal and deadline]",
+          "input": "sweep +0s",
+          "output": "goal reassigned, deadline +10m0s, pending",
+          "note": ""
+        },
+        {
+          "n": 3,
+          "actor": "code",
+          "name": "wait",
+          "input": "sweep +9m59s",
+          "output": "still pending",
+          "note": ""
+        },
+        {
+          "n": 4,
+          "actor": "tool",
+          "name": "read order",
+          "mark": "[2 read order]",
+          "input": "sweep +10m0s: current state of o-1001",
+          "output": "status ready, courier none",
+          "note": ""
+        },
+        {
+          "n": 5,
+          "actor": "code",
+          "name": "record",
+          "mark": "[3 record met | missed]",
+          "input": "goal reassigned against that state",
+          "output": "missed, settled at the deadline: true",
+          "note": ""
+        }
+      ],
+      "outcome": "missed: the order had no courier at the deadline, and the outcome says so"
+    }
   },
   "checks": [
     {
@@ -52,7 +125,35 @@
           "why": "The record is met or missed, not a rating."
         }
       ]
+    },
+    {
+      "question": "Why does cancel_order have no goal?",
+      "options": [
+        {
+          "text": "Nothing later can be read to tell whether a cancellation worked, so it is recorded as no_goal",
+          "correct": true,
+          "why": "A goal needs a later state to read; without one it would be met trivially."
+        },
+        {
+          "text": "A cancelled order is always met",
+          "correct": false,
+          "why": "That would record a success nobody checked."
+        },
+        {
+          "text": "The sweep skips it and records nothing",
+          "correct": false,
+          "why": "It is still recorded, as no_goal, so every executed action has an outcome row."
+        }
+      ]
     }
   ],
+  "pitch": {
+    "prompt": "A colleague asks why the gate records a goal and a deadline for an executed action instead of trusting that it ran. Answer in 60 seconds.",
+    "rubric": [
+      "says executed only means the action ran, not that the order got a courier",
+      "says the sweep reads the subject at the deadline and records met or missed once, with a coded reason when it cannot tell",
+      "names the cost or the limit (a goal per kind; refund has none because it settles at once)"
+    ]
+  },
   "out_of_scope": null
 }

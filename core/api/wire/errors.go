@@ -9,6 +9,7 @@ import (
 
 	"github.com/ljammula/agent-approval-gate/core/auth"
 	"github.com/ljammula/agent-approval-gate/core/gate"
+	"github.com/ljammula/agent-approval-gate/core/outcome"
 	"github.com/ljammula/agent-approval-gate/core/report"
 	"github.com/ljammula/agent-approval-gate/core/router"
 )
@@ -38,7 +39,7 @@ var rules = []rule{
 	{http.StatusForbidden, false, []error{
 		gate.ErrAgentDecider, gate.ErrSelfApproval, gate.ErrNotAgent, router.ErrNotThisAgent, router.ErrUnknownAgent,
 	}},
-	{http.StatusNotFound, false, []error{gate.ErrNotFound, report.ErrReportNotFound, router.ErrTaskNotFound}},
+	{http.StatusNotFound, false, []error{gate.ErrNotFound, report.ErrReportNotFound, router.ErrTaskNotFound, outcome.ErrNotFound}},
 	{http.StatusConflict, false, []error{
 		gate.ErrNotPending, gate.ErrExpired, report.ErrAlreadyAcked, router.ErrAlreadyFinished,
 	}},
