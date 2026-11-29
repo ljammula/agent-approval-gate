@@ -19,7 +19,7 @@ chain:
   label: Extracted claim
   fields:
     reason_code: {enum: [damaged_item, not_delivered, wrong_item, changed_mind, other]}
-    amount_cents: {integer: {min: 0, max: 1000000}}
+    amount_cents: {integer: {min: 0, max: 1000000}, absent: true}
     asks_for_person: {boolean: true}
   match:
     reason_code: ticket.claim_code

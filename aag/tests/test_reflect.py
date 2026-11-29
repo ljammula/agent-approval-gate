@@ -107,10 +107,12 @@ async def test_the_critique_is_built_from_item_numbers_only() -> None:
     assert "CANARY-CRITIC" not in str(run.sink.records)  # the critic's text is in no record either
 
 
-async def test_the_critic_sees_the_draft_and_the_facts_only() -> None:
+async def test_the_critic_sees_the_draft_the_facts_and_the_rules_only() -> None:
     run = await reflected([PROPOSE, critic("widget")])
     request = next(r for r in run.model.requests if r.step == "evaluate")
     assert "Playbook" not in request.prompt and "stuck" not in request.system
+    rules = widget_spec().playbook_text["stuck"].strip()
+    assert request.prompt.startswith(f"Rules:\n{rules}\n\nFacts:\n")
     assert 'widget: <untrusted>{"id": "w1", "state": "on"}</untrusted>' in request.prompt
     assert "0: <untrusted>state on</untrusted>" in request.prompt
     assert request.schema is not None and "reason_supported" in request.schema["properties"]
@@ -226,3 +228,8 @@ async def test_a_redraft_that_waits_is_accepted_without_a_critic_call() -> None:
     run = await reflected([DRAFT, critic("widget", "none"), {"step": "optimize", "reply": wait}])
     assert run.result is not None and run.result.outcome == "waited"
     assert steps(run) == ["decide", "evaluate", "optimize"]
+
+
+async def test_rules_are_not_an_evidence_source() -> None:
+    run = await reflected([PROPOSE, critic("rules"), REDRAFT, critic("rules")])
+    assert run.result is not None and run.result.fault == "ungrounded"

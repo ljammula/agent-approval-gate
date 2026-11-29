@@ -5,5 +5,7 @@ tools:
   get_order_timeline: {result: []}
   list_courier_candidates: {result: []}
   list_interventions: {result: {interventions: []}}
+  get_courier_status: {result: {courier_id: c-30, state: online, last_seen_minutes: 1, active_orders: 1}}
+  get_store_status: {result: {id: o-1004, store_state: open, prep_state: ready}}
 model: [{next: []}, {action: escalate, note: order picked up}]
 expect: {outcome: escalated}
