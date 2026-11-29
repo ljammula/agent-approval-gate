@@ -21,7 +21,10 @@ LEDGER = Path(__file__).parent / "fixtures" / "lessons-ledger.json"
 GADGET_DIR = GADGET_SPEC.parent
 UNIT = ROOT / "docs" / "learn" / "units" / "learning.json"
 EXAMPLE = ROOT / "examples" / json.loads(UNIT.read_text())["scenario"]["example"]  # the unit names it
-EXAMPLE_AGENT = sorted((EXAMPLE / "agents").iterdir())[0]
+# The example's proposing agent: the first one whose spec has action kinds (a report agent has none).
+EXAMPLE_AGENT = next(
+    d for d in sorted((EXAMPLE / "agents").iterdir()) if spec_mod.load(d / "spec.yaml").kinds
+)
 EXAMPLE_LEDGER = EXAMPLE / "lessons" / "fixture-ledger.json"
 GOLDEN = EXAMPLE / "lessons" / "golden"
 
