@@ -437,3 +437,22 @@ func TestA2ARequestStartsANewTraceAndOnlyLinksTheCallers(t *testing.T) {
 	}
 	t.Error("no a2a.request span")
 }
+
+// bindingInbox wants the gate's ledger, as an inbox that counts undecided filings does.
+type bindingInbox struct {
+	stubInbox
+	ledger a2aapi.Ledger
+}
+
+func (b *bindingInbox) BindLedger(l a2aapi.Ledger) { b.ledger = l }
+
+func TestAnInboxThatWantsTheLedgerGetsTheGates(t *testing.T) {
+	rig := apitest.NewRig(t)
+	in := &bindingInbox{}
+	if _, _, err := a2aRoutes(Module{Inbox: in, Card: testCard}, rig.Gate, rig.Tokens); err != nil {
+		t.Fatal(err)
+	}
+	if in.ledger == nil {
+		t.Error("the inbox was not given the ledger")
+	}
+}

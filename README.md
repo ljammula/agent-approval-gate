@@ -20,6 +20,7 @@ Prerequisites: Go, [uv](https://docs.astral.sh/uv/), Docker, and Node (for the l
 
 ```sh
 make demo-support                # a support stack end to end: one refund proposed, approved, executed
+make demo-a2a                    # an outside partner's agent files refund requests over A2A; a person decides
 KEEP=1 make demo-console         # leaves the server up and prints the console URL and a token
 make verify-db                   # the full check, with the Postgres tests
 ```

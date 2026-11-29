@@ -29,6 +29,9 @@ func (a alertSource) Open(ctx context.Context) ([]router.AlertRef, error) {
 		if t.Category != "refund" {
 			kind, priority = "needs_person", 7
 		}
+		if t.FiledBy != "" {
+			priority = FiledPriority
+		}
 		payload := map[string]any{"category": category(t.Category), "minutes_open": int(now.Sub(t.OpenedAt) / time.Minute)}
 		if kind == "refund_request" {
 			payload["requested_cents"] = t.RequestedCents

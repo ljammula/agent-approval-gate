@@ -100,6 +100,10 @@ services:
     environment:
       AAG_DATABASE_URL: postgres://aag:aag@postgres:5432/aag?sslmode=disable
       AAG_DEV_TOKENS: /etc/aag/tokens.dev.json
+      # The absolute URL of POST /a2a that the agent card names. It must name the host port below, which
+      # the container cannot see: it follows AAG_SUPPORT_PORT. When that is empty (Docker picks a port),
+      # set AAG_A2A_URL yourself, as scripts/walk-a2a.sh does.
+      AAG_A2A_URL: ${AAG_A2A_URL:-http://127.0.0.1:${AAG_SUPPORT_PORT:-8091}/a2a}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
     ports: ["127.0.0.1:${AAG_SUPPORT_PORT-8091}:8090"] # set but empty: a free port (docker compose port support-server 8090)
     depends_on:

@@ -10,27 +10,119 @@
   "requires": [
     "tool_use"
   ],
-  "problem": "An outside agent that wants a refund on a ticket needs a way in that does not give it propose rights.",
+  "problem": "An outside party's agent wants a refund on an order and needs a way in that gives it no right to propose, approve or read anything, and whose free text never reaches a decision.",
   "flow": [
-    "outside agent --> [1 file request] --> inbox",
-    "inbox --> [2 input-required until approval] --> completed"
+    "outside agent --> [1 send request] --> inbox --> ticket for ticket_triage",
+    "ticket_triage --> [2 propose refund] --> person approves or rejects",
+    "outside agent --> [3 poll task] --> working, waiting on approval, then completed or rejected"
   ],
-  "cost": "A new entry point to secure, and the outside party is untrusted.",
-  "not_for": "agents that already share the ledger",
+  "cost": "A new entry point to secure, a filing and its ticket for each request (capped for each outside party), and a ledger read for each poll.",
+  "not_for": "agents that already share the ledger, or a request the outside party should decide itself: it picks the claim and amount within bounds, and a person decides",
   "confused_with": [],
-  "switch": "inbox: a2a",
+  "switch": "Module.Inbox: a nil Inbox mounts neither the agent card nor /a2a",
   "scenario": {
     "example": "support",
-    "text": "an outside agent files a refund request"
+    "text": "a partner shop's agent files a refund request for a delivered order"
   },
   "code": {
     "file": "core/api/a2aapi/server.go",
     "phase": 18
   },
   "eval": {
-    "ref": "support/a2a-refund",
-    "walk": "make walk P=a2a",
-    "file": "examples/support/evals/a2a-refund.yaml"
+    "ref": "examples/support/a2a_test",
+    "walk": "go test ./examples/support -run TestA2AWalk -v",
+    "file": "examples/support/a2a_test.go"
+  },
+  "traces": {
+    "without": {
+      "source": "recorded",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "code",
+          "name": "GetAgentCard",
+          "input": "GET /.well-known/agent-card.json",
+          "output": "404",
+          "note": ""
+        },
+        {
+          "n": 2,
+          "actor": "code",
+          "name": "SendMessage",
+          "input": "POST /a2a as partner-shop-1",
+          "output": "404",
+          "note": ""
+        }
+      ],
+      "outcome": "no inbox is mounted: the partner has no way to hand over a request, and neither the card nor /a2a exists"
+    },
+    "with": {
+      "source": "recorded",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "code",
+          "name": "SendMessage",
+          "mark": "[1 send request]",
+          "input": "partner-shop-1: order o-5101, damaged_item, 1800 cents, one line of text",
+          "output": "TASK_STATE_SUBMITTED",
+          "note": ""
+        },
+        {
+          "n": 2,
+          "actor": "code",
+          "name": "GetTask",
+          "mark": "[3 poll task]",
+          "input": "poll the task",
+          "output": "TASK_STATE_WORKING, no proposal yet",
+          "note": ""
+        },
+        {
+          "n": 3,
+          "actor": "tool",
+          "name": "claim_task",
+          "input": "ticket-triage claims its next task",
+          "output": "refund_request on the ticket the partner filed",
+          "note": ""
+        },
+        {
+          "n": 4,
+          "actor": "gate",
+          "name": "propose",
+          "mark": "[2 propose refund]",
+          "input": "refund 1800 cents, damaged_item, citing policy:RP-03",
+          "output": "pending_approval",
+          "note": ""
+        },
+        {
+          "n": 5,
+          "actor": "code",
+          "name": "GetTask",
+          "mark": "[3 poll task]",
+          "input": "poll the task",
+          "output": "TASK_STATE_WORKING, waiting_on \"approval\"",
+          "note": ""
+        },
+        {
+          "n": 6,
+          "actor": "person",
+          "name": "approve",
+          "input": "support-1 approves the refund",
+          "output": "executed",
+          "note": ""
+        },
+        {
+          "n": 7,
+          "actor": "code",
+          "name": "GetTask",
+          "mark": "[3 poll task]",
+          "input": "poll the task",
+          "output": "TASK_STATE_COMPLETED, artifact {\"action\":\"refund\",\"result\":\"executed\"}",
+          "note": ""
+        }
+      ],
+      "outcome": "completed: the partner learned the outcome by polling; it never proposed, approved or read the ledger"
+    }
   },
   "checks": [
     {
@@ -39,7 +131,7 @@
         {
           "text": "No; it files a request and a person decides",
           "correct": true,
-          "why": "The outside principal has no propose right."
+          "why": "The outside principal has no propose right: /mcp and /v1 refuse its role."
         },
         {
           "text": "Yes, if it asks nicely",
@@ -52,7 +144,35 @@
           "why": "Trust is not earned by volume."
         }
       ]
+    },
+    {
+      "question": "While a person has not yet decided, what state does GetTask return?",
+      "options": [
+        {
+          "text": "TASK_STATE_WORKING with a status data part {\"waiting_on\":\"approval\"}",
+          "correct": true,
+          "why": "Input-required would tell the client to send something, and it cannot: only a person can move the task."
+        },
+        {
+          "text": "TASK_STATE_INPUT_REQUIRED",
+          "correct": false,
+          "why": "That state asks the client for input, which this inbox never wants."
+        },
+        {
+          "text": "TASK_STATE_COMPLETED",
+          "correct": false,
+          "why": "Completed means the action ran, which only an approval does."
+        }
+      ]
     }
   ],
-  "out_of_scope": null
+  "out_of_scope": null,
+  "pitch": {
+    "prompt": "A colleague asks how a partner's agent can hand us a refund request without being able to approve or read anything. Answer in 60 seconds.",
+    "rubric": [
+      "says the outside party gets its own role that /v1 and /mcp refuse, and reaches only /a2a: send a request and poll its own task",
+      "says the request becomes a ticket of its own, the agent reads coded fields and a person decides; the state shown is derived from the ledger, never the agent's words",
+      "names the limit: the outside party still chooses the claim and amount within bounds, and a cap on open filings stops a flood"
+    ]
+  }
 }

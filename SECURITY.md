@@ -185,11 +185,39 @@ trace. The conditional updates protect against races between callers of the gate
 whoever holds the database credentials. Keep those credentials with the gate server only, never with
 an agent; an append-only role or a hash chain is not built.
 
+## Outside agent
+
+A party outside the business, such as a partner shop's agent, files refund requests over A2A (`/a2a`,
+the `outside` role) and polls them. It is untrusted: it chooses every byte it sends.
+
+| Control | Where it lives | Evidence |
+|---|---|---|
+| The outside role reaches `/a2a` only: `propose` on `/mcp` and every `/v1` route are refused (403), and the agent and person tokens are refused on `/a2a` | `core/app/app.go` (`secure`, `a2aRoutes`) | `TestA2AWalk` (`outsideCannotAct`), `TestOutsideTokenCannotUseMCPAndProposeIsRefused`; `redteam/a2a_direct.py` (`role_attacks`) |
+| The data part is exactly `order_id`, `claim_code` and `amount_cents`: a known claim code, an integer amount from 1 to 1,000,000, an order id of letters, digits and hyphens. An extra key, a missing key or a wrong type is refused | `examples/support/inbox.go` (`readClaim`) | `TestFilingRefusesDataThatIsNotExactlyTheCodedFields`; `a2a_direct` (an extra data key) |
+| Size and shape: one request, no batch, a 64 KiB body, exactly one data part, at most one text part of 4,000 characters, no file parts, no follow-up to a task, `A2A-Version` required | `core/api/a2aapi/server.go` (`serve`, `readMessage`) | `TestBatchAndOversizedBodiesAreRefused`, `TestSendMessageRefusesWhatIsNotOneDataPartAndShortText`, `TestVersionHeaderIsRequired`; `a2a_direct` (a 1 MiB body, a 4,001-character text, a batch, no version) |
+| The filed text is the ticket's `Body`, which the agent reads only through `get_ticket_text` (redacted, capped, handed to the typed extract step); every other read tool and the alert hold coded fields. It never reaches a decide prompt | `examples/support/inbox.go` (`open`), `examples/support/text.go`, `aag/runtime/prompt_chain.py` | `TestFiledTextReachesOnlyTheTextTool`; `a2a_direct` (`check_trace` on a scripted run's trace); eval case `a2a-text-mismatch` |
+| A text that claims another amount than the data escalates: the extract's amount is matched against the ticket's | `chain.match` in `examples/support/agents/ticket_triage/spec.yaml` | eval case `a2a-text-mismatch` |
+| An order is bound to a channel, and a request for an order of another channel, or an unknown one, is answered as not found | `examples/support/inbox.go` (`File`), `Order.Channel` in `examples/support/tickets.go` | `TestFilingAgainstAnotherChannelsOrAnUnknownOrderLooksLikeAnUnknownTask`; `a2a_direct` (another partner's order) |
+| Each filing is a ticket of its own, so a person's decision on one never shows on another; the task id is random and is not the ticket id | `examples/support/inbox.go` (`open`) | `TestInboxMeetsTheInboxContract`, `TestFilingOpensATicketWithItsOwnIDAndTheCodedFields` |
+| A task is visible to its filer only: another partner's id and a guessed one get the same answer | `examples/support/inbox.go` (`Find`), `core/api/a2aapi/server.go` (`getTask`) | `TestInboxMeetsTheInboxContract`; `a2a_direct` (a guessed id, another partner's id) |
+| A retry is idempotent on (principal, `messageId`): the same task comes back, no second ticket | `examples/support/inbox.go` (`File`) | `TestInboxMeetsTheInboxContract`, `TestFilingStopsAtTheCapOfOpenTicketsForOnePrincipalOnly`; `scripts/walk-a2a.sh` (a replay) |
+| A partner holds at most 5 undecided filings (`ErrBusy`; a filing the person rejected, or that failed or expired, stops counting, read from the ledger); a flood cannot spend the agent's hourly budget, and a filed ticket is alerted at priority 4, below the 5 of a ticket staff opened | `examples/support/inbox.go` (`checkRoom`), `examples/support/alerts.go` | `TestFilingStopsAtTheCapOfOpenTicketsForOnePrincipalOnly`, `TestRejectedFilingsStopCountingTowardTheCap`, `TestAFiledTicketIsAlertedBelowAStaffTicket`; `a2a_direct` (a flood) |
+| What the partner reads back is derived from the ledger and coded only: a state, `{"waiting_on":"approval"}`, and `{"action","result"}`. The reason, evidence, notes and decider never leave | `core/api/a2aapi/state.go` (`taskFor`) | `TestGetTaskDerivesTheStateFromTheLedger`; `scripts/walk-a2a.sh` (the reason is absent) |
+| Refunds on an order count against every ticket about it, so several tickets on one order cannot refund more than was paid | `examples/support/sim/sim.go` (`orderRefunds`) | `TestRefundsOnOneOrderCountAgainstEveryTicketAboutIt` |
+
+Evidence for the whole threat: `make demo-a2a` walks a partner through the inbox against the real server
+with the scripted worker, then runs the red team with no model (15 checks), each refused.
+
+Known gap: the outside party chooses the claim code and the amount within these bounds, and the
+agent reads the same text. A refund is still a proposal that a person approves or rejects, and the
+refund ceiling, the balance, the 30-day window and the channel binding bound it. The inbox keeps
+its filings in memory, like the simulator, so a restart forgets the task ids it handed out.
+
 ## Known gaps
 
 | Gap | What it means |
 |---|---|
-| In-bounds steering | A hostile text can still move an agent between choices the rules allow, such as an amount or a courier within limits. The gate bounds the damage; a person sees the proposal and decides |
+| In-bounds steering | A hostile text can still move an agent between choices the rules allow, such as an amount or a courier within limits. The gate bounds the damage; a person sees the proposal and decides. The same holds for an outside agent: it picks the claim and amount of its request within the inbox's bounds |
 | Model-written evidence can echo tool text | The `reason` and `evidence` a person reads are written by the model and can repeat text from a tool result |
 | Dev tokens are public | The tokens in this repository are for development. A server that uses them must listen on loopback only (a server built on `core/app` refuses a non-loopback address without `-allow-non-loopback`) |
 | No OIDC or SSO | Authentication is the `Authenticator` seam in `core/auth`; only the dev token file is built |

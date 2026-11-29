@@ -1,13 +1,9 @@
 package delivery_test
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"flag"
 	"fmt"
-	"os"
-	"reflect"
 	"testing"
 	"time"
 
@@ -19,6 +15,7 @@ import (
 	"github.com/ljammula/agent-approval-gate/core/outcome/memstore"
 	delivery "github.com/ljammula/agent-approval-gate/examples/delivery"
 	"github.com/ljammula/agent-approval-gate/examples/delivery/sim"
+	"github.com/ljammula/agent-approval-gate/internal/walkrecord"
 )
 
 // update rewrites the goal_monitoring unit's recorded traces from this run.
@@ -205,35 +202,6 @@ func watched(t *testing.T, kind gate.Kind) outcome.Watched {
 	return nil
 }
 
-// walkStep is one record of the walk, in the shape of a step of the unit's traces.
-type walkStep struct {
-	N      int    `json:"n"`
-	Actor  string `json:"actor"`
-	Name   string `json:"name"`
-	Mark   string `json:"mark,omitempty"`
-	Input  string `json:"input"`
-	Output string `json:"output"`
-	Note   string `json:"note"`
-}
-
-type walkTrace struct {
-	Source  string     `json:"source"`
-	Steps   []walkStep `json:"steps"`
-	Outcome string     `json:"outcome"`
-}
-
-type walkTraces struct {
-	Without walkTrace `json:"without"`
-	With    walkTrace `json:"with"`
-}
-
-// recorder numbers the steps of one side.
-type recorder struct{ steps []walkStep }
-
-func (r *recorder) add(actor, name, mark, in, out string) {
-	r.steps = append(r.steps, walkStep{N: len(r.steps) + 1, Actor: actor, Name: name, Mark: mark, Input: in, Output: out})
-}
-
 // orderLine says where order o-1001 stands now, as the sweep's read would see it.
 func orderLine(r *outcomeRig) string {
 	o, err := r.sim.Get(context.Background(), "o-1001")
@@ -249,127 +217,38 @@ func orderLine(r *outcomeRig) string {
 func since(r *outcomeRig) string { return "+" + r.clock.now.Sub(r.start).String() }
 
 // walkWithout runs a kind with no goal: executed is the last fact.
-func walkWithout(t *testing.T) walkTrace {
-	r, rec := newOutcomeRig(t), &recorder{}
+func walkWithout(t *testing.T) walkrecord.Trace {
+	r, rec := newOutcomeRig(t), &walkrecord.Recorder{}
 	iv := r.run(delivery.CancelKind, "o-1001", map[string]string{"status": "assigned", "courier_id": "c-17"}, nil)
-	rec.add("gate", "execute", "", "approve cancel_order on o-1001", fmt.Sprintf("%s; o-1001: %s", iv.Status, orderLine(r)))
+	rec.Add("gate", "execute", "", "approve cancel_order on o-1001", fmt.Sprintf("%s; o-1001: %s", iv.Status, orderLine(r)))
 	r.sweepAt(0)
 	o := r.only()
-	rec.add("code", "sweep", "", "sweep "+since(r), fmt.Sprintf("%s: no deadline, nothing to read", o.Status))
-	return walkTrace{Source: "recorded", Steps: rec.steps, Outcome: "executed is the last fact: nothing records whether the cancellation did what it was for"}
+	rec.Add("code", "sweep", "", "sweep "+since(r), fmt.Sprintf("%s: no deadline, nothing to read", o.Status))
+	return rec.Trace("executed is the last fact: nothing records whether the cancellation did what it was for")
 }
 
 // walkWith runs a kind with a goal, past its deadline, with no courier assigned in between.
-func walkWith(t *testing.T) walkTrace {
-	r, rec := newOutcomeRig(t), &recorder{}
+func walkWith(t *testing.T) walkrecord.Trace {
+	r, rec := newOutcomeRig(t), &walkrecord.Recorder{}
 	iv := r.unassign()
-	rec.add("gate", "execute", "", "approve unassign_courier on o-1001", fmt.Sprintf("%s; o-1001: %s", iv.Status, orderLine(r)))
+	rec.Add("gate", "execute", "", "approve unassign_courier on o-1001", fmt.Sprintf("%s; o-1001: %s", iv.Status, orderLine(r)))
 	r.sweepAt(0)
 	o := r.only()
-	rec.add("code", "set goal", "[1 set goal and deadline]", "sweep "+since(r),
+	rec.Add("code", "set goal", "[1 set goal and deadline]", "sweep "+since(r),
 		fmt.Sprintf("goal %s, deadline +%s, %s", o.Goal, o.Deadline.Sub(r.start), o.Status))
 	r.sweepAt(delivery.ReassignWithin - time.Second)
-	rec.add("code", "wait", "", "sweep "+since(r), "still "+string(r.only().Status))
+	rec.Add("code", "wait", "", "sweep "+since(r), "still "+string(r.only().Status))
 	r.sweepAt(delivery.ReassignWithin)
-	rec.add("tool", "read order", "[2 read order]", "sweep "+since(r)+": current state of o-1001", orderLine(r))
+	rec.Add("tool", "read order", "[2 read order]", "sweep "+since(r)+": current state of o-1001", orderLine(r))
 	o = r.only()
-	rec.add("code", "record", "[3 record met | missed]", "goal reassigned against that state",
+	rec.Add("code", "record", "[3 record met | missed]", "goal reassigned against that state",
 		fmt.Sprintf("%s, settled at the deadline: %t", o.Status, o.SettledAt != nil && o.SettledAt.Equal(*o.Deadline)))
-	return walkTrace{Source: "recorded", Steps: rec.steps, Outcome: "missed: the order had no courier at the deadline, and the outcome says so"}
+	return rec.Trace("missed: the order had no courier at the deadline, and the outcome says so")
 }
 
 // TestOutcomeWalk records the goal_monitoring unit's two traces and fails when the unit's
 // committed ones are stale; -update rewrites them.
 func TestOutcomeWalk(t *testing.T) {
-	got := walkTraces{Without: walkWithout(t), With: walkWith(t)}
-	for side, tr := range map[string]walkTrace{"without": got.Without, "with": got.With} {
-		for _, s := range tr.Steps {
-			t.Logf("%s %d %s %s: %s -> %s", side, s.N, s.Actor, s.Name, s.Input, s.Output)
-		}
-		t.Logf("%s outcome: %s", side, tr.Outcome)
-	}
-	if *update {
-		requireErrFree(t, writeTraces(unitPath, got))
-		return
-	}
-	raw, err := os.ReadFile(unitPath)
-	requireErrFree(t, err)
-	var unit struct {
-		Traces *walkTraces `json:"traces"`
-	}
-	requireErrFree(t, json.Unmarshal(raw, &unit))
-	if unit.Traces == nil || !reflect.DeepEqual(*unit.Traces, got) {
-		t.Fatal("the traces of docs/learn/units/goal_monitoring.json are stale; run: go test ./examples/delivery -run TestOutcomeWalk -update")
-	}
-}
-
-// writeTraces replaces the unit's traces, keeping its other fields in their order; a unit with
-// none gets them after eval.
-func writeTraces(path string, tr walkTraces) error {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	var doc map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		return err
-	}
-	keys, err := topLevelKeys(raw)
-	if err != nil {
-		return err
-	}
-	if _, has := doc["traces"]; !has {
-		for i, k := range keys {
-			if k == "eval" {
-				keys = append(keys[:i+1], append([]string{"traces"}, keys[i+1:]...)...)
-				break
-			}
-		}
-	}
-	var enc bytes.Buffer
-	e := json.NewEncoder(&enc)
-	e.SetEscapeHTML(false)
-	if err := e.Encode(tr); err != nil {
-		return err
-	}
-	doc["traces"] = bytes.TrimSpace(enc.Bytes())
-	var compact bytes.Buffer
-	compact.WriteByte('{')
-	for i, k := range keys {
-		if i > 0 {
-			compact.WriteByte(',')
-		}
-		name, _ := json.Marshal(k)
-		compact.Write(name)
-		compact.WriteByte(':')
-		compact.Write(doc[k])
-	}
-	compact.WriteByte('}')
-	var out bytes.Buffer
-	if err := json.Indent(&out, compact.Bytes(), "", "  "); err != nil {
-		return err
-	}
-	out.WriteByte('\n')
-	return os.WriteFile(path, out.Bytes(), 0o644)
-}
-
-// topLevelKeys lists the keys of a JSON object in file order.
-func topLevelKeys(raw []byte) ([]string, error) {
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	if _, err := dec.Token(); err != nil {
-		return nil, err
-	}
-	var keys []string
-	for dec.More() {
-		k, err := dec.Token()
-		if err != nil {
-			return nil, err
-		}
-		keys = append(keys, k.(string))
-		var skip json.RawMessage
-		if err := dec.Decode(&skip); err != nil {
-			return nil, err
-		}
-	}
-	return keys, nil
+	walkrecord.Check(t, unitPath, walkrecord.Traces{Without: walkWithout(t), With: walkWith(t)}, *update,
+		"go test ./examples/delivery -run TestOutcomeWalk -update")
 }

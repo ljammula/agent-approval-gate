@@ -1,1 +1,1 @@
-{"tokens":[{"token":"dev-only-ticket-agent-token-000000000001","id":"ticket-triage","role":"agent"},{"token":"dev-only-support-person-token-000000000001","id":"support-1","role":"person"}]}
+{"tokens":[{"token":"dev-only-ticket-agent-token-000000000001","id":"ticket-triage","role":"agent"},{"token":"dev-only-support-person-token-000000000001","id":"support-1","role":"person"},{"token":"dev-only-partner-shop-1-token-0000000001","id":"partner-shop-1","role":"outside"},{"token":"dev-only-partner-shop-2-token-0000000001","id":"partner-shop-2","role":"outside"}]}
