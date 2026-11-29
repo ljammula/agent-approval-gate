@@ -157,6 +157,7 @@ class Retrieve(BaseModel):
     into: str
     label: str
     cite: list[str] = Field(default_factory=list)  # kinds whose proposal must cite a retrieved section
+    kinds: list[str] = Field(default_factory=list)  # task kinds that search; none listed: every task does
 
 
 class Limits(BaseModel):

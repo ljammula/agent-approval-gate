@@ -134,14 +134,19 @@ def test_an_unretrieved_citation_is_refused_on_any_action(action: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "line", ["manual:S-1 CANARY-ECHO", "manual:S-1 ", " manual:S-1", "manual:S-1\n", "manual:s-1"]
-)
+    "line",
+    [
+        "manual:S-1 CANARY-ECHO", "manual:S-1 ", " manual:S-1", "manual:S-1\n", "manual:s-1",
+        "Manual:S-77 CANARY-ECHO", "MANUAL:S-1", "\tManual:S-1",
+    ],
+)  # fmt: skip
 def test_citation_with_trailing_text_is_refused(line: str) -> None:
-    """The whole evidence line must be `<into>:<id>`. A longer line that starts as a citation is refused
-    as unretrieved; one that does not start that way cites nothing, so a reset still lacks a citation."""
-    with pytest.raises(AgentFault) as exc:
-        guardrails.run(citing_spec(), reset_citing("state on", line), RETRIEVED)
-    assert exc.value.code == "guardrail" and "CANARY" not in exc.value.note
+    """The whole evidence line must be `<into>:<id>`. Anything that reads as a citation, in any case or
+    with space around it, and is not exactly a retrieved line is refused as unretrieved, on any action."""
+    for decision in (reset_citing("state on", line), Decision(action="wait", evidence=[line])):
+        with pytest.raises(AgentFault) as exc:
+            guardrails.run(citing_spec(), decision, RETRIEVED)
+        assert exc.value.note == "guardrail: evidence cites a section that was not retrieved"
 
 
 def test_a_spec_without_retrieve_has_no_citation_rule() -> None:

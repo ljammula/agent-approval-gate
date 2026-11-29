@@ -15,7 +15,8 @@ Flow:
                   for the citation check
 
 Switch: `retrieve:` in the agent spec (the search tool, the paths that make its terms, how many
-sections, the name the ids are stored under and the kinds that must cite); the default is none. The
+sections, the name the ids are stored under and the kinds that must cite); the default is none. With
+`kinds:` only the listed task kinds search; none listed means every task does. The
 guardrails then refuse a proposal of a listed kind that cites no retrieved section, and any
 evidence that cites a section that was not retrieved (the full evidence line must be `<into>:<id>`).
 
@@ -55,7 +56,7 @@ from aag.runtime.step import Ctx, Gathered, traced
 PATTERN = "retrieval"
 TERM = re.compile(r"[a-z0-9_]{1,40}")  # a search term: a short coded token
 SECTION_ID = re.compile(r"[A-Za-z0-9_.-]{1,40}")
-MAX_TEXT = 1000  # characters kept of one section
+MAX_TEXT = 600  # characters kept of one section, the corpus's own limit
 
 
 @dataclass(frozen=True)
@@ -63,6 +64,12 @@ class Section:
     id: str
     title: str
     text: str
+
+
+def applies(ctx: Ctx) -> bool:
+    """Whether this task searches: the spec has `retrieve`, and lists the task's kind or lists none."""
+    spec = ctx.spec.retrieve
+    return spec is not None and (not spec.kinds or ctx.task.kind in spec.kinds)
 
 
 async def run(ctx: Ctx, gathered: Gathered) -> None:
@@ -95,10 +102,15 @@ def query(ctx: Ctx, gathered: Gathered) -> list[str]:
 
 
 def coded_term(values: dict[str, Any], path: str) -> str | None:
+    """The value at `path` as a term, when it is a string or an integer that is a short coded token.
+    A boolean or a null is not a term, though JSON would spell it `true` or `null`."""
     try:
-        text = as_text(lookup(values, path))
+        value = lookup(values, path)
     except KeyError:
         return None
+    if isinstance(value, bool) or not isinstance(value, str | int):
+        return None
+    text = as_text(value)
     return text if TERM.fullmatch(text) else None
 
 

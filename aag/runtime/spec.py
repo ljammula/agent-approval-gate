@@ -144,6 +144,9 @@ def _check_retrieve(spec: Spec) -> None:
             raise SpecError(
                 f"retrieve.terms[{i}]", f"{path!r} does not start at a gathered name ({sorted(named)})"
             )
+    for kind in retrieve.kinds:
+        if kind not in spec.owns:
+            raise SpecError("retrieve.kinds", f"{kind!r} is not in owns")
     for kind in retrieve.cite:
         if kind not in spec.kinds:
             raise SpecError("retrieve.cite", f"{kind!r} is not in kinds")

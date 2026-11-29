@@ -139,8 +139,9 @@ def check_cited(spec: Spec, d: Decision, values: dict[str, Any]) -> None:
     if retrieve is None:
         return
     retrieved = retrieved_lines(spec, values)
-    prefix = f"{retrieve.into}:"
-    if any(line.startswith(prefix) and line not in retrieved for line in d.evidence):
+    prefix = f"{retrieve.into}:".lower()
+    # Anything that reads as a citation (any case, leading space) and is not an exact retrieved line.
+    if any(line.strip().lower().startswith(prefix) and line not in retrieved for line in d.evidence):
         raise refuse("evidence cites a section that was not retrieved")
     cited = any(line in retrieved for line in d.evidence)
     if d.action == "propose" and d.kind in retrieve.cite and not cited:

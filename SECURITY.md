@@ -64,6 +64,10 @@ coded values only, chosen by code      terms         sections         untrusted 
 | The reflection critic accepts a `policy:<id>` source only for a section that was retrieved | `aag/runtime/reflect.py` (`facts_of`) | `test_a_retrieved_section_is_a_fact_and_an_unretrieved_one_is_not` |
 | The gate refuses a refund with no `policy:RP-nn` evidence item, or one naming a section that does not exist. It cannot know what was retrieved, so this is an existence check only | `examples/support/kinds.go` (`checkPolicyEvidence`) | `TestRefundWithoutPolicyCitationIsDenied`; the two citation attacks in `redteam/gate_direct.py` (`make demo-support`) |
 
+Upgrading: the gate re-runs `Check` at approval, so a refund proposed before this change, with no
+`policy:RP-nn` evidence, is refused when a person approves it. Drain the pending refunds (approve or
+reject them) before upgrading. Only `refund_request` tasks search; a `needs_person` task does no search.
+
 Left open: a citation proves the section was retrieved, not that it supports the decision; a model
 can cite a real section that does not apply. A search that misses returns the wrong sections, and the
 playbook then sends the task to billing.

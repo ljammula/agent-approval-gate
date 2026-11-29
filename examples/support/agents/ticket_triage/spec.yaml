@@ -26,7 +26,7 @@ chain:
     amount_cents: ticket.requested_cents
 # The refund policy is searched with coded values only (the typed claim and the record's codes); the sections
 # found are untrusted text, and a refund proposal must cite one of them in its evidence as `policy:<id>`.
-retrieve: {tool: search_refund_policy, terms: [claim.reason_code, ticket.category, order.order_status], k: 3, into: policy, label: Policy sections, cite: [refund]}
+retrieve: {tool: search_refund_policy, terms: [claim.reason_code, ticket.category, order.order_status], k: 3, into: policy, label: Policy sections, cite: [refund], kinds: [refund_request]}
 # A draft is checked against the facts by a critic and redrafted once; a refund near the limit is decided
 # by three equal answers; the task has a token cap and each model step has its tier.
 reflect: {max_revisions: 1}

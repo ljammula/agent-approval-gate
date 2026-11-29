@@ -150,7 +150,7 @@ until curl -fsS "$base/healthz" >/dev/null 2>&1; do
 	sleep 1
 done
 second=$(jq -nc --arg r "$reject_reason" --arg k "video-$run_id" \
-	'{kind:"refund",subject:{kind:"ticket",id:"t-2001"},reason:$r,evidence:["the ticket is open"],args:{amount_cents:500,reason_code:"other"},expect:{status:"open",paid_cents:"4200",refunded_cents:"0"},client_key:$k}')
+	'{kind:"refund",subject:{kind:"ticket",id:"t-2001"},reason:$r,evidence:["the ticket is open","policy:RP-03"],args:{amount_cents:1800,reason_code:"damaged_item"},expect:{status:"open",paid_cents:"4200",refunded_cents:"0"},client_key:$k}')
 [ "$(ctl propose "$second" | jq -r .status)" = pending_approval ] || fail "the second proposal is not pending"
 record console2
 record jaeger

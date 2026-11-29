@@ -91,7 +91,7 @@ async def work(ctx: Ctx) -> RunResult:
             await memory.run(ctx, gathered)
         if ctx.spec.chain is not None:
             await prompt_chain.run(ctx, gathered)
-        if ctx.spec.retrieve is not None:
+        if retrieve.applies(ctx):
             await retrieve.run(ctx, gathered)
         decision = await decide(ctx, gathered)
         checked = check(ctx, decision, gathered)
