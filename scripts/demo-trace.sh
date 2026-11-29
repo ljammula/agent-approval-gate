@@ -9,6 +9,7 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 run_id=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
 project="aag-trace-$run_id"
+export AAG_SUPPORT_PORT=
 compose(){ docker compose -p "$project" -f "$root/deploy/compose.yaml" --profile support "$@"; }
 tmp=$(mktemp -d)
 chrome_pid=""
@@ -32,18 +33,22 @@ compose up -d --build --wait
 jaeger_port=$(compose port jaeger 16686 | sed 's/.*://')
 [ -n "$jaeger_port" ] || fail "no host port for Jaeger"
 jaeger="http://127.0.0.1:$jaeger_port"
+# Docker picks the host port unless AAG_SUPPORT_PORT is set; read back what it chose.
+support_port=$(compose port support-server 8090 | sed 's/.*://')
+[ -n "$support_port" ] || fail "no host port for the support server"
+base=http://127.0.0.1:$support_port
 token=dev-only-support-person-token-000000000001
 
 pending=''
 n=0
 while [ "$n" -lt 60 ]; do
-	pending=$(curl -fsS -H "Authorization: Bearer $token" 'http://127.0.0.1:8091/v1/interventions?status=pending_approval')
+	pending=$(curl -fsS -H "Authorization: Bearer $token" "$base/v1/interventions?status=pending_approval")
 	[ "$(printf '%s' "$pending" | jq 'length')" -eq 1 ] && break
 	n=$((n+1)); sleep 1
 done
 [ "$(printf '%s' "$pending" | jq 'length')" -eq 1 ] || fail "no single pending intervention after 60 s"
 id=$(printf '%s' "$pending" | jq -r '.[0].id')
-approved=$(curl -fsS -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{"note":"approved"}' "http://127.0.0.1:8091/v1/interventions/$id/approve")
+approved=$(curl -fsS -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{"note":"approved"}' "$base/v1/interventions/$id/approve")
 printf '%s' "$approved" | jq -e '.status == "executed"' >/dev/null
 decider=$(printf '%s' "$approved" | jq -r '.decided_by')
 echo "approved intervention $id"
