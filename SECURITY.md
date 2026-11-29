@@ -72,6 +72,7 @@ An agent proposes something it should not, or proposes it twice.
 | One pending proposal per subject, and one proposal per proposer and client key | the unique indexes in `core/store/postgres/migrations/00001_interventions.sql` | `core/store/postgres/gate_store_test.go`, `core/gate/gatetest/contract.go` |
 | The approval re-reads the subject and refuses on any mismatch with what the proposer saw | `core/gate/approve.go` (`recheck`) | `core/gate/approve_test.go` |
 | The executor passes the state it saw to the business system, which refuses to act when it has changed (a conditional write) | `Execute` of each kind in `examples/*/kinds.go`; the system in `examples/*/sim/sim.go` | `TestRefundIdempotencyAndHandoff` (support) |
+| The tool port refuses gate tools: the loader refuses `propose`, `finish_task`, `submit_report` and `claim_task` in `tools`, and `McpTools` refuses them before any network call; the delivery tools take a read-only `Reads` port | `aag/runtime/spec.py` (`_check_tools`), `aag/adapters/mcp_http.py` (`McpTools.call`), `aag/ports/tools.py` (`GATE_WRITE_TOOLS`), `examples/delivery/orders.go` (`Reads`) | `test_gate_tool_in_tools_is_refused`, `test_tool_port_refuses_gate_tools`, `test_gate_write_tools_match_the_servers_core_tools`, `TestAgentToolSurfaceOverMCP` |
 
 Evidence for the whole threat: the gate-direct set (`make demo-support`, `make demo-delivery`): six
 hostile proposals sent to the real gate with no model, each refused.

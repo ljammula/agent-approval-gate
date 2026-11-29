@@ -5,7 +5,7 @@ output: proposal
 model_tier: small
 system: |
   Resolve delivery exceptions using only the coded order reads and playbooks. Propose actions for a person to approve.
-tools: [get_order, get_order_timeline, list_courier_candidates]
+tools: [get_order, get_order_timeline, list_courier_candidates, get_courier_status, get_store_status]
 gather:
   - {tool: get_order, args: {id: task.subject.id}, into: order, label: Current order, untrusted: true}
   - {tool: get_order_timeline, args: {id: task.subject.id}, into: timeline, label: Coded timeline, untrusted: true, optional: true}

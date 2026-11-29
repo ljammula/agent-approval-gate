@@ -84,3 +84,10 @@ def test_system_prompt_shows_exact_kind_args() -> None:
         "Kinds you may propose: reset (args exactly: no args), "
         "action_one (args exactly: first, second), action_two (args exactly: third)."
     ) in system(spec)
+
+
+@pytest.mark.parametrize("name", ["propose", "finish_task", "submit_report", "claim_task"])
+def test_gate_tool_in_tools_is_refused(tmp_path: Path, name: str) -> None:
+    raw = yaml.safe_load(WIDGET_SPEC.read_text())
+    with pytest.raises(spec_mod.SpecError, match=r"tools\[\d+\]"):
+        spec_mod.load(broken(tmp_path, tools=[*raw["tools"], name]))

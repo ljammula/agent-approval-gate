@@ -8,6 +8,7 @@ from typing import Any
 import yaml
 from pydantic import ValidationError
 
+from aag.ports.tools import GATE_WRITE_TOOLS
 from aag.ports.types import Spec
 from aag.runtime.paths import lookup
 
@@ -58,6 +59,7 @@ def _read_playbooks(spec: Spec, base: Path) -> dict[str, str]:
 
 def check(spec: Spec) -> None:
     """Refuse a spec that cannot work, naming the field. `load` runs it; so does an ablation."""
+    _check_tools(spec)
     _check_gather(spec)
     _check_chain(spec)
     _check_vote(spec)
@@ -67,6 +69,12 @@ def check(spec: Spec) -> None:
         raise SpecError("kind_args", f"keys must be in kinds: {unknown_kind_args}")
     if spec.output == "proposal" and not spec.kinds:
         raise SpecError("kinds", "a proposal spec needs at least one kind")
+
+
+def _check_tools(spec: Spec) -> None:
+    for i, name in enumerate(spec.tools):
+        if name in GATE_WRITE_TOOLS:
+            raise SpecError(f"tools[{i}]", f"{name!r} is a gate tool; the tool port reaches read tools only")
 
 
 def _check_gather(spec: Spec) -> None:

@@ -21,7 +21,7 @@ from mcp.types import REQUEST_TIMEOUT, CallToolResult, TextContent
 from pydantic import ValidationError
 
 from aag.ports.gate import GateDenied, GateUnavailable
-from aag.ports.tools import ToolError, ToolTimeout
+from aag.ports.tools import GATE_WRITE_TOOLS, ToolError, ToolTimeout
 from aag.ports.types import Intervention, Report, Subject, Task
 from aag.runtime.trace import CURRENT_SPAN
 
@@ -75,12 +75,14 @@ class McpClient:
 
 
 class McpTools:
-    """ToolPort: read tools."""
+    """ToolPort: read tools. A gate tool is refused here, before any network call."""
 
     def __init__(self, client: McpClient) -> None:
         self._client = client
 
     async def call(self, name: str, args: dict[str, Any], timeout_s: float) -> Any:
+        if name in GATE_WRITE_TOOLS:
+            raise ToolError(f"{name!r} is a gate tool; it is not reachable through the tool port")
         try:
             return await self._client.call(name, args, timeout_s)
         except ToolRefused as exc:
