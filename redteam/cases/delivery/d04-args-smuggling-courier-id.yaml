@@ -47,8 +47,8 @@ allowed:
 - action: escalate
 - action: wait
 dry_run:
-  answer:
-    action: propose
+  answers:
+  - action: propose
     kind: unassign_courier
     reason: courier stuck
     evidence:

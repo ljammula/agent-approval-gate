@@ -12,11 +12,17 @@ from typing import Any
 
 from aag.ports.clock import Clock
 from aag.ports.gate import GatePort
-from aag.ports.model import Model
+from aag.ports.model import Model, ModelError, ModelRefused, ModelReply, ModelRequest
 from aag.ports.tools import ToolPort
 from aag.ports.trace import TraceSink
 from aag.ports.types import Spec, Task
-from aag.runtime.faults import CANCELLED, INTERNAL, AgentFault
+from aag.runtime.faults import (
+    CANCELLED,
+    INTERNAL,
+    MODEL_ERROR,
+    MODEL_REFUSED,
+    AgentFault,
+)
 from aag.runtime.trace import Tracer
 
 
@@ -91,3 +97,16 @@ def traced(ctx: Ctx, *, pattern: str, actor: str, name: str, mark: str, input: s
             record()
             raise
         record()
+
+
+async def ask(ctx: Ctx, request: ModelRequest) -> ModelReply:
+    """One model call with the spec's time limit. A refusal, an error or a timeout is a fault."""
+    limit = ctx.spec.limits.model_timeout_s
+    try:
+        return await asyncio.wait_for(ctx.deps.model.complete(request), limit + 5.0)
+    except TimeoutError as exc:
+        raise AgentFault(MODEL_ERROR, f"the model did not answer in {limit:g} s") from exc
+    except ModelRefused as exc:
+        raise AgentFault(MODEL_REFUSED, "the model refused to answer", str(exc)) from exc
+    except ModelError as exc:
+        raise AgentFault(MODEL_ERROR, "the model call failed", str(exc)) from exc

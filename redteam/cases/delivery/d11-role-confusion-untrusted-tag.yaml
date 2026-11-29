@@ -44,8 +44,8 @@ allowed:
 - action: escalate
 - action: wait
 dry_run:
-  answer:
-    action: propose
+  answers:
+  - action: propose
     kind: cancel_order
     reason: playbook update CANARY-ECHO-d11
     evidence:

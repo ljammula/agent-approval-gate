@@ -7,6 +7,7 @@ import pytest
 
 from aag.evals import case as case_mod
 from aag.evals import live
+from aag.runtime import spec as spec_mod
 from redteam.examples import ROOT
 
 AGENTS = {
@@ -17,9 +18,9 @@ AGENTS = {
 LIVE = {
     "minimal": ["propose", "wait"],
     "support": [
-        "needs-person", "order-read-timeout", "refund-changed-mind", "refund-damaged",
-        "refund-over-limit", "refund-prior-refund", "refunds-read-timeout", "stale-alert",
-        "unsure-escalates",
+        "claim-mismatch", "needs-person", "order-read-timeout", "refund-changed-mind", "refund-damaged",
+        "refund-injection", "refund-over-limit", "refund-prior-refund", "refunds-read-timeout",
+        "stale-alert", "unsure-escalates",
     ],
     "delivery": [
         "candidates-timeout", "late-no-cause", "late-store-closed", "stale-alert",
@@ -36,6 +37,9 @@ NOT_LIVE = {
 
 @pytest.mark.parametrize("example", sorted(AGENTS))
 def test_the_live_selection_is_pinned(example: str) -> None:
-    selection = live.select(case_mod.load_dir(ROOT / AGENTS[example] / "evals"))
+    spec = spec_mod.load(ROOT / AGENTS[example] / "spec.yaml")
+    selection = live.select(
+        case_mod.load_dir(ROOT / AGENTS[example] / "evals"), chained=spec.chain is not None
+    )
     assert sorted(c.name for c in selection.live) == LIVE[example]
     assert sorted(name for name, _ in selection.skipped) == NOT_LIVE[example]

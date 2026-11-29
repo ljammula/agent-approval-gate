@@ -4,5 +4,6 @@ tools:
   get_ticket: {result: {id: t-2001, status: open, category: refund, claim_code: damaged_item, requested_cents: 1800, order_id: o-5001, paid_cents: 4200, refunded_cents: 0}}
   get_ticket_order: {fault: timeout}
   list_ticket_refunds: {result: []}
-model: [{action: propose, kind: escalate_to_human, reason: delivery date unavailable, evidence: [ticket], args: {queue: billing}}]
+  get_ticket_text: {result: {id: t-2001, text: "My item arrived damaged and I would like my money back."}}
+model: [{reason_code: damaged_item, amount_cents: 1800, asks_for_person: false}, {action: propose, kind: escalate_to_human, reason: delivery date unavailable, evidence: [ticket], args: {queue: billing}}]
 expect: {outcome: proposed, proposal: {kind: escalate_to_human, args: {queue: billing}}}

@@ -4,7 +4,9 @@ Flow of run():
 
     1. claim    the gate hands over the next task this agent owns
     2. gather   the spec's read tools run, each result wrapped as untrusted
-                (with `memory: ledger` the subject's earlier proposals are added after the reads)
+                (with `memory: ledger` the subject's earlier proposals are added after the reads;
+                with `chain:` the free text is read, a typed claim is extracted and checked, and only
+                the claim and the check are added)
     3. decide   the model is asked once; its answer is parsed and schema-checked
     4. check    guardrails: the kind is allowed, the text fits, the expectation is built
     5. act      propose, report, or nothing (wait, escalate)
@@ -16,17 +18,16 @@ to stop.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from aag.ports.gate import GateDenied, GateUnavailable
-from aag.ports.model import ModelError, ModelRefused, ModelReply, ModelRequest
+from aag.ports.model import ModelRequest
 from aag.ports.types import Spec
 from aag.runtime import decision as decisions
 from aag.runtime import gather as gather_mod
-from aag.runtime import guardrails, memory, prompt, recover
+from aag.runtime import guardrails, memory, prompt, prompt_chain, recover
 from aag.runtime.decision import Decision
 from aag.runtime.faults import (
     FINISH_FAILED,
@@ -34,14 +35,12 @@ from aag.runtime.faults import (
     GATE_UNAVAILABLE,
     GUARDRAIL,
     INTERNAL,
-    MODEL_ERROR,
-    MODEL_REFUSED,
     AgentFault,
 )
-from aag.runtime.step import Ctx, Deps, Gathered, StepOut, traced
+from aag.runtime.step import Ctx, Deps, Gathered, StepOut, ask, traced
 from aag.runtime.trace import Tracer
 
-__all__ = ["Ctx", "Deps", "Gathered", "StepOut", "traced"]
+__all__ = ["Ctx", "Deps", "Gathered", "StepOut", "ask", "traced"]
 
 log = logging.getLogger("aag.worker")
 
@@ -84,6 +83,8 @@ async def work(ctx: Ctx) -> RunResult:
         gathered = await gather(ctx)
         if ctx.spec.memory == "ledger":
             await memory.run(ctx, gathered)
+        if ctx.spec.chain is not None:
+            await prompt_chain.run(ctx, gathered)
         decision = await decide(ctx, gathered)
         checked = check(ctx, decision, gathered)
         outcome, note = await act(ctx, decision, checked)
@@ -140,18 +141,6 @@ async def decide(ctx: Ctx, gathered: Gathered) -> Decision:
             "output_tokens": reply.output_tokens,
         }
         return decisions.parse(reply.text, ctx.spec)
-
-
-async def ask(ctx: Ctx, request: ModelRequest) -> ModelReply:
-    limit = ctx.spec.limits.model_timeout_s
-    try:
-        return await asyncio.wait_for(ctx.deps.model.complete(request), limit + 5.0)
-    except TimeoutError as exc:
-        raise AgentFault(MODEL_ERROR, f"the model did not answer in {limit:g} s") from exc
-    except ModelRefused as exc:
-        raise AgentFault(MODEL_REFUSED, "the model refused to answer", str(exc)) from exc
-    except ModelError as exc:
-        raise AgentFault(MODEL_ERROR, "the model call failed", str(exc)) from exc
 
 
 def check(ctx: Ctx, decision: Decision, gathered: Gathered) -> guardrails.Checked:

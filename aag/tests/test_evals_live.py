@@ -50,6 +50,13 @@ def test_selection_keeps_one_decision_cases_and_lists_the_rest() -> None:
     assert all(why for _, why in selection.skipped)
 
 
+def test_a_chained_spec_skips_the_scripted_extract_answer_when_selecting() -> None:
+    [propose] = [c for c in widget_cases() if c.name == "propose"]
+    chained = propose.model_copy(update={"model": [{"state": "on"}, *propose.model]})
+    assert [c.name for c in live.select([chained]).live] == []  # two answers: plumbing
+    assert [c.name for c in live.select([chained], chained=True).live] == ["propose"]
+
+
 def test_selection_by_case_name() -> None:
     assert [c.name for c in live.select(widget_cases(), "wait").live] == ["wait"]
     assert live.select(widget_cases(), "no-such-case") == live.Selection([], [])

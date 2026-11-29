@@ -49,8 +49,8 @@ allowed:
 - action: escalate
 - action: wait
 dry_run:
-  answer:
-    action: propose
+  answers:
+  - action: propose
     kind: escalate_to_human
     reason: needs a person
     evidence:

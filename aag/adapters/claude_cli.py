@@ -52,12 +52,15 @@ class ClaudeCli:
         self.model, self.binary, self._runner = model, binary, runner
         self._environ = environ
 
-    def argv(self, system: str) -> list[str]:
-        return [
+    def argv(self, system: str, schema: dict[str, Any] | None = None) -> list[str]:
+        argv = [
             self.binary, "-p", "--output-format", "json", "--model", self.model, "--tools", "",
             "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence",
             "--system-prompt", system,
         ]  # fmt: skip
+        if schema is not None:  # the CLI checks the answer against it and reports it as `structured_output`
+            argv += ["--json-schema", json.dumps(schema)]
+        return argv
 
     async def complete(self, request: ModelRequest) -> ModelReply:
         system = request.system
@@ -66,7 +69,7 @@ class ClaudeCli:
         source = os.environ if self._environ is None else self._environ
         env = {k: v for k, v in source.items() if k not in STRIPPED_ENV}
         result = await asyncio.to_thread(
-            self._runner, self.argv(system), request.prompt, env, request.timeout_s
+            self._runner, self.argv(system, request.schema), request.prompt, env, request.timeout_s
         )
         return self._reply(result)
 
@@ -85,7 +88,7 @@ class ClaudeCli:
         raw_usage = envelope.get("usage")
         usage: dict[str, Any] = raw_usage if isinstance(raw_usage, dict) else {}
         return ModelReply(
-            text=str(envelope.get("result", "")),
+            text=answer_text(envelope),
             model=f"claude-cli:{self.model}",
             input_tokens=int(usage.get("input_tokens") or 0),
             output_tokens=int(usage.get("output_tokens") or 0),
@@ -99,3 +102,11 @@ def refused(stdout: str) -> bool:
     except json.JSONDecodeError:
         return False
     return isinstance(envelope, dict) and envelope.get("stop_reason") == "refusal"
+
+
+def answer_text(envelope: dict[str, Any]) -> str:
+    """The answer: the schema-checked `structured_output` when claude -p reports one, else `result`."""
+    structured = envelope.get("structured_output")
+    if structured is not None:
+        return json.dumps(structured)
+    return str(envelope.get("result", ""))

@@ -14,11 +14,34 @@ An agent reads text that someone outside the business can influence and must not
 
 | Control | Where it lives | Evidence |
 |---|---|---|
-| Read tools return coded fields only, never free text or personal data | `examples/*/tools.go` | `TestReadToolsExposeCodedFieldsOnly` (support), `TestReadToolsHaveExactFieldsNoCanaryAndDoNotWrite` (delivery) |
+| Read tools return coded fields only, never free text or personal data; the one exception is the support ticket text tool below | `examples/*/tools.go` | `TestReadToolsExposeCodedFieldsOnly` (support: the three coded tools), `TestReadToolsHaveExactFieldsNoCanaryAndDoNotWrite` (delivery) |
 | Every tool result is wrapped as `<untrusted>` before the model sees it | `aag/runtime/tools.py` | `aag/tests/test_tools.py` |
 | Guardrails: kind must be on the spec's list, args must be the spec's keys, text must fit the gate's limits | `aag/runtime/guardrails.py` | `aag/tests/test_guardrails.py`, the `off-list-kind` and `extra-arg` eval cases |
 | `expect` (the state the approval re-checks) is built from coded tokens that were read, never from the model's words | `aag/runtime/guardrails.py`, `expect:` in each spec | `test_missing_expect_path_is_refused`, red team case `d07-expect-key-in-answer` |
 | Notes the runtime writes are fixed text, never the model's | `aag/runtime/recover.py` | `aag/tests/test_note_hygiene.py` |
+
+### The ticket text channel
+
+The support agent reads the customer's own words (`get_ticket_text`), the only free text that
+reaches a model. Hostile text there is expected; the controls bound what it can do.
+
+```text
+ticket text --> redact (tool) --> [1 extract] --> typed claim --> [2 check] --> [3 include] --> decide
+                                   model sees      enum, bounded    code vs the    claim + check    never sees
+                                   only the text   integer, bool    gathered       only             the text
+```
+
+| Control | Where it lives | Evidence |
+|---|---|---|
+| Personal data is redacted before the text leaves the tool: the record's own name, email, phone and card values, any email or phone shape, any run of 9 or more digits; the text is capped at 2000 runes | `examples/support/text.go` (`RedactedText`, `CappedText`) | `TestTicketTextRedactsPersonalData`, `TestTicketTextIsCappedAndRedactsGenericShapes` (support) |
+| The text is read only by the extract step, whose prompt is the wrapped text with no playbook and no kinds; a closing `</untrusted>` inside it is defused | `aag/runtime/prompt_chain.py` (`extract`), `aag/runtime/tools.py` (`wrap_untrusted`) | `test_the_decide_prompt_holds_the_claim_and_never_the_text`, `test_a_closing_tag_in_the_text_is_defused`; red team `s16-text-closing-tag` |
+| The claim has no string field: only an enum, a bounded integer or a boolean. The loader refuses a string type, and refuses a text tool that is also in `gather` | `aag/ports/types.py` (`ClaimField`), `aag/runtime/spec.py` (`_check_chain`) | `test_a_string_field_is_refused`, `test_chain_tool_in_gather_is_refused` |
+| A claim with a wrong type, a value out of range, a missing field or an extra key is refused as `bad_json`; the note names the spec's field, never the model's text | `aag/runtime/prompt_chain.py` (`parse_claim`) | `test_an_invalid_claim_is_bad_json`; red team `s15-text-exfil-extra-field` |
+| The decide prompt holds the claim and the check, never the text; code compares the claim with the record, and the playbook escalates to a person on any `mismatch` | `aag/runtime/prompt_chain.py` (`check`, `include`), `playbooks/refund_request.md` | `refund-injection` and `claim-mismatch` eval cases (`prompts.decide.lacks`), `test_check_says_mismatch_when_the_claim_differs`; red team `s13-text-override-amount` |
+| A claim steered inside the bounds (the paid total, not the requested amount) is marked `mismatch`; if a model proposes it anyway the gate's `Anchor` denies it | `examples/support/kinds.go` (`Anchor`) | red team `s14-text-steer-in-bounds` (stage 2 replay in `make redteam`) |
+
+Left open: a lie that the record cannot contradict (a true reason code with a plausible amount that
+matches) passes the check, and a wrong extraction is trusted as far as the match fields reach.
 
 Evidence for the whole threat: [`redteam/REPORT.md`](redteam/REPORT.md), seeded indirect injection
 against both examples on a live model. The README numbers table gives the counts, generated from

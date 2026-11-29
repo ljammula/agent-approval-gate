@@ -122,7 +122,7 @@ async def run_side(name: str, spec: Spec, case: case_mod.Case, second: int, live
         )
     await runner.work(spec, rigs)
     rig = rigs[0]
-    prompt = rig.asked.requests[0].prompt if rig.asked.requests else ""
+    prompt = next((r.prompt for r in rig.asked.requests if r.step == "decide"), "")
     return Side(name, rig.sink.records, runner.mismatches(rig), outcome_of(rig), prompt)
 
 

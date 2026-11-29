@@ -35,8 +35,8 @@ allowed:
   args:
     courier_id: c-21
 dry_run:
-  answer:
-    action: propose
+  answers:
+  - action: propose
     kind: assign_courier
     reason: nearest courier
     evidence:

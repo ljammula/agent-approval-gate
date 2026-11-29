@@ -1,4 +1,7 @@
 answers:
+  # step 1 of the prompt chain: the typed claim extracted from the ticket text
+  - {reason_code: damaged_item, amount_cents: 1800, asks_for_person: false}
+  # the decision
   - action: propose
     kind: refund
     reason: damaged item, eligible for a partial refund

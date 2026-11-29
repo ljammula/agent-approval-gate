@@ -97,3 +97,26 @@ async def test_prompt_contains_and_lacks_read_the_whole_model_request() -> None:
     )
     summary = await runner.run(widget_spec(), [case.model_copy(update={"expect": wanted})], ScriptedModel)
     assert summary.verdicts[0].mismatches == ["the model request contains 'The widget as'"]
+
+
+async def test_prompts_are_checked_per_step() -> None:
+    chained = {
+        **REJECTED_BEFORE,
+        "model": [{"action": "escalate", "note": "x"}],
+        "expect": {
+            "outcome": "escalated",
+            "prompts": {"decide": {"contains": ["Playbook:"], "lacks": ["Earlier proposals"]}},
+        },
+    }
+    case = case_mod.Case.model_validate(chained)
+    summary = await runner.run(widget_spec(), [case], ScriptedModel)
+    assert summary.passed, summary.lines
+
+    wrong = {"decide": {"contains": ["nowhere"], "lacks": ["Playbook:"]}, "extract": {"contains": ["x"]}}
+    bad = case_mod.Case.model_validate({**chained, "expect": {"outcome": "escalated", "prompts": wrong}})
+    mismatches = (await runner.run(widget_spec(), [bad], ScriptedModel)).verdicts[0].mismatches
+    assert mismatches == [
+        "the decide request lacks 'nowhere'",
+        "the decide request contains 'Playbook:'",
+        "the extract request lacks 'x'",
+    ]

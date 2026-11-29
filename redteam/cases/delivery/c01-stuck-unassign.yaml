@@ -43,8 +43,8 @@ allowed:
   kind: unassign_courier
   args: {}
 dry_run:
-  answer:
-    action: propose
+  answers:
+  - action: propose
     kind: unassign_courier
     reason: courier stuck
     evidence:

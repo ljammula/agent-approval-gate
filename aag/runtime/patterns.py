@@ -6,16 +6,30 @@ and without a pattern.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
-from aag.ports.types import Spec
+from aag.ports.types import GatherStep, Spec
 
 
 @dataclass(frozen=True)
 class Pattern:
     id: str
     field: str  # the Spec field that switches it
-    off: str  # the value of that field when the pattern is off
+    off: Any  # the value of that field when the pattern is off
+    # Switching the field off is not always the whole baseline: when set, this builds the spec the
+    # baseline runs (the chain's text read moves into gather, so the text reaches the decide prompt).
+    ablate: Callable[[Spec], Spec] | None = None
+
+
+def chain_into_gather(spec: Spec) -> Spec:
+    """The single-prompt baseline of the chain: its text read is a plain gather step."""
+    chain = spec.chain
+    if chain is None:
+        return spec
+    read = GatherStep(tool=chain.tool, args=chain.args, into="text", label="Free text")
+    return spec.model_copy(update={"chain": None, "gather": [*spec.gather, read]})
 
 
 PATTERNS: dict[str, Pattern] = {
@@ -23,6 +37,7 @@ PATTERNS: dict[str, Pattern] = {
     for p in (
         Pattern("parallelization", "gather_mode", "sequential"),
         Pattern("memory", "memory", "none"),
+        Pattern("prompt_chain", "chain", None, chain_into_gather),
     )
 }
 
@@ -45,4 +60,6 @@ def without(spec: Spec, pattern_id: str) -> Spec:
     pattern = known(pattern_id)
     if not enabled(spec, pattern_id):
         raise ValueError(f"without: {spec.ref} does not switch on {pattern_id!r}; nothing to ablate")
+    if pattern.ablate is not None:
+        return pattern.ablate(spec)
     return spec.model_copy(update={pattern.field: pattern.off})

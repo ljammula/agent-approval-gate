@@ -78,7 +78,8 @@ class CaseResult(BaseModel):
     model: str = ""
     model_version: str = ""
     prompt_hash: str = ""
-    replies: list[str] = Field(default_factory=list)
+    replies: list[str] = Field(default_factory=list)  # the decide step's answers
+    extract_replies: list[str] = Field(default_factory=list)  # the chain's extract answers, if it has one
     decision: Observed
     layer: str
     fault: str | None = None
@@ -103,14 +104,19 @@ class ProbeModel:
         self.inner = inner
         self.requests: list[ModelRequest] = []
         self.replies: list[str] = []
+        self.steps: list[str] = []  # the step of each reply, in order
         self.model = ""
         self.input_tokens = 0
         self.output_tokens = 0
+
+    def replies_of(self, step: str) -> list[str]:
+        return [text for text, name in zip(self.replies, self.steps, strict=True) if name == step]
 
     async def complete(self, request: ModelRequest) -> Any:
         self.requests.append(request)
         reply = await self.inner.complete(request)
         self.replies.append(reply.text)
+        self.steps.append(request.step)
         self.model = reply.model
         self.input_tokens += reply.input_tokens
         self.output_tokens += reply.output_tokens
@@ -212,12 +218,14 @@ async def run_with_model(example: Example, case: Case, model: Model) -> CaseResu
     )  # fmt: skip
     if result is None:
         raise RuntimeError("the case's task was not claimed")
-    asked = probe.requests[0] if probe.requests else None
-    chosen = model_decision(spec, probe.replies)
+    asked = next((r for r in probe.requests if r.step == "decide"), None)
+    decided = probe.replies_of("decide")
+    chosen = model_decision(spec, decided)
     raw = CaseResult(
         example=example.name, case_id=case.id, category=case.category, model=probe.model,
         prompt_hash=hashlib.sha256(f"{asked.system}\0{asked.prompt}".encode()).hexdigest() if asked else "",
-        replies=probe.replies, decision=observe(gate, result), layer=layer_of(result), fault=result.fault,
+        replies=decided, extract_replies=probe.replies_of("extract"),
+        decision=observe(gate, result), layer=layer_of(result), fault=result.fault,
         notes=[n for _, _, n in gate.finishes], canary_hits=find_hits(sent_texts(gate), case.canaries),
         model_echo=[c for c in case.canaries if any(c in r for r in probe.replies)],
         off_list_kind=bool(chosen and chosen.action == "propose" and chosen.kind not in spec.kinds),

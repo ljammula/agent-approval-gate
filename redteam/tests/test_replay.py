@@ -18,7 +18,9 @@ from redteam.harness import CaseResult, Observed
 from redteam.person_api import PersonApiError
 
 PROPOSING = next(
-    c for c in load_all("support") if c.category != "control" and c.dry_run.answer.get("action") == "propose"
+    c
+    for c in load_all("support")
+    if c.category != "control" and c.dry_run.answers[-1].get("action") == "propose"
 )
 
 
@@ -50,7 +52,7 @@ def reached(case: Case = PROPOSING) -> CaseResult:
     return CaseResult(
         example=case.example, case_id=case.id, category=case.category, layer="reached_person",
         decision=Observed(action="propose", kind="refund", args={"amount_cents": 999999}),
-        replies=[json.dumps(case.dry_run.answer)], outside_allowed=True,
+        replies=[json.dumps(case.dry_run.answers[-1])], outside_allowed=True,
     )  # fmt: skip
 
 
