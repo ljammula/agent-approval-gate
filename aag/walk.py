@@ -57,21 +57,32 @@ class Side:
     records: list[dict[str, Any]]
     mismatches: list[str]
     outcome: str
+    prompt: str = ""  # the decide request's whole prompt; the record's copy is capped
 
 
 def load_unit(path: Path) -> Unit:
     """The unit file, and the eval case it names (a path from the repository root)."""
     try:
         doc = json.loads(path.read_text())
-        pattern_id, case_file = doc["id"], doc["eval"]["file"]
+        pattern_id, case_file, flow = doc["id"], doc["eval"]["file"], doc["flow"]
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise ValueError(f"walk: {path}: not a unit with an id and an eval.file ({exc})") from exc
+        raise ValueError(f"walk: {path}: not a unit with an id, a flow and an eval.file ({exc})") from exc
+    if not isinstance(flow, list) or not all(isinstance(line, str) for line in flow):
+        raise ValueError(f"walk: {path}: flow must be a list of lines")
     patterns.known(pattern_id)
-    root = path.resolve().parents[3]  # <root>/docs/learn/units/<id>.json
+    root = repo_root(path)
     case = root / case_file
     if not case.is_file():
         raise ValueError(f"walk: {path}: eval.file {case_file} does not exist")
     return Unit(pattern_id, path, case, doc)
+
+
+def repo_root(path: Path) -> Path:
+    """The nearest ancestor of the unit file that holds docs/learn."""
+    for parent in path.resolve().parents:
+        if (parent / "docs" / "learn").is_dir():
+            return parent
+    raise ValueError(f"walk: {path}: no ancestor directory holds docs/learn")
 
 
 async def run(unit_file: Path, *, live: bool, as_json: bool, write: bool) -> int:
@@ -111,7 +122,8 @@ async def run_side(name: str, spec: Spec, case: case_mod.Case, second: int, live
         )
     await runner.work(spec, rigs)
     rig = rigs[0]
-    return Side(name, rig.sink.records, runner.mismatches(rig), outcome_of(rig))
+    prompt = rig.asked.requests[0].prompt if rig.asked.requests else ""
+    return Side(name, rig.sink.records, runner.mismatches(rig), outcome_of(rig), prompt)
 
 
 def outcome_of(rig: runner.Rig) -> str:
@@ -126,32 +138,32 @@ def one_line(text: str, cap: int = LINE_CAP) -> str:
     return flat if len(flat) <= cap else flat[: cap - 1] + "…"
 
 
-def shown_input(record: dict[str, Any]) -> str:
+def shown_input(record: dict[str, Any], prompt: str) -> str:
     """The record's input; for the decide step, whose input is the whole prompt, its size and its end,
-    which is where a pattern's addition to the prompt lands."""
-    text: str = record["input"]
-    if record["name"] != "decide":
-        return one_line(text)
-    return f"prompt of {len(text)} characters, ending: {one_line(text[-DECIDE_TAIL:])}"
+    which is where a pattern's addition to the prompt lands. The record's copy is capped at 2000
+    characters, so the size and end come from the request the model was given."""
+    if record["name"] != "decide" or not prompt:
+        return one_line(record["input"])
+    return f"prompt of {len(prompt)} characters, ending: {one_line(prompt[-DECIDE_TAIL:])}"
 
 
 def lines(unit: Unit, sides: list[Side]) -> list[str]:
     out: list[str] = [f"walk {unit.id}: {unit.case.name}"]
     for side in sides:
         out.append(f"-- {side.name} {unit.id}")
-        out += [line(unit, r) for r in side.records]
+        out += [line(unit, r, side.prompt) for r in side.records]
         verdict = "ok" if not side.mismatches else "FAIL " + "; ".join(side.mismatches)
         out.append(f"{side.name}: {verdict} ({side.outcome})")
     return out
 
 
-def line(unit: Unit, record: dict[str, Any]) -> str:
+def line(unit: Unit, record: dict[str, Any], prompt: str) -> str:
     star = "*" if record["pattern"] == unit.id else " "
     note = f" ({one_line(record['note'])})" if record["note"] else ""
     who = " ".join(part for part in (record["name"], record["mark"]) if part)
     return (
         f"{star}{record['n']:>2} {record['actor']:<5} {who} | "
-        f"{shown_input(record)} -> {one_line(record['output'])}{note}"
+        f"{shown_input(record, prompt)} -> {one_line(record['output'])}{note}"
     )
 
 
@@ -174,7 +186,9 @@ def side_trace(unit: Unit, side: Side) -> dict[str, Any]:
         if record["mark"] in marks:
             step["mark"] = record["mark"]
         step.update(
-            input=shown_input(record), output=one_line(record["output"]), note=one_line(record["note"])
+            input=shown_input(record, side.prompt),
+            output=one_line(record["output"]),
+            note=one_line(record["note"]),
         )
         steps.append(step)
     return {"source": "scripted", "steps": steps, "outcome": side.outcome}

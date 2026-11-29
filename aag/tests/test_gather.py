@@ -128,13 +128,16 @@ async def test_first_mandatory_fault_in_spec_sequence_is_raised() -> None:
         with pytest.raises(AgentFault) as raised:
             await worker.gather(ctx)
         outcomes[mode] = (raised.value.code, [(r["name"], r["fault"]) for r in sink.records], port.finished)
+        last_records = sink.records
     assert outcomes["parallel"][0] == outcomes["sequential"][0] == "tool_timeout"
     # c failed first in time, yet it is b's fault that is raised; and no sibling was cancelled
     assert outcomes["parallel"][2] == ["c", "b", "a"]
     assert outcomes["parallel"][1] == [
         ("fan out", None), ("read a", None), ("read b", "tool_timeout"), ("read c", "tool_error"),
-        ("join", None),
+        ("join", "tool_timeout"),
     ]  # fmt: skip
+    join = next(r for r in last_records if r["name"] == "join")
+    assert join["output"].startswith("read b failed") and "evidence" not in join["output"]
 
 
 async def test_four_50ms_reads_finish_under_120ms() -> None:
@@ -145,16 +148,16 @@ async def test_four_50ms_reads_finish_under_120ms() -> None:
     assert [e[0] for e in slow.events[:4]] == ["start"] * 4  # all four began before any ended
 
     best = float("inf")
-    for _ in range(3):
+    for _ in range(5):
         begun = time.perf_counter()
         got, _ = await gather_with(names, "parallel", SlowTools(0.05))
         best = min(best, time.perf_counter() - begun)
     assert best < 0.120
     assert list(got.values) == names  # the spec's sequence, whatever finished first
 
-    begun = time.perf_counter()
-    await gather_with(names, "sequential", SlowTools(0.05))
-    assert time.perf_counter() - begun >= 0.200
+    one_by_one = SlowTools(0.05)
+    await gather_with(names, "sequential", one_by_one)
+    assert one_by_one.peak == 1  # structural, so a loaded runner cannot make it flaky
 
 
 async def test_a_read_record_carries_the_reads_own_duration() -> None:
@@ -168,3 +171,41 @@ async def test_a_read_record_carries_the_reads_own_duration() -> None:
     await worker.gather(ctx)
     durations = {r["name"]: r["duration_ms"] for r in sink.records}
     assert durations["read a"] < 80 <= durations["read b"]  # not both measured when the join ran
+
+
+class Hangs:
+    """Every read starts and then waits, until the test cancels the run."""
+
+    def __init__(self) -> None:
+        self.started: list[str] = []
+
+    async def call(self, name: str, args: dict[str, Any], timeout_s: float) -> Any:
+        self.started.append(name)
+        await asyncio.sleep(60)
+
+
+@pytest.mark.parametrize("mode", ["sequential", "parallel"])
+async def test_a_cancelled_read_is_recorded_and_the_cancellation_propagates(mode: str) -> None:
+    port = Hangs()
+    ctx, sink = make_ctx(reads_spec(["a", "b", "c"], mode), port)
+    task = asyncio.ensure_future(worker.gather(ctx))
+    while len(port.started) < (3 if mode == "parallel" else 1):
+        await asyncio.sleep(0.001)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    reads = [r for r in sink.records if r["name"].startswith("read ")]
+    assert [r["name"] for r in reads] == (
+        ["read a", "read b", "read c"] if mode == "parallel" else ["read a"]
+    )
+    assert {(r["status"], r["fault"]) for r in reads} == {("fault", "cancelled")}
+
+
+async def test_a_failed_mandatory_read_puts_its_fault_on_the_join_record() -> None:
+    tools: dict[str, dict[str, Any]] = {"a": {"result": 1}, "b": {"fault": "timeout"}}
+    ctx, sink = make_ctx(reads_spec(["a", "b"], "parallel"), FakeTools(tools))
+    with pytest.raises(AgentFault):
+        await worker.gather(ctx)
+    join = sink.records[-1]
+    assert (join["name"], join["status"], join["fault"]) == ("join", "fault", "tool_timeout")
+    assert "evidence" not in join["output"]

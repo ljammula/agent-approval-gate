@@ -37,7 +37,7 @@ from typing import Any
 from aag.ports.types import GatherStep
 from aag.runtime import spec as spec_mod
 from aag.runtime import tools
-from aag.runtime.faults import GUARDRAIL, INTERNAL, AgentFault
+from aag.runtime.faults import CANCELLED, GUARDRAIL, INTERNAL, AgentFault
 from aag.runtime.step import Ctx, Gathered, traced
 
 PATTERN = "parallelization"
@@ -88,9 +88,13 @@ def join(ctx: Ctx, reads: list[Read]) -> Gathered:
         for item in reads:
             if item.error is None:
                 collect(got, item)
-        out.output = "evidence: " + ", ".join(item.step.into for item in reads if item.error is None)
-        if stopped is not None:
-            out.note = f"read {stopped.step.into} failed; the run stops"
+        if stopped is None or stopped.error is None:
+            out.output = "evidence: " + ", ".join(item.step.into for item in reads)
+        else:
+            fields = fault_fields(stopped.error)
+            out.fault = fields["fault"]
+            out.output = f"read {stopped.step.into} failed ({fields['fault']}); the run stops"
+            out.note = "the first mandatory fault in the spec's sequence; the run stops"
     if stopped is not None and stopped.error is not None:
         raise stopped.error
     return got
@@ -107,6 +111,11 @@ async def read(ctx: Ctx, step: GatherStep) -> Read:
             await attempt(ctx, item)
         except Exception as exc:  # an AgentFault, or a bug: either stops the run at its turn
             item.error = exc
+        except asyncio.CancelledError:  # no join will run, so the read writes its own record
+            item.ended_at = ctx.deps.clock.now()
+            item.error = AgentFault(CANCELLED, "the step was cancelled")
+            record(ctx, item)
+            raise
         item.ended_at = ctx.deps.clock.now()
     return item
 
