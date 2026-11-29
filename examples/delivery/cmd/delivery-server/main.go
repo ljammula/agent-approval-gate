@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"log"
 	"os"
@@ -27,8 +26,8 @@ func run() error {
 	return app.Main("delivery-server", func(clk gate.Clock) (app.Module, error) {
 		s := sim.New(clk)
 		s.Seed()
-		if *briefEvery <= 0 {
-			return app.Module{}, errors.New("-brief-every must be positive")
+		if err := delivery.CheckBriefEvery(*briefEvery); err != nil {
+			return app.Module{}, err
 		}
 		m := delivery.Module(s, clk)
 		m.Scheduled[delivery.BriefKind] = *briefEvery

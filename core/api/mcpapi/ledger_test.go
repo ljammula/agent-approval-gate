@@ -177,3 +177,27 @@ func TestListLedgerShowsCodedFieldsOnly(t *testing.T) {
 		t.Errorf("free text reached the agent: %s", s)
 	}
 }
+
+func TestListLedgerReportsTheOldestRowToNarrowUntil(t *testing.T) {
+	r := ledgerRig(t, gate.MaxList-3)
+	s := apitest.Start
+	out, errText := callLedger(t, r, ledgerArgs(s, s.Add(24*time.Hour)))
+	if errText != "" {
+		t.Fatal(errText)
+	}
+	if out["full"] != true || out["oldest_created_at"] != s.Format(time.RFC3339) {
+		t.Errorf("full = %v, oldest_created_at = %v; want true and %s", out["full"], out["oldest_created_at"], s.Format(time.RFC3339))
+	}
+	// A window without rows has no oldest row.
+	out, _ = callLedger(t, r, ledgerArgs(s.Add(20*time.Hour), s.Add(21*time.Hour)))
+	if v, ok := out["oldest_created_at"]; !ok || v != nil {
+		t.Errorf("empty window oldest_created_at = %v (present %v), want null", v, ok)
+	}
+	// The description tells the caller how to continue and that the tool spans agents and subjects.
+	tool := mcpapi.ListLedger(r.Gate)
+	for _, want := range []string{"oldest_created_at", "every agent", "coded fields only"} {
+		if !strings.Contains(tool.Description, want) {
+			t.Errorf("description lacks %q", want)
+		}
+	}
+}

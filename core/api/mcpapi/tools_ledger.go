@@ -26,14 +26,19 @@ type listLedgerIn struct {
 // as the same coded entries list_interventions shows (ids, kind, subject, status, times; no free
 // text and no args). Unlike list_interventions it needs no subject, so the window is required and
 // bounded: since is inclusive, until exclusive, both RFC 3339, until after since and at most
-// MaxLedgerWindow later. The result is {"interventions": [...], "full": bool}; full is true when
+// MaxLedgerWindow later. The result is {"interventions": [...], "full": bool, "oldest_created_at": time|null}; full is true when
 // the gate's list cap (gate.MaxList) was reached, so older rows of the window may be missing.
+// oldest_created_at is the creation time of the oldest row returned (null when there is none): when
+// full is true, query again with until set to it to read the older rows.
+// The tool is cross-agent and cross-subject: it shows every agent's interventions about every
+// subject, which is safe only because an entry is coded fields only. It is opt-in per agent.
 // The window filters in the store (gate.Filter.Since and Until), before the cap.
 func ListLedger(l Ledger) Tool {
 	return Tool{
 		Name: ListLedgerName,
 		Description: "List the interventions created in a time window, newest first, as coded entries. since is inclusive and until " +
-			"exclusive (RFC 3339); the window is at most 48 hours. full is true when the list was cut at its cap.",
+			"exclusive (RFC 3339); the window is at most 48 hours. It covers every agent and every subject, with coded fields only. " +
+			"full is true when the list was cut at its cap; then query again with until set to oldest_created_at to read the older rows.",
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -58,7 +63,11 @@ func ListLedger(l Ledger) Tool {
 			if err != nil {
 				return nil, err
 			}
-			return map[string]any{"interventions": ledgerEntries(ivs), "full": len(ivs) >= gate.MaxList}, nil
+			out := map[string]any{"interventions": ledgerEntries(ivs), "full": len(ivs) >= gate.MaxList, "oldest_created_at": nil}
+			if len(ivs) > 0 {
+				out["oldest_created_at"] = ivs[len(ivs)-1].CreatedAt
+			}
+			return out, nil
 		},
 	}
 }

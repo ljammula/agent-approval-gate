@@ -155,8 +155,8 @@ func matches(r gate.Intervention, f gate.Filter) bool {
 		f.Kind != "" && r.Kind != f.Kind,
 		f.Subject != nil && r.Subject != *f.Subject,
 		f.ProposedBy != "" && r.ProposedBy != f.ProposedBy,
-		!f.Since.IsZero() && r.CreatedAt.Before(f.Since),
-		!f.Until.IsZero() && !r.CreatedAt.Before(f.Until):
+		!f.Since.IsZero() && r.CreatedAt.Before(micro(f.Since)),
+		!f.Until.IsZero() && !r.CreatedAt.Before(micro(f.Until)):
 		return false
 	}
 	return true

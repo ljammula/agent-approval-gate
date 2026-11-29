@@ -27,6 +27,8 @@ services:
     image: jaegertracing/jaeger:2.22.0
     ports: ["127.0.0.1:${AAG_JAEGER_PORT:-}:16686"] # empty: a free port (docker compose port jaeger 16686)
     profiles: [delivery, support]
+  # The token file baked into delivery-server (examples/delivery/tokens.dev.json) must list the
+  # agents order-exceptions and ops-brief: the module registers both, and the server refuses to start without them.
   delivery-server:
     stop_grace_period: 150s # app.ShutdownTimeout is 130 s
     build:

@@ -88,3 +88,18 @@ func TestBriefAgentSurfaceClaimAndNoProposals(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckBriefEveryRefusesWhatListLedgerCannotRead(t *testing.T) {
+	for _, c := range []struct {
+		d    time.Duration
+		want string
+	}{
+		{delivery.BriefEvery, ""}, {time.Minute, ""}, {48 * time.Hour, ""},
+		{0, "positive"}, {-time.Hour, "positive"}, {48*time.Hour + time.Second, "longer than"},
+	} {
+		err := delivery.CheckBriefEvery(c.d)
+		if (c.want == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), c.want)) {
+			t.Errorf("CheckBriefEvery(%s) = %v, want %q", c.d, err, c.want)
+		}
+	}
+}
