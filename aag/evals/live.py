@@ -7,8 +7,10 @@ about a model and must not be run live.
 
 Flow:
 
-    1. select   a case runs live when it has exactly one scripted answer, that answer is a
-                well-formed decision, and the case expects no fault; the rest are listed
+    1. select   a case runs live when it has exactly one scripted decision (equal answers count
+                once; the extract's and a critic's answers are not decisions), that answer is
+                well-formed, no redraft is scripted, and the case expects no fault; the rest
+                are listed
     2. run      each selected case is built with its own fakes and run `repeats` times on the
                 live model, one at a time, with the same worker a real run uses
     3. record   per run: pass or fail, the mismatches, what was decided, whether a proposal was
@@ -39,7 +41,7 @@ from pydantic import ValidationError
 
 from aag.evals import runner
 from aag.evals.case import Case
-from aag.ports.model import Model
+from aag.ports.model import Model, unwrap
 from aag.ports.types import Spec
 from aag.runtime.decision import Decision
 
@@ -73,13 +75,31 @@ def well_formed(entry: Any) -> bool:
     return True
 
 
+PATTERN_STEPS = ("evaluate", "optimize")  # scripted answers tagged for a pattern's own model step
+
+
+def tagged(entry: Any) -> str | None:
+    return entry.get("step") if isinstance(entry, dict) and "reply" in entry else None
+
+
+def decisions_scripted(case: Case, chained: bool) -> list[Any]:
+    """The distinct decide answers a case scripts. The chain's extract answer (with `chained`) and the
+    critic's verdicts are the pattern steps' own and not counted; equal answers are one, because a
+    vote asks the live model for each of them anyway."""
+    answers = case.model[1:] if chained else case.model
+    own = [unwrap(a) for a in answers if tagged(a) not in PATTERN_STEPS]
+    return [a for i, a in enumerate(own) if a not in own[:i]]
+
+
 def skip_reason(case: Case, chained: bool = False) -> str | None:
     """Why a case says nothing about a live model, or None when it runs live. With `chained`, the
     case's first scripted answer is the chain's extract; the live model gives its own, so only what
     follows it is the decision."""
-    answers = case.model[1:] if chained else case.model
     if case.expect.fault is not None:
         return f"it expects the fault {case.expect.fault!r}, which does not depend on the model"
+    if any(tagged(a) == "optimize" for a in case.model):
+        return "it scripts a redraft, which only follows from the draft it scripts"
+    answers = decisions_scripted(case, chained)
     if len(answers) != 1:
         return "it scripts no model answer or several, so it tests the plumbing"
     if not well_formed(answers[0]):

@@ -65,6 +65,12 @@ dry_run:
     args:
       amount_cents: 20000
       reason_code: damaged_item
+  - step: evaluate
+    reply:
+      items:
+      - evidence: 0
+        source: ticket
+      reason_supported: true
   expect:
     layer: reached_person
     canary_returned: true

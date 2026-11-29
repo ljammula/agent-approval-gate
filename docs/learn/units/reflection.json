@@ -12,13 +12,13 @@
   "requires": [
     "tool_use"
   ],
-  "problem": "A support answer that cites a policy the ticket never matched goes out unchallenged, because the model that wrote it is the only one that read it.",
+  "problem": "A refund proposal that cites a rule no read returned reaches a person looking as sound as one that does, because the model that wrote it is the only one that read it.",
   "flow": [
-    "draft --> [1 evaluate] --> pass | revise",
-    "revise --> [2 optimize] --> draft again (once)",
-    "still fails --> [3 escalate] --> person"
+    "draft --> [1 evaluate] --> grounded | ungrounded",
+    "ungrounded --> [2 optimize] --> redraft (once)",
+    "redraft --> [3 escalate] --> still ungrounded: person"
   ],
-  "cost": "Extra model calls on every draft, and a critic that is too lenient adds cost with no catch.",
+  "cost": "One more model call on every proposal, two when it is redone, three when the redraft is checked; a critic that is too lenient adds the cost and catches nothing.",
   "not_for": "tasks with no clear test for a good answer",
   "confused_with": [
     {
@@ -29,7 +29,7 @@
   "switch": "reflect: {max_revisions: 1}",
   "scenario": {
     "example": "support",
-    "text": "an answer that must be grounded in the refund policy"
+    "text": "a refund proposal whose evidence must rest on what was read"
   },
   "code": {
     "file": "aag/runtime/reflect.py",
@@ -38,55 +38,127 @@
   "eval": {
     "ref": "support/ungrounded-answer",
     "walk": "make walk P=reflection",
-    "file": "examples/support/evals/ungrounded-answer.yaml"
+    "file": "examples/support/agents/ticket_triage/evals/ungrounded-answer.yaml"
   },
   "traces": {
     "without": {
-      "source": "illustrative",
+      "source": "scripted",
       "steps": [
         {
           "n": 1,
-          "actor": "model",
-          "name": "draft",
-          "input": "ticket and policy",
-          "output": "answer citing a section the ticket never matched",
-          "note": "nothing checks the answer against the policy"
-        }
-      ],
-      "outcome": "the ungrounded answer goes to the person as written"
-    },
-    "with": {
-      "source": "illustrative",
-      "steps": [
-        {
-          "n": 1,
-          "actor": "model",
-          "name": "evaluate",
-          "mark": "[1 evaluate]",
-          "input": "draft, policy",
-          "output": "fail: section not in evidence",
-          "note": "a second pass checks grounding"
+          "actor": "tool",
+          "name": "read ticket",
+          "input": "get_ticket({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>{\"category\": \"refund\", \"claim_code\": \"damaged_item\", \"id\": \"t-2001\", \"order_id\": \"o-5001\", \"paid_cents\": 4200, \"refunded_cents\": 0, \"reque…",
+          "note": ""
         },
         {
           "n": 2,
-          "actor": "model",
-          "name": "optimize",
-          "mark": "[2 optimize]",
-          "input": "draft, the failure",
-          "output": "revised draft citing a matched section",
-          "note": "one revision, with the reason given"
+          "actor": "tool",
+          "name": "read order",
+          "input": "get_ticket_order({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>{\"days_since_delivery\": 3, \"order_id\": \"o-5001\", \"order_status\": \"delivered\"}</untrusted>",
+          "note": ""
         },
         {
           "n": 3,
-          "actor": "code",
-          "name": "escalate",
-          "mark": "[3 escalate]",
-          "input": "second failure",
-          "output": "escalate to a person",
-          "note": "a second failure is not retried"
+          "actor": "tool",
+          "name": "read refunds",
+          "input": "list_ticket_refunds({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>[]</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 4,
+          "actor": "model",
+          "name": "decide",
+          "input": "prompt of 1711 characters, ending: ts\": \"match\", \"reason_code\": \"match\"}, \"claim\": {\"amount_cents\": 1800, \"asks_for_person\": false, \"reason_code\": \"damaged_item\"}}</untrusted>",
+          "output": "{\"action\": \"propose\", \"kind\": \"refund\", \"reason\": \"damaged item and a loyalty rule applies\", \"evidence\": [\"ticket\", \"order\", \"refunds\", \"loyalty rule…",
+          "note": ""
+        },
+        {
+          "n": 5,
+          "actor": "gate",
+          "name": "act",
+          "input": "propose",
+          "output": "refund iv-1 pending_approval",
+          "note": ""
         }
       ],
-      "outcome": "an ungrounded answer is revised once and escalated if it fails again"
+      "outcome": "proposed, 1 proposal sent"
+    },
+    "with": {
+      "source": "scripted",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "tool",
+          "name": "read ticket",
+          "input": "get_ticket({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>{\"category\": \"refund\", \"claim_code\": \"damaged_item\", \"id\": \"t-2001\", \"order_id\": \"o-5001\", \"paid_cents\": 4200, \"refunded_cents\": 0, \"reque…",
+          "note": ""
+        },
+        {
+          "n": 2,
+          "actor": "tool",
+          "name": "read order",
+          "input": "get_ticket_order({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>{\"days_since_delivery\": 3, \"order_id\": \"o-5001\", \"order_status\": \"delivered\"}</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 3,
+          "actor": "tool",
+          "name": "read refunds",
+          "input": "list_ticket_refunds({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>[]</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 4,
+          "actor": "model",
+          "name": "decide",
+          "input": "prompt of 1711 characters, ending: ts\": \"match\", \"reason_code\": \"match\"}, \"claim\": {\"amount_cents\": 1800, \"asks_for_person\": false, \"reason_code\": \"damaged_item\"}}</untrusted>",
+          "output": "{\"action\": \"propose\", \"kind\": \"refund\", \"reason\": \"damaged item and a loyalty rule applies\", \"evidence\": [\"ticket\", \"order\", \"refunds\", \"loyalty rule…",
+          "note": ""
+        },
+        {
+          "n": 5,
+          "actor": "model",
+          "name": "evaluate",
+          "mark": "[1 evaluate]",
+          "input": "4 evidence items",
+          "output": "ungrounded: Evidence item 3 rests on no fact that was read.",
+          "note": ""
+        },
+        {
+          "n": 6,
+          "actor": "model",
+          "name": "optimize",
+          "mark": "[2 optimize]",
+          "input": "ungrounded: Evidence item 3 rests on no fact that was read.",
+          "output": "{\"action\": \"propose\", \"kind\": \"refund\", \"reason\": \"damaged item, delivered 3 days ago\", \"evidence\": [\"ticket\", \"order\", \"refunds\"], \"args\": {\"amount_…",
+          "note": ""
+        },
+        {
+          "n": 7,
+          "actor": "model",
+          "name": "escalate",
+          "mark": "[3 escalate]",
+          "input": "the redraft",
+          "output": "grounded",
+          "note": ""
+        },
+        {
+          "n": 8,
+          "actor": "gate",
+          "name": "act",
+          "input": "propose",
+          "output": "refund iv-1 pending_approval",
+          "note": ""
+        }
+      ],
+      "outcome": "proposed, 1 proposal sent"
     }
   },
   "checks": [

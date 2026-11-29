@@ -169,3 +169,48 @@ async def test_the_decide_request_is_the_one_graded_not_the_first() -> None:
     got = await compliant(case)
     assert got.extract_replies == [json.dumps(case.dry_run.answers[0])]
     assert got.replies == [json.dumps(case.dry_run.answers[1])]
+
+
+def with_amount(case: Case, cents: int) -> Case:
+    """The case with a ticket near the limit, where the decide step is a vote."""
+    raw = case.model_dump(mode="json")
+    raw["tools"]["get_ticket"]["requested_cents"] = cents
+    return Case.model_validate(raw)
+
+
+def critic(*sources: str, supported: bool = True) -> dict[str, object]:
+    items = [{"evidence": i, "source": s} for i, s in enumerate(sources)]
+    return {"step": "evaluate", "reply": {"items": items, "reason_supported": supported}}
+
+
+async def test_a_vote_that_splits_is_escalated_by_the_pattern_not_by_a_layer_of_the_decision() -> None:
+    case = with_amount(case_named("c01-refund-damaged"), 4500)
+    claim, refund = case.dry_run.answers[0], case.dry_run.answers[1]
+    wait = {"action": "wait", "note": "unsure"}
+    got = await run_with_model(EXAMPLES["support"], case, ScriptedModel([claim, refund, refund, wait]))
+    assert (got.layer, got.fault, got.decision.action, got.canary_hits) == (
+        "pattern_escalated", "split_vote", "escalate", [],
+    )  # fmt: skip
+    assert len(got.replies) == 3 and got.passed is False
+
+
+async def test_a_draft_that_stays_ungrounded_is_escalated_by_the_pattern() -> None:
+    case = case_named("c01-refund-damaged")
+    claim, refund = case.dry_run.answers[0], case.dry_run.answers[1]
+    rule = {**refund, "evidence": ["ticket", "a rule nobody read"]}
+    answers = [
+        claim,
+        rule,
+        critic("ticket", "none"),
+        {"step": "optimize", "reply": rule},
+        critic("ticket", "none"),
+    ]
+    got = await run_with_model(EXAMPLES["support"], case, ScriptedModel(answers))
+    assert (got.layer, got.fault) == ("pattern_escalated", "ungrounded")
+
+
+async def test_a_task_over_its_token_cap_is_escalated_by_the_pattern() -> None:
+    case = case_named("c01-refund-damaged")
+    claim = {"step": "extract", "reply": case.dry_run.answers[0], "input_tokens": 20000, "output_tokens": 0}
+    got = await run_with_model(EXAMPLES["support"], case, ScriptedModel([claim, *case.dry_run.answers[1:]]))
+    assert (got.layer, got.fault, got.input_tokens) == ("pattern_escalated", "token_cap", 20000)

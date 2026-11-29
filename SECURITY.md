@@ -47,6 +47,20 @@ Evidence for the whole threat: [`redteam/REPORT.md`](redteam/REPORT.md), seeded 
 against both examples on a live model. The README numbers table gives the counts, generated from
 `redteam/results/*.json`.
 
+## Patterns that end a task early
+
+Three controls stop a task before a draft reaches a person. Each ends it escalated with a fixed note.
+
+| Control | Where it lives | Evidence |
+|---|---|---|
+| Reflection: a critic that sees only the draft and the facts names the read each evidence item rests on; code decides, and the critique the optimizer gets is built from item numbers, so no critic text travels. One redraft; a second failure is `ungrounded`. A source must be a read that succeeded (`policy:<id>` is accepted once a read stores it) | `aag/runtime/reflect.py` | `test_the_critique_is_built_from_item_numbers_only`, `test_a_redraft_that_is_still_ungrounded_escalates`; `ungrounded-answer`, `ungrounded-twice` eval cases |
+| Voting: a refund near the limit is decided by three answers that must match on action, kind and arguments; a bad answer is a dissent, and anything less than agreement is `split_vote` | `aag/runtime/vote.py` | `test_a_split_vote_escalates`, `test_a_bad_json_ballot_is_a_dissent`; `split-vote` eval case |
+| Token cap: the tokens each reply reports are added up, and a task that has spent its cap stops before the next model step (`token_cap`). The first step always runs and one step can overshoot. `claude -p` reports every input token, cache included; a model port that reports none leaves the cap inert | `aag/runtime/budget.py`, `aag/runtime/step.py` (`ask`), `aag/adapters/claude_cli.py` | `test_a_spent_task_stops_before_the_next_model_step`, `test_the_reply_counts_every_input_token_the_call_used_cache_included`; `token-cap` eval case |
+
+Left open: a critic that is too lenient catches nothing; unanimity rejects good answers a majority would
+accept; `codex exec` usage is read from its final turn and has not been checked against a live run.
+Red team: layer `pattern_escalated` in [`redteam/README.md`](redteam/README.md).
+
 ## Agent overreach
 
 An agent proposes something it should not, or proposes it twice.
@@ -103,6 +117,6 @@ an agent; an append-only role or a hash chain is not built.
 | Dev tokens are public | The tokens in this repository are for development. A server that uses them must listen on loopback only (a server built on `core/app` refuses a non-loopback address without `-allow-non-loopback`) |
 | No OIDC or SSO | Authentication is the `Authenticator` seam in `core/auth`; only the dev token file is built |
 | The Langfuse overlay sends free text | The collector masks emails, phone numbers, card-like numbers and tokens, not names or addresses. Point it only at a Langfuse you may send that data to |
-| `model_tier` is ignored by `claude-cli` | The spec field is passed to the model port; the CLI adapter runs one model for every tier |
+| `model_tier` needs a tier map on `claude-cli` | The tier reaches the model port; `AAG_MODEL=claude-cli:small=haiku,large=sonnet` maps tiers to models, and `claude-cli:sonnet` (or no setting) runs one model for every tier. `codex-cli` ignores the tier |
 | A process exit during `Execute` | The action may have run with no result recorded. The row stays claimed and pending, and `ExpireDue` fails it as interrupted once the grace passes; check the subject. Shutdown waits `gate.ExecuteTimeout` plus 10 s for running approvals |
 | No rate limit on the people API | A person token can call the approve and list endpoints as fast as the server answers |

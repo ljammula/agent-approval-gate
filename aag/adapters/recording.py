@@ -84,6 +84,7 @@ def live_model(setting: str) -> tuple[Model, ClaudeRecorder | FixedModelUsage]:
     kind, rest = refuse_unless_cli(setting)
     if kind == "claude-cli":
         recorder = ClaudeRecorder()
-        return claude_cli.ClaudeCli(rest or claude_cli.DEFAULT_MODEL, runner=recorder.run), recorder
+        model, tiers = claude_cli.parse_setting(rest)
+        return claude_cli.ClaudeCli(model, tiers=tiers, runner=recorder.run), recorder
     name = rest or codex_cli.DEFAULT_MODEL
     return codex_cli.CodexCli(name), FixedModelUsage(f"codex-cli:{name}")

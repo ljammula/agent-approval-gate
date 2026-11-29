@@ -1,5 +1,5 @@
 name: ticket_triage
-version: 2
+version: 3
 owns: [needs_person, refund_request]
 output: proposal
 model_tier: small
@@ -24,6 +24,13 @@ chain:
   match:
     reason_code: ticket.claim_code
     amount_cents: ticket.requested_cents
+# A draft is checked against the facts by a critic and redrafted once; a refund near the limit is decided
+# by three equal answers; the task has a token cap and each model step has its tier.
+reflect: {max_revisions: 1}
+vote: {n: 3, agree: 3, when: {path: ticket.requested_cents, at_least: 4000}}
+budget:
+  task_tokens: 15000
+  tiers: {extract: small, decide: large, evaluate: small, optimize: large}
 kinds: [refund, escalate_to_human]
 kind_args:
   refund: [amount_cents, reason_code]

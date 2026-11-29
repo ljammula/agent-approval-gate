@@ -93,6 +93,58 @@ class Chain(BaseModel):
     match: dict[str, str] = Field(default_factory=dict)  # claim field -> dotted path into the gathered values
 
 
+MODEL_STEPS = ("extract", "decide", "evaluate", "optimize")  # the steps that call the model
+
+
+class Reflect(BaseModel):
+    """Reflection: a critic checks the draft against the facts; one revision, then a person."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    max_revisions: Literal[1] = 1
+
+
+class VoteWhen(BaseModel):
+    """Vote only when the value at `path` in the gathered values is at least `at_least`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    path: str
+    at_least: int
+
+
+class Vote(BaseModel):
+    """Voting: `n` decide calls at once; the decision stands only when `agree` of them are the same."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    n: int = Field(ge=2, le=9)
+    agree: int = Field(ge=1)
+    when: VoteWhen | None = None  # None: every task votes
+
+    @model_validator(mode="after")
+    def _agree_fits(self) -> Vote:
+        if self.agree > self.n:
+            raise ValueError("agree is above n: no vote could pass")
+        return self
+
+
+class Budget(BaseModel):
+    """Resource awareness: a token cap for the task, and a model tier per step."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    task_tokens: int = Field(gt=0)
+    tiers: dict[str, str] = Field(default_factory=dict)  # model step -> tier; `model_tier` is the default
+
+    @model_validator(mode="after")
+    def _known_steps(self) -> Budget:
+        unknown = sorted(set(self.tiers) - set(MODEL_STEPS))
+        if unknown:
+            raise ValueError(f"tiers names steps that call no model: {unknown}; known: {list(MODEL_STEPS)}")
+        return self
+
+
 class Limits(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -122,6 +174,9 @@ class Spec(BaseModel):
     gather_mode: Literal["sequential", "parallel"] = "sequential"
     memory: Literal["none", "ledger"] = "none"
     chain: Chain | None = None
+    reflect: Reflect | None = None
+    vote: Vote | None = None
+    budget: Budget | None = None
     limits: Limits = Field(default_factory=Limits)
     # Filled by the loader from the playbook files; never written in the YAML.
     playbook_text: dict[str, str] = Field(default_factory=dict, exclude=True)

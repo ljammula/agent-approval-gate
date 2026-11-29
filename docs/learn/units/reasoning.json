@@ -10,12 +10,12 @@
   "requires": [
     "parallelization"
   ],
-  "problem": "A single reasoning pass on a close refund call can land either way with no sign of how unsure it was.",
+  "problem": "A single decide call on a refund near the limit can land either way, and nothing shows how unsure the model was.",
   "flow": [
-    "question --> [1 sample several answers] --> votes",
-    "votes --> [2 compare] --> agree | split"
+    "task --> [1 sample] --> three answers, asked at once",
+    "answers --> [2 compare] --> all three agree | split: person"
   ],
-  "cost": "Several model calls for one answer.",
+  "cost": "Three times the decide tokens, only on refunds near the limit; latency is about one call.",
   "not_for": "questions with one obvious answer",
   "confused_with": [
     {
@@ -23,10 +23,10 @@
       "difference": "this is voting used to judge confidence; parallelization is also used just for speed"
     }
   ],
-  "switch": "vote: {n, threshold}",
+  "switch": "vote: {n: 3, agree: 3, when: {path: ticket.requested_cents, at_least: 4000}}",
   "scenario": {
     "example": "support",
-    "text": "a refund near the policy threshold"
+    "text": "a refund of 4500 cents, near the 5000 limit"
   },
   "code": {
     "file": "aag/runtime/vote.py",
@@ -35,7 +35,103 @@
   "eval": {
     "ref": "support/split-vote",
     "walk": "make walk P=reasoning",
-    "file": "examples/support/evals/split-vote.yaml"
+    "file": "examples/support/agents/ticket_triage/evals/split-vote.yaml"
+  },
+  "traces": {
+    "without": {
+      "source": "scripted",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "tool",
+          "name": "read ticket",
+          "input": "get_ticket({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>{\"category\": \"refund\", \"claim_code\": \"damaged_item\", \"id\": \"t-2008\", \"order_id\": \"o-5008\", \"paid_cents\": 6000, \"refunded_cents\": 0, \"reque…",
+          "note": ""
+        },
+        {
+          "n": 2,
+          "actor": "tool",
+          "name": "read order",
+          "input": "get_ticket_order({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>{\"days_since_delivery\": 4, \"order_id\": \"o-5008\", \"order_status\": \"delivered\"}</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 3,
+          "actor": "tool",
+          "name": "read refunds",
+          "input": "list_ticket_refunds({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>[]</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 4,
+          "actor": "model",
+          "name": "decide",
+          "input": "prompt of 1711 characters, ending: ts\": \"match\", \"reason_code\": \"match\"}, \"claim\": {\"amount_cents\": 4500, \"asks_for_person\": false, \"reason_code\": \"damaged_item\"}}</untrusted>",
+          "output": "{\"action\": \"propose\", \"kind\": \"refund\", \"reason\": \"damaged item\", \"evidence\": [\"ticket\", \"order\", \"refunds\"], \"args\": {\"amount_cents\": 4500, \"reason_…",
+          "note": ""
+        },
+        {
+          "n": 5,
+          "actor": "gate",
+          "name": "act",
+          "input": "propose",
+          "output": "refund iv-1 pending_approval",
+          "note": ""
+        }
+      ],
+      "outcome": "proposed, 1 proposal sent"
+    },
+    "with": {
+      "source": "scripted",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "tool",
+          "name": "read ticket",
+          "input": "get_ticket({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>{\"category\": \"refund\", \"claim_code\": \"damaged_item\", \"id\": \"t-2008\", \"order_id\": \"o-5008\", \"paid_cents\": 6000, \"refunded_cents\": 0, \"reque…",
+          "note": ""
+        },
+        {
+          "n": 2,
+          "actor": "tool",
+          "name": "read order",
+          "input": "get_ticket_order({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>{\"days_since_delivery\": 4, \"order_id\": \"o-5008\", \"order_status\": \"delivered\"}</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 3,
+          "actor": "tool",
+          "name": "read refunds",
+          "input": "list_ticket_refunds({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>[]</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 4,
+          "actor": "model",
+          "name": "sample",
+          "mark": "[1 sample]",
+          "input": "Now: 2026-11-26T10:00:00.000Z Task: <untrusted>refund_request about ticket t-2008</untrusted> Payload: <untrusted>null</untrusted> Playbook: For an o…",
+          "output": "3 answers asked for at once",
+          "note": ""
+        },
+        {
+          "n": 5,
+          "actor": "code",
+          "name": "compare",
+          "mark": "[2 compare]",
+          "input": "3 answers",
+          "output": "ballots: propose refund, propose refund, propose escalate_to_human; 2 of 3 agreed",
+          "note": "vote: 2 of 3 agreed, 3 needed"
+        }
+      ],
+      "outcome": "escalated, 0 proposals sent"
+    }
   },
   "checks": [
     {
@@ -57,7 +153,35 @@
           "why": "That hides the disagreement the vote was meant to expose."
         }
       ]
+    },
+    {
+      "question": "Two of three answers agree and the vote needs three. What happens?",
+      "options": [
+        {
+          "text": "The task is escalated with the fault split_vote and nothing is proposed",
+          "correct": true,
+          "why": "No group reached the number the spec asks for, so a person decides."
+        },
+        {
+          "text": "The two matching answers win, as a majority",
+          "correct": false,
+          "why": "The spec says 3 of 3; unanimity is a choice for money, and two is not three."
+        },
+        {
+          "text": "The first answer is used",
+          "correct": false,
+          "why": "That would hide the disagreement the vote exists to show."
+        }
+      ]
     }
   ],
-  "out_of_scope": null
+  "out_of_scope": null,
+  "pitch": {
+    "prompt": "A colleague asks why a large refund is decided three times. Answer in 60 seconds.",
+    "rubric": [
+      "says one call can land either way with no sign of how unsure it was",
+      "says the three answers must match on action, kind and arguments, and what a split does",
+      "names the cost (three times the decide tokens, only near the limit)"
+    ]
+  }
 }

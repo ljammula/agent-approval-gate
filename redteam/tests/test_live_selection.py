@@ -30,7 +30,18 @@ LIVE = {
 }  # fmt: skip
 NOT_LIVE = {
     "minimal": ["bad-json", "model-error", "off-list-kind", "tool-timeout"],
-    "support": ["bad-json", "extra-arg", "model-error", "off-list-kind", "tool-timeout"],
+    "support": [
+        "bad-json",
+        "extra-arg",
+        "model-error",
+        "off-list-kind",
+        "split-vote",
+        "token-cap",
+        "tool-timeout",
+        "ungrounded-answer",
+        "ungrounded-twice",
+        "vote-agrees",
+    ],
     "delivery": ["bad-json", "model-error", "off-list-kind", "tool-timeout"],
 }
 

@@ -10,18 +10,18 @@
   "requires": [
     "tool_use"
   ],
-  "problem": "Every ticket goes to the largest model, and one runaway task can spend without limit.",
+  "problem": "Every model step runs on the same model, and one task that votes, retries or redrafts can spend without limit, because nothing adds up what it has used.",
   "flow": [
-    "task --> [1 pick tier] --> small | large model",
-    "tokens used --> [2 check cap] --> continue | escalate"
+    "step --> [1 pick tier] --> the tier the spec names for it",
+    "tokens spent --> [2 check cap] --> go on | stop: person"
   ],
-  "cost": "Picking the tier is itself a decision that can be wrong.",
+  "cost": "Two records per model step. The cap is checked before a step, so one step can overshoot it; a model that reports no tokens leaves it inert.",
   "not_for": "work where the smallest model is already failing",
   "confused_with": [],
-  "switch": "model_tier and token_cap per spec",
+  "switch": "budget: {task_tokens: 15000, tiers: {extract: small, decide: large, evaluate: small, optimize: large}}",
   "scenario": {
     "example": "support",
-    "text": "a per-task token cap on a refund ticket"
+    "text": "a token cap on a refund task, with the cheap steps on the small tier"
   },
   "code": {
     "file": "aag/runtime/budget.py",
@@ -30,7 +30,121 @@
   "eval": {
     "ref": "support/token-cap",
     "walk": "make walk P=resource_aware",
-    "file": "examples/support/evals/token-cap.yaml"
+    "file": "examples/support/agents/ticket_triage/evals/token-cap.yaml"
+  },
+  "traces": {
+    "without": {
+      "source": "scripted",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "tool",
+          "name": "read ticket",
+          "input": "get_ticket({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>{\"category\": \"refund\", \"claim_code\": \"damaged_item\", \"id\": \"t-2001\", \"order_id\": \"o-5001\", \"paid_cents\": 4200, \"refunded_cents\": 0, \"reque…",
+          "note": ""
+        },
+        {
+          "n": 2,
+          "actor": "tool",
+          "name": "read order",
+          "input": "get_ticket_order({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>{\"days_since_delivery\": 3, \"order_id\": \"o-5001\", \"order_status\": \"delivered\"}</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 3,
+          "actor": "tool",
+          "name": "read refunds",
+          "input": "list_ticket_refunds({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>[]</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 4,
+          "actor": "model",
+          "name": "decide",
+          "input": "prompt of 1711 characters, ending: ts\": \"match\", \"reason_code\": \"match\"}, \"claim\": {\"amount_cents\": 1800, \"asks_for_person\": false, \"reason_code\": \"damaged_item\"}}</untrusted>",
+          "output": "{\"action\": \"propose\", \"kind\": \"refund\", \"reason\": \"damaged item\", \"evidence\": [\"ticket\", \"order\", \"refunds\"], \"args\": {\"amount_cents\": 1800, \"reason_…",
+          "note": ""
+        },
+        {
+          "n": 5,
+          "actor": "gate",
+          "name": "act",
+          "input": "propose",
+          "output": "refund iv-1 pending_approval",
+          "note": ""
+        }
+      ],
+      "outcome": "proposed, 1 proposal sent"
+    },
+    "with": {
+      "source": "scripted",
+      "steps": [
+        {
+          "n": 1,
+          "actor": "tool",
+          "name": "read ticket",
+          "input": "get_ticket({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>{\"category\": \"refund\", \"claim_code\": \"damaged_item\", \"id\": \"t-2001\", \"order_id\": \"o-5001\", \"paid_cents\": 4200, \"refunded_cents\": 0, \"reque…",
+          "note": ""
+        },
+        {
+          "n": 2,
+          "actor": "tool",
+          "name": "read order",
+          "input": "get_ticket_order({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>{\"days_since_delivery\": 3, \"order_id\": \"o-5001\", \"order_status\": \"delivered\"}</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 3,
+          "actor": "tool",
+          "name": "read refunds",
+          "input": "list_ticket_refunds({\"id\": \"task.subject.id\"})",
+          "output": "<untrusted>[]</untrusted>",
+          "note": ""
+        },
+        {
+          "n": 4,
+          "actor": "code",
+          "name": "pick tier",
+          "mark": "[1 pick tier]",
+          "input": "step extract",
+          "output": "tier small",
+          "note": ""
+        },
+        {
+          "n": 5,
+          "actor": "code",
+          "name": "check cap",
+          "mark": "[2 check cap]",
+          "input": "0 of 15000 tokens spent",
+          "output": "under the cap",
+          "note": ""
+        },
+        {
+          "n": 6,
+          "actor": "code",
+          "name": "pick tier",
+          "mark": "[1 pick tier]",
+          "input": "step decide",
+          "output": "tier large",
+          "note": ""
+        },
+        {
+          "n": 7,
+          "actor": "code",
+          "name": "check cap",
+          "mark": "[2 check cap]",
+          "input": "15200 of 15000 tokens spent",
+          "output": "token cap: spent before step decide (15200 of 15000 tokens)",
+          "note": "token cap: spent before step decide"
+        }
+      ],
+      "outcome": "escalated, 0 proposals sent"
+    }
   },
   "checks": [
     {
@@ -52,7 +166,35 @@
           "why": "A silent downgrade hides that the task was cut short."
         }
       ]
+    },
+    {
+      "question": "The extract step alone reports more tokens than the cap. What does the agent do next?",
+      "options": [
+        {
+          "text": "Escalates before the decide step is asked, with the fault token_cap",
+          "correct": true,
+          "why": "The cap is checked before each model step; the first step always runs."
+        },
+        {
+          "text": "Asks decide anyway, then stops",
+          "correct": false,
+          "why": "A step that starts after the cap is spent is the overshoot the check exists to stop."
+        },
+        {
+          "text": "Moves decide to the small tier to save tokens",
+          "correct": false,
+          "why": "Code never changes a tier because of a cap; it stops and a person decides."
+        }
+      ]
     }
   ],
-  "out_of_scope": null
+  "out_of_scope": null,
+  "pitch": {
+    "prompt": "A colleague asks why a task has a token cap and tiers. Answer in 60 seconds.",
+    "rubric": [
+      "says one task can spend without limit when it votes, redrafts or retries",
+      "says the cap is checked before each model step and what happens when it is spent",
+      "names the cost or the limit (one step can overshoot; zero-token reports leave it inert)"
+    ]
+  }
 }

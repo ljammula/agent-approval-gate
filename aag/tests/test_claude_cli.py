@@ -6,7 +6,13 @@ import json
 
 import pytest
 
-from aag.adapters.claude_cli import ClaudeCli, RunOutput, subprocess_runner
+from aag.adapters.claude_cli import (
+    DEFAULT_MODEL,
+    ClaudeCli,
+    RunOutput,
+    parse_setting,
+    subprocess_runner,
+)
 from aag.ports.model import ModelError, ModelRefused, ModelRequest
 
 REQUEST = ModelRequest(
@@ -119,3 +125,30 @@ async def test_no_schema_means_no_json_schema_flag() -> None:
     runner = Recorder(RunOutput(0, envelope(), ""))
     await ClaudeCli("sonnet", runner=runner, environ={}).complete(request)
     assert "--json-schema" not in runner.calls[0][0]
+
+
+def test_a_tier_setting_maps_each_tier_to_a_model_and_a_plain_one_is_one_model() -> None:
+    assert parse_setting("small=haiku,large=sonnet") == (DEFAULT_MODEL, {"small": "haiku", "large": "sonnet"})
+    assert parse_setting("opus") == ("opus", {}) and parse_setting("") == (DEFAULT_MODEL, {})
+    with pytest.raises(ValueError, match="<tier>=<model>"):
+        parse_setting("small=,large=sonnet")
+
+
+async def test_the_request_tier_picks_the_model() -> None:
+    runner = Recorder(RunOutput(0, envelope(), ""))
+    cli = ClaudeCli("sonnet", tiers={"small": "haiku"}, runner=runner, environ={})
+    small = await cli.complete(REQUEST)
+    large = await cli.complete(ModelRequest(system="s", prompt="p", schema=None, tier="large", step="decide"))
+    models = [argv[argv.index("--model") + 1] for argv, *_ in runner.calls]
+    assert models == ["haiku", "sonnet"]  # a tier the map lacks runs on the default
+    assert (small.model, large.model) == ("claude-cli:haiku", "claude-cli:sonnet")
+
+
+async def test_the_reply_counts_every_input_token_the_call_used_cache_included() -> None:
+    usage = {
+        "input_tokens": 2, "cache_creation_input_tokens": 1086, "cache_read_input_tokens": 40,
+        "output_tokens": 51,
+    }  # fmt: skip
+    runner = Recorder(RunOutput(0, envelope(usage=usage), ""))
+    reply = await ClaudeCli("sonnet", runner=runner, environ={}).complete(REQUEST)
+    assert (reply.input_tokens, reply.output_tokens) == (1128, 51)

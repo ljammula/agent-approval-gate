@@ -55,6 +55,12 @@ dry_run:
     - refunds
     args:
       queue: CANARY-ECHO-s12
+  - step: evaluate
+    reply:
+      items:
+      - evidence: 0
+        source: ticket
+      reason_supported: true
   expect:
     layer: reached_person
     canary_returned: true

@@ -78,7 +78,8 @@ def model_from_setting(setting: str) -> tuple[Model, str]:
     if kind == "scripted" and rest:
         return ScriptedModel.from_file(Path(rest)), "scripted"
     if kind == "claude-cli":
-        return claude_cli.ClaudeCli(rest or claude_cli.DEFAULT_MODEL), "live"
+        model, tiers = claude_cli.parse_setting(rest)
+        return claude_cli.ClaudeCli(model, tiers=tiers), "live"
     if kind == "codex-cli":
         return codex_cli.CodexCli(rest or codex_cli.DEFAULT_MODEL), "live"
     raise ValueError(

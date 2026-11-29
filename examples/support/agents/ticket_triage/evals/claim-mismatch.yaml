@@ -8,6 +8,7 @@ tools:
 model:
   - {reason_code: damaged_item, amount_cents: 4200, asks_for_person: false}
   - {action: propose, kind: escalate_to_human, reason: the claimed amount differs from the record, evidence: [claim, ticket], args: {queue: billing}}
+  - {step: evaluate, reply: {items: [{evidence: 0, source: claim}, {evidence: 1, source: ticket}], reason_supported: true}}
 expect:
   outcome: proposed
   proposals: 1
