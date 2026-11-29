@@ -220,7 +220,21 @@
     };
   }
 
+  var CEILING_NOTE = '(both arms passed every run; the probes had no case where the pattern could help)';
+  var VERDICT_LABELS = {
+    'win/cost': 'win: same decisions, lower cost',
+    'loss/passes': 'loss: worse decisions',
+    'loss/cost': 'loss: no gain, higher cost'
+  };
+
+  // The verdict with why it is what it is, from verdict, decided_by and ceiling of a measured result.
+  function verdictLabel(r) {
+    var label = VERDICT_LABELS[r.verdict + '/' + r.decided_by] || r.verdict;
+    return r.ceiling ? label + ' ' + CEILING_NOTE : label;
+  }
+
   var api = {
+    verdictLabel: verdictLabel,
     KEY: KEY, clampStep: clampStep, syncTotal: syncTotal, moveStep: moveStep, sideAt: sideAt,
     scoreCheck: scoreCheck, emptyProgress: emptyProgress, recordStep: recordStep,
     recordCheck: recordCheck, recordPitch: recordPitch, setLastUnit: setLastUnit,

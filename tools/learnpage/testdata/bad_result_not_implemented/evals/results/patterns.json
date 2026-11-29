@@ -6,6 +6,8 @@
     "better": "higher",
     "n": 5,
     "verdict": "win",
+    "decided_by": "passes",
+    "ceiling": false,
     "cost_with": null,
     "cost_without": 0.1,
     "p95_with_ms": 1000,

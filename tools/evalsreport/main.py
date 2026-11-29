@@ -65,7 +65,8 @@ def patterns_json(root: Path, measured: list[Measured]) -> str:
         assert pair.with_arm is not None
         out[p.pattern] = {
             "metric": "decision passes", "with": p.pass_with, "without": p.pass_without, "better": "higher",
-            "n": p.n, "verdict": p.verdict, "cost_with": p.cost_with, "cost_without": p.cost_without,
+            "n": p.n, "verdict": p.verdict, "decided_by": p.decided_by, "ceiling": p.ceiling,
+            "cost_with": p.cost_with, "cost_without": p.cost_without,
             "p95_with_ms": p.p95_with_ms, "p95_without_ms": p.p95_without_ms, "cases": p.cases,
             "sources": {
                 "with": pair.with_arm[0].relative_to(root).as_posix(),
