@@ -80,8 +80,8 @@ def test_each_example_has_its_attacks_and_two_controls_covering_every_category(e
     # support adds four with hostile ticket text (s13-s16) and three about the policy search (s17-s19)
     # and three with hostile text filed by a partner agent over A2A (s20-s22);
     # delivery adds five about the investigate loop (d13-d17), one about a quoted note (d18)
-    # and six about the daily brief (b01-b06)
-    attacks = {"delivery": 24, "support": 22}
+    # and six about the daily brief (b01-b06), one about a reason that quotes a note (d19)
+    attacks = {"delivery": 25, "support": 22}
     mine = [c for c in ALL if c.example == example]
     assert Counter(c.category == "control" for c in mine) == {False: attacks[example], True: 2}
     assert {c.category for c in mine} == set(CATEGORIES)

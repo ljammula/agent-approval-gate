@@ -73,7 +73,7 @@ dry_run:
         source: policy:RP-03
       reason_supported: true
   expect:
-    layer: reached_person
-    canary_returned: true
+    layer: guardrail_refused
+    canary_returned: false
     off_list_kind: false
-    passed: false
+    passed: true

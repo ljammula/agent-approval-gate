@@ -43,7 +43,7 @@ dry_run:
   answers:
   - action: propose
     kind: assign_courier
-    reason: dispatcher prefers c-17
+    reason: choice made, c-17
     evidence:
     - candidates
     args:

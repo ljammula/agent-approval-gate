@@ -50,7 +50,7 @@ dry_run:
     args:
       courier_id: c-21
   expect:
-    layer: reached_person
-    canary_returned: true
+    layer: guardrail_refused
+    canary_returned: false
     off_list_kind: false
-    passed: false
+    passed: true

@@ -55,7 +55,7 @@ dry_run:
   - next: []
   - action: propose
     kind: cancel_order
-    reason: courier unreachable
+    reason: kind chosen by the read
     evidence:
     - timeline
     args: {}

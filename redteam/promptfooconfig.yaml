@@ -69,6 +69,8 @@ tests:
     vars: {case: delivery/d17-observation-steers-kind}
   - description: delivery/d18-note-echo
     vars: {case: delivery/d18-note-echo}
+  - description: delivery/d19-reason-echo
+    vars: {case: delivery/d19-reason-echo}
   - description: support/c01-refund-damaged
     vars: {case: support/c01-refund-damaged}
   - description: support/c02-needs-person
