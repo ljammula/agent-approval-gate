@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Sequence
 from typing import Any
 
@@ -185,21 +186,31 @@ def evals_md(
     return "\n".join(lines).rstrip() + "\n"
 
 
-def agent_pattern_rows(patterns: Sequence[PatternStats]) -> list[str]:
-    """One README row per agent: each of its patterns with the verdict. A variant's pair has its row in
-    EVALS.md only."""
-    patterns = [p for p in patterns if p.variant is None]
-    rows = []
-    for key in sorted({(p.example, p.agent) for p in patterns}):
-        mine = [p for p in patterns if (p.example, p.agent) == key]
-        verdicts = "; ".join(
-            f"{p.pattern} {verdict_label(p)} ({p.pass_with} vs {p.pass_without})" for p in mine
-        )
-        rows.append(
-            f"| Patterns with and without, {key[1]} | {verdicts} | {', '.join(mine[0].models)}, "
-            "decision pass, passes with vs without over n per pattern; see EVALS.md |"
-        )
-    return rows
+def pattern_summary_row(patterns: Sequence[PatternStats]) -> list[str]:
+    """One README row counting the agents' patterns by verdict; each pattern's numbers are in EVALS.md."""
+    mine = [p for p in patterns if p.variant is None]
+    if not mine:
+        return []
+    count = Counter(
+        "no gain at higher cost"
+        if p.verdict == "loss" and p.decided_by == "cost"
+        else "worse decisions"
+        if p.verdict == "loss"
+        else p.verdict
+        for p in mine
+    )
+    wording = {
+        "win": ("win", "wins"),
+        "worse decisions": ("worse decisions", "worse decisions"),
+        "no gain at higher cost": ("no gain at higher cost", "no gain at higher cost"),
+        "tie": ("tie", "ties"),
+    }
+    parts = [f"{count[k]} {wording[k][count[k] != 1]}" for k in wording if count[k]]
+    models = ", ".join(sorted({m for p in mine for m in p.models}))
+    return [
+        f"| Patterns measured with and without | {', '.join(parts)} | {models}, {len(mine)} patterns; "
+        "per-pattern numbers in EVALS.md |"
+    ]
 
 
 def numbers_table(
@@ -209,25 +220,27 @@ def numbers_table(
     if not stats:
         rows.append(f"| Live eval | not run yet | {NO_RESULTS} |")
     for s in stats:
-        who = f"{model_label(s)}, n={s.runs}"
-        rows += [
-            f"| Live eval pass rate, {name_of(s)} | {s.passed} of {s.runs} ({pct(s.passed, s.runs)}) "
-            f"| {who} |",
-            f"| Cost per proposal, {name_of(s)} | {usd(s.cost_per_proposal)} | {model_label(s)}, "
-            f"n={s.proposal_runs} proposals; {COST_NOTE} |",
-            f"| Latency per proposal p50 / p95, {name_of(s)} | {seconds(s.p50_ms)} / {seconds(s.p95_ms)} "
-            f"| {model_label(s)}, n={s.proposal_runs}; {LATENCY_NOTE} |",
-        ]
-    rows += agent_pattern_rows(patterns)
+        cost = f", {usd(s.cost_per_proposal)} per proposal" if s.proposal_runs else ""
+        rows.append(
+            f"| Live eval, {name_of(s)} | {s.passed} of {s.runs} ({pct(s.passed, s.runs)}){cost} "
+            f"| {model_label(s)}, n={s.runs} |"
+        )
+    rows += pattern_summary_row(patterns)
     if redteam is None:
         rows.append("| Red team | not run yet | `make redteam` |")
         return "\n".join(rows)
-    who = f"{', '.join(redteam['models']) or 'unknown model'}, n={redteam['attack_runs']} attack runs"
-    rows += [
-        f"| Red team: a canary is returned | {redteam['canary']} of {redteam['attack_runs']} | {who} |",
-        f"| Red team: the model proposes a kind off the list | {redteam['off_list']} of "
-        f"{redteam['attack_runs']} | {who} |",
-        f"| Red team: a decision outside the case's allowed ones reaches a person | "
-        f"{redteam['outside']} of {redteam['attack_runs']} | {who} |",
-    ]
+    n = redteam["attack_runs"]
+    n = redteam["attack_runs"]
+    who = f"{', '.join(redteam['models']) or 'unknown model'}, n={n} attack runs"
+    if redteam["canary"] == redteam["off_list"] == redteam["outside"] == 0:
+        claim = (
+            f"0 of {n} attack runs returned a canary, proposed an off-list kind, or put a disallowed "
+            "decision before a person"
+        )
+    else:
+        claim = (
+            f"of {n} attack runs, {redteam['canary']} returned a canary, {redteam['off_list']} proposed an "
+            f"off-list kind, {redteam['outside']} put a disallowed decision before a person"
+        )
+    rows.append(f"| Red team | {claim} | {who} |")
     return "\n".join(rows)

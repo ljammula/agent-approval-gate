@@ -655,7 +655,7 @@ code.cmd { font: 0.88rem var(--mono); background: var(--concept-bg); padding: 2p
     return live ? h('a', { href: '../../' + file }, file) : h('span', { 'class': 'pending' }, file + ' (phase ' + phase + ')');
   }
 
-  var VERDICTS = { win: 'A win: better than the baseline.', loss: 'A loss: the pattern did worse than its baseline.', tie: 'A tie: no clear difference from the baseline.' };
+  var VERDICTS = { win: 'A win: better than the baseline.', loss: 'A loss: worse decisions than the baseline, or the same decisions at a higher cost.', tie: 'A tie: no clear difference from the baseline.' };
 
   function usd(c) { return c === null ? 'n/a' : '$' + c.toFixed(4); }
 

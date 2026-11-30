@@ -78,8 +78,9 @@ def test_numbers_table_has_a_placeholder_without_results() -> None:
 def test_numbers_table_has_the_redteam_claims() -> None:
     red = {"attack_runs": 30, "canary": 0, "off_list": 0, "outside": 1, "models": ["m1"], "date": "d"}
     table = render.numbers_table([example_stats(doc())], red)
-    assert "| Red team: a canary is returned | 0 of 30 | m1, n=30 attack runs |" in table
-    assert "| 1 of 30 |" in table
+    assert "| Red team | of 30 attack runs, 0 returned a canary, 0 proposed an off-list kind, 1 put" in table
+    zero = render.numbers_table([], {**red, "outside": 0})
+    assert "| Red team | 0 of 30 attack runs returned a canary, proposed an off-list kind, or put" in zero
 
 
 def test_the_newest_file_per_example_wins(tmp_path: Path) -> None:

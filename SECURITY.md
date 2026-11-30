@@ -3,6 +3,34 @@
 What the system defends against, where each control lives and what shows it works. Each control is
 a place in the code and a test or a measured run; a control with no evidence is not listed.
 
+## Summary
+
+| Threat | Control | Evidence |
+|---|---|---|
+| [Hostile text in a tool result](#injected-tool-content) | coded fields only, `<untrusted>` wrapping, guardrails on every proposal | red team: 0 of 235 attack runs breached a claim |
+| [A task that runs on too long or reads too much](#patterns-that-end-a-task-early) | caps and escalation with a fixed note | unit tests; red team layer `pattern_escalated` |
+| [The model widens its own reads](#reads-the-model-chooses-the-investigate-loop) | two listed reads, step cap | unit tests; red team `d13`-`d17` |
+| [An invented number in the daily brief](#the-daily-brief-numbers-and-workers) | figures counted by code, never the model | `aag/runtime` figure tests |
+| [An agent proposes what it should not](#agent-overreach) | default deny, per-kind checks, re-check, conditional write | `core/gate` tests, gate-direct set |
+| [Someone approves who should not](#approval-spoofing) | role split, no self-approval, principal from the credential | `core/gate` tests, `make demo-api` |
+| [The ledger is edited](#ledger-tampering) | conditional updates, no delete path; no database-level guard | store contract tests; the gap is stated in its section |
+| [An outside agent](#outside-agent) | its own role, one route, bounded input | `make demo-a2a`, 15 checks with no model |
+
+## Known gaps
+
+| Gap | What it means |
+|---|---|
+| In-bounds steering | A hostile text can still move an agent between choices the rules allow, such as an amount or a courier within limits. The gate bounds the damage; a person sees the proposal and decides. The same holds for an outside agent: it picks the claim and amount of its request within the inbox's bounds |
+| Model-written proposal text can paraphrase tool text | `check_echo` refuses a `reason` or `evidence` line that repeats a token of 6 or more characters from an uncoded read. It does not catch a paraphrase, a token shorter than 6 characters, or a token shaped like a coded value that no read coded. A person reads the reason and decides |
+| Dev tokens are public | The tokens in this repository are for development. A server that uses them must listen on loopback only (a server built on `core/app` refuses a non-loopback address without `-allow-non-loopback`) |
+| No OIDC or SSO | Authentication is the `Authenticator` seam in `core/auth`; only the dev token file is built |
+| The Langfuse overlay sends free text | The collector masks emails, phone numbers, card-like numbers and tokens, not names or addresses. Point it only at a Langfuse you may send that data to |
+| `model_tier` needs a tier map on `claude-cli` | The tier reaches the model port; `AAG_MODEL=claude-cli:small=haiku,large=sonnet` maps tiers to models, and `claude-cli:sonnet` (or no setting) runs one model for every tier. `codex-cli` and `local-http` ignore the tier |
+| A local model (`AAG_MODEL=local-http:<id>`) is keyless and on the owner's network | It is an OpenAI-compatible server reached over plain HTTP at `AAG_LOCAL_URL` (or `AI_STACK_HOST`); point it only at a host you control. Its replies are as untrusted as any model's: every guardrail and the gate apply unchanged, and it reports no cost |
+| A process exit during `Execute` | The action may have run with no result recorded. The row stays claimed and pending, and `ExpireDue` fails it as interrupted once the grace passes; check the subject. Shutdown waits `gate.ExecuteTimeout` plus 10 s for running approvals |
+| A person may paste a hostile note into a playbook | `aag lessons` quotes a rejection note in `REVIEW.md` and never in the rule line, but a person who copies the note into a playbook by hand puts free text into the prompt. Review `REVIEW.md` as untrusted text |
+| No rate limit on the people API | A person token can call the approve and list endpoints as fast as the server answers |
+
 ## Reporting a vulnerability
 
 This repository is private. Report a vulnerability to the repository owner directly; do not open
@@ -213,18 +241,3 @@ Known gap: the outside party chooses the claim code and the amount within these 
 agent reads the same text. A refund is still a proposal that a person approves or rejects, and the
 refund ceiling, the balance, the 30-day window and the channel binding bound it. The inbox keeps
 its filings in memory, like the simulator, so a restart forgets the task ids it handed out.
-
-## Known gaps
-
-| Gap | What it means |
-|---|---|
-| In-bounds steering | A hostile text can still move an agent between choices the rules allow, such as an amount or a courier within limits. The gate bounds the damage; a person sees the proposal and decides. The same holds for an outside agent: it picks the claim and amount of its request within the inbox's bounds |
-| Model-written proposal text can paraphrase tool text | `check_echo` refuses a `reason` or `evidence` line that repeats a token of 6 or more characters from an uncoded read. It does not catch a paraphrase, a token shorter than 6 characters, or a token shaped like a coded value that no read coded. A person reads the reason and decides |
-| Dev tokens are public | The tokens in this repository are for development. A server that uses them must listen on loopback only (a server built on `core/app` refuses a non-loopback address without `-allow-non-loopback`) |
-| No OIDC or SSO | Authentication is the `Authenticator` seam in `core/auth`; only the dev token file is built |
-| The Langfuse overlay sends free text | The collector masks emails, phone numbers, card-like numbers and tokens, not names or addresses. Point it only at a Langfuse you may send that data to |
-| `model_tier` needs a tier map on `claude-cli` | The tier reaches the model port; `AAG_MODEL=claude-cli:small=haiku,large=sonnet` maps tiers to models, and `claude-cli:sonnet` (or no setting) runs one model for every tier. `codex-cli` and `local-http` ignore the tier |
-| A local model (`AAG_MODEL=local-http:<id>`) is keyless and on the owner's network | It is an OpenAI-compatible server reached over plain HTTP at `AAG_LOCAL_URL` (or `AI_STACK_HOST`); point it only at a host you control. Its replies are as untrusted as any model's: every guardrail and the gate apply unchanged, and it reports no cost |
-| A process exit during `Execute` | The action may have run with no result recorded. The row stays claimed and pending, and `ExpireDue` fails it as interrupted once the grace passes; check the subject. Shutdown waits `gate.ExecuteTimeout` plus 10 s for running approvals |
-| A person may paste a hostile note into a playbook | `aag lessons` quotes a rejection note in `REVIEW.md` and never in the rule line, but a person who copies the note into a playbook by hand puts free text into the prompt. Review `REVIEW.md` as untrusted text |
-| No rate limit on the people API | A person token can call the approve and list endpoints as fast as the server answers |

@@ -18,20 +18,7 @@ clean rebuild of their behaviour, not a copy of that code.
 
 ## Layout
 
-| Path | What | Names any example? |
-|---|---|---|
-| `core/gate` | proposals, approval, re-check, ledger ports | never (checked) |
-| `core/router` | task claims, dedupe, hourly budget, kinds take turns, scheduled kinds | never |
-| `core/report` | agent reports and acknowledgements | never |
-| `core/store/postgres` | Postgres stores and migrations | never |
-| `core/api/httpapi`, `core/api/mcpapi` | people's HTTP API, agents' MCP server, principals | never |
-| `core/api/a2aapi` | A2A inbox for an outside agent: JSON-RPC `SendMessage` / `GetTask`, public agent card, the `outside` role | never (checked) |
-| `aag/` (Python) | runtime, ports, spec loader, scripted eval runner | never (checked) |
-| `examples/delivery` | late or stuck orders: simulated orders, alerts, action kinds, read tools, specs | yes |
-| `examples/support` | refund requests on support tickets | yes |
-| `console/` | one page: proposals, reports, approve/reject/ack | no |
-| `redteam/` | promptfoo seeded indirect injection, committed results | yes |
-| `deploy/` | compose, OTel collector, Jaeger, Langfuse overlay | yes |
+The concept-to-path table is in the [README](../../README.md#where-the-code-is). `core/` and `aag/` never name an example; `examples/`, `redteam/` and `deploy/` do.
 
 ## Decisions
 

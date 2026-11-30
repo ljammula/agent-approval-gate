@@ -197,7 +197,7 @@ def test_patterns_json_pairs_the_newest_files_and_joins_the_check(tmp_path: Path
     }
     text = want[root / "EVALS.md"]
     assert "## Patterns, with and without" in text and "| retrieval | support/triage |" in text
-    assert "Patterns with and without, triage" in want[root / "README.md"]
+    assert "| Patterns measured with and without | 1 win |" in want[root / "README.md"]
     assert "measures the cap only" in text and "in-memory fakes" in text
     for path, body in want.items():  # --check covers patterns.json: a hand edit is stale
         path.write_text(body)
