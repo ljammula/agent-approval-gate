@@ -58,7 +58,7 @@ demo-console: db-up  ## drive the console in headless Chrome against a live dev 
 	AAG_DATABASE_URL='$(DB_URL)' scripts/demo-console.sh; rc=$$?; $(MAKE) db-down; exit $$rc
 
 # console-show: three refund proposals wait, two on one partner order; the click script is printed (Ctrl-C stops it). CHECK=1 does the clicks over the API; SHOT=path.png writes a screenshot of the refusal.
-console-show: ## Presentation run: a refund is refused because the order changed after the proposal
+console-show: ## a person approves two refunds on one order in the console; the gate refuses the second
 	scripts/console-show.sh
 
 # demo-agent runs the dev agent against a live dev server and a throwaway database; the container goes either way.
