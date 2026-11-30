@@ -1,7 +1,7 @@
 // Screenshots the console after two partner refunds on one order, over the DevTools Protocol, with no
 // dependencies. Usage: node console-shot.mjs <base-url> <devtools-port> <person-token> <ticket-1> <ticket-2> <out.png>
 // It signs in as the person, approves ticket 1 (executed) and ticket 2 (refused: the order changed
-// after the proposal), then writes a 1280-wide PNG of the whole page.
+// after the proposal), then writes a 1280-wide PNG from the refused card to the end of the session list.
 import { writeFileSync } from 'node:fs';
 
 const [base, port, token, first, second, out] = process.argv.slice(2);
@@ -75,7 +75,14 @@ async function main() {
   const height = await evaluate(ws, 'Math.ceil(document.documentElement.scrollHeight)');
   await send(ws, 'Emulation.setDeviceMetricsOverride', { width: 1280, height, deviceScaleFactor: 1, mobile: false });
   await sleep(500);
-  const shot = await send(ws, 'Page.captureScreenshot', { format: 'png' });
+  // The clip runs from the refused card to the end of the session list, so the README image shows the
+  // refusal and both results without the cards above it.
+  const clip = await evaluate(ws, `(() => {
+    const top = ${card(second)}.getBoundingClientRect().top + window.scrollY;
+    const bottom = document.querySelector('[data-test="recent-list"]').getBoundingClientRect().bottom + window.scrollY;
+    return { x: 0, y: Math.max(0, top - 6), width: 1280, height: Math.ceil(bottom - top + 18), scale: 1 };
+  })()`);
+  const shot = await send(ws, 'Page.captureScreenshot', { format: 'png', clip });
   writeFileSync(out, Buffer.from(shot.data, 'base64'));
   ws.close();
   console.log('wrote ' + out);
