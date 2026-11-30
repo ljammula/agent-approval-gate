@@ -134,6 +134,8 @@ test('times are humanised against the now they are given', () => {
   assert.equal(L.expiresIn('2026-01-01T12:00:00Z', now), 'expired');
   assert.equal(L.expiresIn('2026-01-01T11:00:00Z', now), 'expired');
   assert.equal(L.expiresIn(null, now), '');
+  assert.equal(L.ago('2026-01-01T11:57:00Z', undefined), '');
+  assert.equal(L.expiresIn('2026-01-01T12:14:00Z', 'soon'), '');
 });
 
 test('an empty list says why in a sentence', () => {

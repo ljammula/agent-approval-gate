@@ -81,7 +81,7 @@
   // "3 min ago" for a past time; '' when the time does not parse. now is a Date or milliseconds.
   function ago(iso, now) {
     var t = Date.parse(iso);
-    if (isNaN(t)) { return ''; }
+    if (isNaN(t) || isNaN(Number(now))) { return ''; }
     var ms = Number(now) - t;
     return ms < 60000 ? 'just now' : span(ms) + ' ago';
   }
@@ -89,7 +89,7 @@
   // "expires in 14 min" before the time, "expired" from it on; '' when the time does not parse.
   function expiresIn(iso, now) {
     var t = Date.parse(iso);
-    if (isNaN(t)) { return ''; }
+    if (isNaN(t) || isNaN(Number(now))) { return ''; }
     var ms = t - Number(now);
     return ms <= 0 ? 'expired' : 'expires in ' + (ms < 60000 ? 'under 1 min' : span(ms));
   }
