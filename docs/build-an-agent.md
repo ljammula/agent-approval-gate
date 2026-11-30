@@ -23,10 +23,10 @@ Install from the repository URL, pinned to a commit (there is no package on PyPI
 dependencies = ["agent-approval-gate"]
 
 [tool.uv.sources]
-agent-approval-gate = { git = "ssh://git@github.com/ljammula/agent-approval-gate.git", rev = "<commit sha>" }
+agent-approval-gate = { git = "https://github.com/ljammula/agent-approval-gate.git", rev = "<commit sha>" }
 ```
 
-Use an SSH URL, or HTTPS with a token while the repository is private. Add the `otel` extra
+Pin `rev` to a commit. Add the `otel` extra
 (`agent-approval-gate[otel]`) only if you export traces over OTLP. For local work inside this
 repository, the minimal example uses an editable path source instead.
 
