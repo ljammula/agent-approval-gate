@@ -180,8 +180,10 @@ echo "encoding $out"
 	echo 'ffconcat version 1.0'
 	for n in title terminal console console2 readonly jaeger pattern a2a brief verdicts report closing; do cat "$tmp/frames/$n/concat.txt"; done
 } >"$tmp/all.txt"
-# The concat demuxer drops the last duration unless the last file is named again.
-grep '^file ' "$tmp/all.txt" | tail -n 1 >>"$tmp/all.txt"
+# The concat demuxer drops the last duration unless the last file is named again, and a bare repeat
+# is held for that file's full duration once more: repeat it for one frame first, then name it bare.
+last=$(grep '^file ' "$tmp/all.txt" | tail -n 1)
+printf '%s\nduration 0.0333\n%s\n' "$last" "$last" >>"$tmp/all.txt"
 mkdir -p "$(dirname "$out")"
 ffmpeg -y -loglevel error -f concat -safe 0 -i "$tmp/all.txt" -vf "fps=30,scale=1280:720,format=yuv420p" \
 	-c:v libx264 -pix_fmt yuv420p -crf 28 -movflags +faststart "$out"
