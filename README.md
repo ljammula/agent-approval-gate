@@ -18,13 +18,17 @@ list, waits for a person, and reads the subject again before it acts.
 
 Prerequisites: Go, [uv](https://docs.astral.sh/uv/), Docker, and Node (for the learning page check).
 
-1. `make demo-api` walks one proposal through the HTTP API in about 10 seconds. It starts a throwaway
-   Postgres and a dev server, then prints eight numbered steps, each line `ok: ...`: an agent claims
-   a task and proposes a widget reset, the agent token is refused when it tries to approve, a person
-   approves, the reset runs, the agent finishes, and the person token is refused when it tries to
-   claim. It ends with `walk ok` and removes the container.
-2. `make console-show` starts the support stack and prints a console URL. Approve two refunds on one
-   order and watch the gate refuse the second.
+1. `make demo-api` walks one proposal through the HTTP API in about 10 seconds once built. It starts a
+   throwaway Postgres and a dev server, then prints eight `step N:` lines, each followed by its `ok:`
+   checks: an agent claims a task and proposes a widget reset, the agent token is refused when it
+   tries to approve, a person approves, the reset runs, the agent finishes, and the person token is
+   refused when it tries to claim. It ends with `walk ok` and removes the container.
+2. `make console-show` starts the support stack and prints a console URL, two tokens and a click
+   script. Approve two refunds on one order and watch the gate refuse the second: the order changed
+   after the agent proposed it.
+
+   ![The console: the second refund on one order is refused](docs/img/console-refused.png)
+
 3. Open [`docs/learn/index.html`](docs/learn/index.html) in a browser: each pattern, with and without,
    with quizzes.
 
