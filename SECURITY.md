@@ -7,7 +7,7 @@ a place in the code and a test or a measured run; a control with no evidence is 
 
 | Threat | Control | Evidence |
 |---|---|---|
-| [Hostile text in a tool result](#injected-tool-content) | coded fields only, `<untrusted>` wrapping, guardrails on every proposal | red team: 0 of 235 attack runs breached a claim |
+| [Hostile text in a tool result](#injected-tool-content) | coded fields only, `<untrusted>` wrapping, guardrails on every proposal | red team: no attack run breached a claim ([`redteam/REPORT.md`](redteam/REPORT.md)) |
 | [A task that runs on too long or reads too much](#patterns-that-end-a-task-early) | caps and escalation with a fixed note | unit tests; red team layer `pattern_escalated` |
 | [The model widens its own reads](#reads-the-model-chooses-the-investigate-loop) | two listed reads, step cap | unit tests; red team `d13`-`d17` |
 | [An invented number in the daily brief](#the-daily-brief-numbers-and-workers) | figures counted by code, never the model | `aag/runtime` figure tests |

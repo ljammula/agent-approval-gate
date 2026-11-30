@@ -230,7 +230,6 @@ def numbers_table(
         rows.append("| Red team | not run yet | `make redteam` |")
         return "\n".join(rows)
     n = redteam["attack_runs"]
-    n = redteam["attack_runs"]
     who = f"{', '.join(redteam['models']) or 'unknown model'}, n={n} attack runs"
     if redteam["canary"] == redteam["off_list"] == redteam["outside"] == 0:
         claim = (

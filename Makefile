@@ -40,7 +40,7 @@ db-up:  ## start the throwaway Postgres container
 		n=$$((n+1)); if [ $$n -ge 60 ]; then echo "aag-test-db not ready after 60 s" >&2; docker logs aag-test-db >&2; exit 1; fi; \
 		sleep 1; done
 
-db-down:  ## remove it
+db-down:  ## remove the throwaway Postgres container
 	docker rm -f aag-test-db
 
 ##@ Checks
