@@ -61,6 +61,6 @@ def test_patterns_json_and_the_tables_carry_the_reason(tmp_path: Path) -> None:
     want = main.expected(root, evals, red)
     entry = json.loads(want[evals / "patterns.json"])["retrieval"]
     assert entry["decided_by"] == "cost" and entry["ceiling"] is True
-    for text in (want[root / "EVALS.md"], want[root / "README.md"]):
-        assert f"win: same decisions, lower cost {NOTE}" in text
+    assert f"win: same decisions, lower cost {NOTE}" in want[root / "EVALS.md"]
+    assert "| Patterns measured with and without | 1 win |" in want[root / "README.md"]
     assert render.LABEL_NOTE in want[root / "EVALS.md"]
