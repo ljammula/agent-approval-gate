@@ -115,7 +115,10 @@ fi
 
 chrome=$(find_chrome)
 echo "starting headless Chrome: $chrome"
-"$chrome" --headless=new --remote-debugging-port=0 --user-data-dir="$tmp/chrome" --no-first-run \
+# Ubuntu 24.04 runners block Chrome's user-namespace sandbox; drop it only in CI.
+sandbox=""
+[ -z "${CI:-}" ] || sandbox="--no-sandbox"
+"$chrome" $sandbox --headless=new --remote-debugging-port=0 --user-data-dir="$tmp/chrome" --no-first-run \
 	--no-default-browser-check about:blank >"$tmp/chrome.log" 2>&1 &
 chrome_pid=$!
 n=0
