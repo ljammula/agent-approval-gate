@@ -30,6 +30,9 @@ button, input, select { font: inherit; padding: 0.35rem 0.7rem; }
 .badge-warn { background: var(--warn-bg); color: var(--warn-fg); }
 .badge-muted { background: var(--muted-bg); color: var(--muted-fg); }
 .detail { margin-left: 0.2rem; font-weight: 400; overflow-wrap: anywhere; }
+/* A card decided in this session, until the next refresh. */
+.card.decided { border-width: 2px; border-color: var(--accent); }
+.card.decided .result { font-size: 1.1rem; }
 #recent { list-style: none; margin: 0; padding: 0; }
 #recent li { border: 1px solid var(--line); border-radius: 6px; padding: 0.5rem 0.8rem; margin: 0.4rem 0; }
 input[type="password"], textarea { width: 100%; max-width: 32rem; }

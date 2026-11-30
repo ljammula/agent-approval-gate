@@ -310,21 +310,19 @@
     });
   }
 
-  // finish closes the step, shows the result on the card and records it in the session list. A decided
-  // proposal leaves the pending list; the session list keeps its result.
+  // finish closes the step, shows the result on the card and records it in the session list. The card
+  // stays where the person clicked, marked decided and without buttons, until the next refresh drops it.
   function finish(card, item, parts) {
     var step = card.querySelector('.step');
     if (step) { card.removeChild(step); }
+    var actions = card.querySelector('.actions');
+    if (actions) { card.removeChild(actions); }
+    card.classList.add('decided');
     showResult(card.querySelector('.result'), parts);
     var li = el('li', (item.kind || 'report') + ' on ' + subjectText(item.subject) + ': ', { 'data-test': 'recent-item', 'data-id': item.id });
     var result = el('span', null, { class: 'result-inline' });
     showResult(result, parts);
     add($('recent'), add(li, result));
-    var pending = $('pending');
-    if (card.parentNode === pending) {
-      pending.removeChild(card);
-      if (pending.children.length === 0) { add(pending, emptyState('pending')); }
-    }
   }
 
   // ---- start ----

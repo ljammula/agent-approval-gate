@@ -143,7 +143,7 @@ async function main() {
   let card = await decide(ws, 'w1', 'approve');
   await confirmWith(ws, card, 'ok from the browser');
   await waitFor(ws, 'w1 result "executed"', `Array.from(document.querySelectorAll(${JSON.stringify(t('recent-item'))})).some((i) => i.textContent.includes('widget w1') && i.textContent.endsWith(': executed'))`);
-  check(await evaluate(ws, `${cardWith('proposal', 'widget w1')} === undefined && document.querySelectorAll(${JSON.stringify(t('proposal'))}).length === 1`), 'the decided card left the pending list');
+  check(await evaluate(ws, `(() => { const c = ${cardWith('proposal', 'widget w1')}; return Boolean(c) && c.classList.contains('decided') && c.querySelector(${JSON.stringify(t('approve'))}) === null && c.querySelector('.badge-good') !== null; })()`), 'the decided card shows its result in place, without buttons');
   check(await evaluate(ws, `${q(t('recent-item') + ' .badge-good')}.textContent === 'executed'`), 'the session list shows a green executed badge');
 
   console.log('step 5: reject w3 (an empty note is blocked first)');
@@ -153,7 +153,8 @@ async function main() {
   check(await evaluate(ws, `${card}.querySelector(${JSON.stringify(t('step'))}) !== null && ${q(t('recent-list'))}.children.length === 1`), 'the empty note was blocked in the page, nothing was sent');
   await confirmWith(ws, card, 'not now');
   await waitFor(ws, 'w3 result "rejected"', `Array.from(document.querySelectorAll(${JSON.stringify(t('recent-item'))})).some((i) => i.textContent.includes('widget w3') && i.textContent.endsWith(': rejected'))`);
-  check(await evaluate(ws, `${q(t('pending-list'))}.textContent === 'No proposals waiting for a person.'`), 'an empty pending list says so in a sentence');
+  await evaluate(ws, `${q(t('refresh'))}.click()`);
+  await waitFor(ws, 'the decided cards to leave on refresh', `${q(t('pending-list'))}.textContent === 'No proposals waiting for a person.'`);
 
   console.log('step 6: acknowledge the report');
   await evaluate(ws, `${q(t('report') + ' ' + t('ack'))}.click()`);
