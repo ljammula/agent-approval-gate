@@ -168,10 +168,10 @@ agents-evals:  ## scripted evals of every example agent
 ##@ Checks
 learn:  ## check the learning page is current and its tests pass
 	go run ./tools/learnpage -check
-	node --test docs/learn/src/
+	node --test 'docs/learn/src/*.test.js'
 
 console:
-	node --test console/static/
+	node --test 'console/static/*.test.js'
 
 ##@ Maintenance
 learn-build:  ## regenerate docs/learn/index.html
