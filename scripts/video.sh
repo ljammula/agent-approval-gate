@@ -1,15 +1,16 @@
 #!/bin/sh
 # Records the silent video of the project: a 1280x720 H.264 mp4 of about three minutes with burned-in
 # captions, with no human input. The shot list and the captions are in docs/video-script.md.
-# It runs make demo-support once and keeps its real output for the terminal shot, then brings up the
+# It runs make demo-support, make demo-a2a and two make walk patterns once and keeps their real output for the
+# terminal shots (each brings up and removes its own stack), then brings up the
 # support stack (with Jaeger), seeds a second proposal and a report as the agent, and records each shot
 # in a headless Chrome (scripts/video-record.mjs). ffmpeg assembles the frames at a constant 30 fps.
-# OUT is the mp4 (default $TMPDIR/aag-v1.mp4); Chrome is $CHROME (see demo-console.sh).
+# OUT is the mp4 (default $TMPDIR/aag-v2.mp4); Chrome is $CHROME (see demo-console.sh).
 # Stops the stack and Chrome and removes its temporary files either way. Needs Docker, uv, Go, Node,
 # jq, ffmpeg and Chrome.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
-out=${OUT:-${TMPDIR:-/tmp}/aag-v1.mp4}
+out=${OUT:-${TMPDIR:-/tmp}/aag-v2.mp4}
 run_id=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
 project="aag-video-$run_id"
 export AAG_SUPPORT_PORT=
@@ -55,9 +56,20 @@ make -C "$root" demo-support >"$tmp/demo-support.raw" 2>&1 || { cat "$tmp/demo-s
 grep -vE '^#[0-9]+ |^ ?(Container|Network|Volume|Image) |^ aag-support|^[[:space:]]*$' "$tmp/demo-support.raw" >"$tmp/demo-support.txt" || true
 [ -s "$tmp/demo-support.txt" ] || fail "make demo-support printed nothing"
 
+echo "capturing the real output of make demo-a2a (it brings up and removes its own stack)"
+make -C "$root" demo-a2a >"$tmp/demo-a2a.raw" 2>&1 || { cat "$tmp/demo-a2a.raw" >&2; fail "make demo-a2a failed"; }
+grep -vE '^#[0-9]+ |^ ?(Container|Network|Volume|Image) |^ aag-|^[[:space:]]*$' "$tmp/demo-a2a.raw" >"$tmp/demo-a2a.txt" || true
+[ -s "$tmp/demo-a2a.txt" ] || fail "make demo-a2a printed nothing"
+
+# The two walks are keyless and need no stack; the page generator keeps the lines that tell the story.
+echo "capturing the real output of make walk (reflection, orchestrator_workers)"
+make -C "$root" walk P=reflection >"$tmp/walk-reflection.txt" 2>&1 || { cat "$tmp/walk-reflection.txt" >&2; fail "make walk P=reflection failed"; }
+make -C "$root" walk P=orchestrator_workers >"$tmp/walk-brief.txt" 2>&1 || { cat "$tmp/walk-brief.txt" >&2; fail "make walk P=orchestrator_workers failed"; }
+
 echo "generating the static pages"
 mkdir -p "$tmp/pages" "$tmp/frames"
-node "$root/scripts/video-pages.mjs" "$tmp/pages" "$tmp/demo-support.txt" "$root/redteam/REPORT.md"
+node "$root/scripts/video-pages.mjs" "$tmp/pages" "$tmp/demo-support.txt" "$root/redteam/REPORT.md" "$root/EVALS.md" \
+	"$tmp/walk-reflection.txt" "$tmp/demo-a2a.txt" "$tmp/walk-brief.txt"
 
 echo "bringing up the support stack"
 compose up -d --build --wait
@@ -107,7 +119,7 @@ write_context() { # propose-trace-url approve-trace-url
 	jq -n --arg base "$base" --arg pt "$person_token" --arg at "$agent_token" --arg rr "$refund_reason" --arg jr "$reject_reason" \
 		--arg dir "$tmp/pages" --arg p "$1" --arg a "$2" \
 		'{base:$base, personToken:$pt, agentToken:$at, refundReason:$rr, rejectReason:$jr, proposeTraceUrl:$p, approveTraceUrl:$a,
-		pages:{title:("file://"+$dir+"/title.html"), terminal:("file://"+$dir+"/terminal.html"), report:("file://"+$dir+"/report.html"), closing:("file://"+$dir+"/closing.html")}}' >"$tmp/context.json"
+		pages:{title:("file://"+$dir+"/title.html"), terminal:("file://"+$dir+"/terminal.html"), pattern:("file://"+$dir+"/pattern.html"), a2a:("file://"+$dir+"/a2a.html"), brief:("file://"+$dir+"/brief.html"), verdicts:("file://"+$dir+"/verdicts.html"), report:("file://"+$dir+"/report.html"), closing:("file://"+$dir+"/closing.html")}}' >"$tmp/context.json"
 }
 record() { node "$root/scripts/video-record.mjs" "$devtools_port" "$1" "$tmp/context.json" "$tmp/frames" || fail "recording $1 failed"; }
 
@@ -156,16 +168,22 @@ record console2
 record jaeger
 record title
 record terminal
+record pattern
+record a2a
+record brief
+record verdicts
 record report
 record closing
 
 echo "encoding $out"
 {
 	echo 'ffconcat version 1.0'
-	for n in title terminal console console2 readonly jaeger report closing; do cat "$tmp/frames/$n/concat.txt"; done
+	for n in title terminal console console2 readonly jaeger pattern a2a brief verdicts report closing; do cat "$tmp/frames/$n/concat.txt"; done
 } >"$tmp/all.txt"
-# The concat demuxer drops the last duration unless the last file is named again.
-grep '^file ' "$tmp/all.txt" | tail -n 1 >>"$tmp/all.txt"
+# The concat demuxer drops the last duration unless the last file is named again, and a bare repeat
+# is held for that file's full duration once more: repeat it for one frame first, then name it bare.
+last=$(grep '^file ' "$tmp/all.txt" | tail -n 1)
+printf '%s\nduration 0.0333\n%s\n' "$last" "$last" >>"$tmp/all.txt"
 mkdir -p "$(dirname "$out")"
 ffmpeg -y -loglevel error -f concat -safe 0 -i "$tmp/all.txt" -vf "fps=30,scale=1280:720,format=yuv420p" \
 	-c:v libx264 -pix_fmt yuv420p -crf 28 -movflags +faststart "$out"
