@@ -98,10 +98,12 @@
       clear(target);
       var list = arrange(r.body);
       $(targetId + '-cap').textContent = L.capNotice(list);
-      if (list.length === 0) { add(target, el('p', 'none')); }
+      if (list.length === 0) { add(target, emptyState(targetId)); }
       list.forEach(function (item) { add(target, render(item)); });
     });
   }
+
+  function emptyState(listId) { return el('p', L.emptyText(listId), { class: 'empty', 'data-test': 'empty' }); }
 
   function refresh() {
     if (state.token === '') { return; }
@@ -141,7 +143,7 @@
   function keyValues(pairs) {
     if (!pairs) { return el('p', 'none'); }
     var dl = el('dl', null, { class: 'kv' });
-    pairs.forEach(function (p) { add(dl, el('dt', p[0]), el('dd', p[1])); });
+    pairs.forEach(function (p) { add(dl, el('dt', p[0]), el('dd', p[1], p[2] ? { title: p[2] } : null)); });
     return dl;
   }
 
@@ -156,7 +158,7 @@
     add(wrap, p);
     if (String(text).length > 280) {
       p.className = 'clamp';
-      var more = el('button', 'show more', { type: 'button', 'data-test': 'show-more' });
+      var more = el('button', 'show more', { type: 'button', 'data-test': 'show-more', class: 'btn' });
       more.addEventListener('click', function () {
         var open = p.className === '';
         p.className = open ? 'clamp' : '';
@@ -182,18 +184,20 @@
 
   function proposalCard(iv) {
     var card = el('article', null, { class: 'card', 'data-test': 'proposal', 'data-id': iv.id });
+    var now = Date.now();
     add(card, el('h3', iv.kind + ' on ' + subjectText(iv.subject)),
-      keyValues([['proposed by', iv.proposed_by], ['created', iv.created_at], ['expires', iv.expires_at]]),
+      keyValues([['proposed by', iv.proposed_by], ['created', L.ago(iv.created_at, now) || iv.created_at, iv.created_at],
+        ['expiry', L.expiresIn(iv.expires_at, now) || iv.expires_at, iv.expires_at]]),
       labelled('re-checked before it runs'), keyValues(L.pairs(iv.expect)),
       labelled('what will run'), add(el('pre'), el('code', L.formatArgs(iv.args))),
       agentBlock(iv));
     var actions = el('div', null, { class: 'actions' });
     add(card, actions, el('p', '', { class: 'result', 'data-test': 'result' }));
     if (L.claimed(iv)) {
-      card.querySelector('.result').textContent = L.stateLabel(iv);
+      showResult(card.querySelector('.result'), L.stateParts(iv));
     } else if (!L.readOnly(state.me.role)) {
-      add(actions, actionButton('approve', 'Approve', function () { openDecision(card, iv, 'approve'); }),
-        actionButton('reject', 'Reject', function () { openDecision(card, iv, 'reject'); }));
+      add(actions, actionButton('approve', 'Approve', function () { openDecision(card, iv, 'approve'); }, 'primary'),
+        actionButton('reject', 'Reject', function () { openDecision(card, iv, 'reject'); }, 'danger'));
     }
     return card;
   }
@@ -201,26 +205,36 @@
   function reportCard(rep) {
     var card = el('article', null, { class: 'card', 'data-test': 'report', 'data-id': rep.id });
     add(card, el('h3', 'report on ' + subjectText(rep.subject)),
-      keyValues([['from', rep.agent], ['created', rep.created_at]]),
+      keyValues([['from', rep.agent], ['created', L.ago(rep.created_at, Date.now()) || rep.created_at, rep.created_at]]),
       add(el('div', null, { class: 'agent-text' }), labelled('written by the agent'), el('p', rep.title),
         longText(rep.body), labelled('evidence'), evidenceList(rep.evidence)));
     var actions = el('div', null, { class: 'actions' });
     add(card, actions, el('p', '', { class: 'result', 'data-test': 'result' }));
     if (!L.readOnly(state.me.role)) {
-      add(actions, actionButton('ack', 'Acknowledge', function () { openAck(card, rep); }));
+      add(actions, actionButton('ack', 'Acknowledge', function () { openAck(card, rep); }, 'primary'));
     }
     return card;
   }
 
   function historyCard(iv) {
     var card = el('article', null, { class: 'card', 'data-test': 'history-item' });
-    return add(card, el('h3', iv.kind + ' on ' + subjectText(iv.subject) + ': ' + iv.status),
+    return add(card, add(el('h3', iv.kind + ' on ' + subjectText(iv.subject) + ' '), badge(iv.status)),
       keyValues([['outcome', iv.outcome || 'none'], ['decided by', iv.decided_by || 'none'], ['decision note', iv.decision_note || 'none']]),
       agentBlock(iv));
   }
 
-  function actionButton(test, text, onClick) {
-    var b = el('button', text, { type: 'button', 'data-test': test });
+  // badge is a status in words, coloured by its class.
+  function badge(status) { return el('span', L.statusWord(status), { class: 'badge ' + L.badgeClass(status) }); }
+
+  // showResult writes a status badge and the text beside it (the outcome of a refusal) into a node.
+  function showResult(node, parts) {
+    clear(node);
+    add(node, badge(parts.status));
+    if (parts.detail) { add(node, document.createTextNode(' '), el('span', parts.detail, { class: 'detail', 'data-test': 'detail' })); }
+  }
+
+  function actionButton(test, text, onClick, variant) {
+    var b = el('button', text, { type: 'button', 'data-test': test, class: 'btn' + (variant ? ' btn-' + variant : '') });
     b.addEventListener('click', onClick);
     return b;
   }
@@ -238,7 +252,7 @@
       if (bad) { err.textContent = bad; return; }
       err.textContent = '';
       send(note.value, [confirm, cancel, note]);
-    });
+    }, action === 'reject' ? 'danger' : 'primary');
     var cancel = actionButton('cancel', 'Cancel', function () { actions.hidden = false; card.removeChild(step); });
     add(step, el('p', summary, { class: 'summary', 'data-test': 'summary' }), note, confirm, cancel, err);
     actions.hidden = true;
@@ -254,7 +268,7 @@
       setBusy(controls, true);
       api(L.decisionRequest(action, iv.id, note)).then(function (r) {
         if (r.stale) { return; }
-        if (r.status === 200 && r.body) { finish(card, iv, L.resultLabel(r.body.status, r.body.outcome)); return; }
+        if (r.status === 200 && r.body) { finish(card, iv, L.resultParts(r.body.status, r.body.outcome)); return; }
         setBusy(controls, false);
         card.querySelector('[data-test="step-error"]').textContent = L.errorLabel(r.status, r.body);
       }).catch(function () { recheck(card, iv, controls); });
@@ -267,7 +281,9 @@
     api(L.getRequest(iv.id)).then(function (r) {
       if (r.stale) { return; }
       if (r.status === 200 && L.settled(r.body)) {
-        finish(card, iv, 'no answer to the request; the server says: ' + L.stateLabel(r.body));
+        var parts = L.stateParts(r.body);
+        parts.detail = 'no answer to the request; the server says' + (parts.detail ? ': ' + parts.detail : '');
+        finish(card, iv, parts);
         return;
       }
       setBusy(controls, false);
@@ -284,7 +300,7 @@
       setBusy(controls, true);
       api(L.ackRequest(rep.id, note)).then(function (r) {
         if (r.stale) { return; }
-        if (r.status === 200 && r.body) { finish(card, rep, 'acknowledged by ' + r.body.acked_by); return; }
+        if (r.status === 200 && r.body) { finish(card, rep, { status: 'acknowledged', detail: 'by ' + r.body.acked_by }); return; }
         setBusy(controls, false);
         card.querySelector('[data-test="step-error"]').textContent = L.errorLabel(r.status, r.body);
       }).catch(function () {
@@ -294,19 +310,26 @@
     });
   }
 
-  // finish closes the step, shows the result on the card and records it in the session list.
-  function finish(card, item, label) {
+  // finish closes the step, shows the result on the card and records it in the session list. The card
+  // stays where the person clicked, marked decided and without buttons, until the next refresh drops it.
+  function finish(card, item, parts) {
     var step = card.querySelector('.step');
     if (step) { card.removeChild(step); }
-    card.querySelector('.result').textContent = label;
-    var li = el('li', (item.kind || 'report') + ' on ' + subjectText(item.subject) + ': ' + label, { 'data-test': 'recent-item', 'data-id': item.id });
-    add($('recent'), li);
+    var actions = card.querySelector('.actions');
+    if (actions) { card.removeChild(actions); }
+    card.classList.add('decided');
+    showResult(card.querySelector('.result'), parts);
+    var li = el('li', (item.kind || 'report') + ' on ' + subjectText(item.subject) + ': ', { 'data-test': 'recent-item', 'data-id': item.id });
+    var result = el('span', null, { class: 'result-inline' });
+    showResult(result, parts);
+    add($('recent'), add(li, result));
   }
 
   // ---- start ----
 
   function init() {
-    L.STATUSES.forEach(function (s) { add($('history-status'), el('option', s, { value: s })); });
+    L.STATUSES.forEach(function (s) { add($('history-status'), el('option', L.statusWord(s), { value: s })); });
+    $('history-status').value = L.DEFAULT_HISTORY;
     $('signin').addEventListener('submit', onSignIn);
     $('signout').addEventListener('click', function () { signOut(''); });
     $('refresh').addEventListener('click', refresh);

@@ -40,6 +40,9 @@ jobs:
       - run: make demo-console
         env:
           CI: "true"
+      - run: CHECK=1 make console-show
+        env:
+          CI: "true"
       - run: make demo-trace
         env:
           CI: "true"

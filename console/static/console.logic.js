@@ -6,6 +6,8 @@
   // The statuses the interventions API accepts (core/api/httpapi/interventions.go).
   var STATUSES = ['pending_approval', 'executed', 'refused', 'rejected', 'expired', 'denied', 'failed'];
   var POLL_MS = 10000;
+  // The history list opens on this status.
+  var DEFAULT_HISTORY = 'executed';
 
   function meRequest() { return { method: 'GET', path: '/v1/me', body: null }; }
 
@@ -46,6 +48,59 @@
     return String(status);
   }
 
+  // The status as a badge shows it, and the text that goes with it: a refusal or a failure carries
+  // the outcome, which says why. The label above is the same pair as one string.
+  function resultParts(status, outcome) {
+    var detail = (status === 'refused' || status === 'failed') ? String(outcome || '') : '';
+    return { status: String(status), detail: detail };
+  }
+
+  // The status enum as words: "pending_approval" reads "pending approval".
+  function statusWord(status) { return String(status).replace(/_/g, ' '); }
+
+  // The badge class of a status: green for what ran, red for what was refused or failed, amber for
+  // what waits, grey for the rest.
+  function badgeClass(status) {
+    if (status === 'executed' || status === 'acknowledged') { return 'badge-good'; }
+    if (status === 'refused' || status === 'failed') { return 'badge-bad'; }
+    if (status === 'pending_approval') { return 'badge-warn'; }
+    return 'badge-muted';
+  }
+
+  function plural(n, unit) { return n + ' ' + unit + (n === 1 ? '' : 's'); }
+
+  // A span of milliseconds as "5 min", "3 hours" or "2 days", rounded down.
+  function span(ms) {
+    var min = Math.floor(ms / 60000);
+    if (min < 60) { return min + ' min'; }
+    var hours = Math.floor(min / 60);
+    if (hours < 48) { return plural(hours, 'hour'); }
+    return plural(Math.floor(hours / 24), 'day');
+  }
+
+  // "3 min ago" for a past time; '' when the time does not parse. now is a Date or milliseconds.
+  function ago(iso, now) {
+    var t = Date.parse(iso);
+    if (isNaN(t) || isNaN(Number(now))) { return ''; }
+    var ms = Number(now) - t;
+    return ms < 60000 ? 'just now' : span(ms) + ' ago';
+  }
+
+  // "expires in 14 min" before the time, "expired" from it on; '' when the time does not parse.
+  function expiresIn(iso, now) {
+    var t = Date.parse(iso);
+    if (isNaN(t) || isNaN(Number(now))) { return ''; }
+    var ms = t - Number(now);
+    return ms <= 0 ? 'expired' : 'expires in ' + (ms < 60000 ? 'under 1 min' : span(ms));
+  }
+
+  // What an empty list says, by the id of the element that holds it.
+  function emptyText(listId) {
+    if (listId === 'pending') { return 'No proposals waiting for a person.'; }
+    if (listId === 'reports') { return 'No reports to acknowledge.'; }
+    return 'Nothing with this status.';
+  }
+
   function errorLabel(httpStatus, body) {
     if (body && typeof body.error === 'string' && body.error !== '') { return body.error; }
     return 'request failed (' + httpStatus + ')';
@@ -58,7 +113,7 @@
   }
 
   function formatArgs(v) {
-    if (v === null || v === undefined) { return 'none'; }
+    if (v === null || v === undefined) { return 'no arguments'; }
     return JSON.stringify(v, null, 2);
   }
 
@@ -103,6 +158,12 @@
     return resultLabel(iv.status, iv.outcome);
   }
 
+  // The same state as a status and a detail, for a badge and the text beside it.
+  function stateParts(iv) {
+    if (claimed(iv)) { return { status: 'pending_approval', detail: 'being carried out (decided by ' + iv.decided_by + ')' }; }
+    return resultParts(iv.status, iv.outcome);
+  }
+
   // A /v1/me answer names a principal only when it has an id and a known role.
   function principal(body) {
     return !!body && typeof body.id === 'string' && body.id !== '' && (body.role === 'person' || body.role === 'agent');
@@ -118,10 +179,11 @@
   }
 
   var api = {
-    STATUSES: STATUSES, POLL_MS: POLL_MS, meRequest: meRequest, pendingRequest: pendingRequest,
+    STATUSES: STATUSES, DEFAULT_HISTORY: DEFAULT_HISTORY, POLL_MS: POLL_MS, meRequest: meRequest, pendingRequest: pendingRequest,
     reportsRequest: reportsRequest, historyRequest: historyRequest, getRequest: getRequest,
     decisionRequest: decisionRequest, ackRequest: ackRequest, noteError: noteError,
-    resultLabel: resultLabel, errorLabel: errorLabel, pairs: pairs, formatArgs: formatArgs,
+    resultLabel: resultLabel, resultParts: resultParts, stateParts: stateParts, statusWord: statusWord,
+    badgeClass: badgeClass, ago: ago, expiresIn: expiresIn, emptyText: emptyText, errorLabel: errorLabel, pairs: pairs, formatArgs: formatArgs,
     items: items, oldestFirst: oldestFirst, newestFirst: newestFirst, LIST_CAP: LIST_CAP, capNotice: capNotice,
     settled: settled, claimed: claimed, stateLabel: stateLabel, principal: principal, readOnly: readOnly, shouldPoll: shouldPoll, clock: clock
   };

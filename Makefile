@@ -1,4 +1,4 @@
-.PHONY: policy-recall lessons-walk lessons-golden walk walks walk-record redteam redteam-dry agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-brief demo-support demo-a2a demo-trace verify-db demo-api demo-console console db-up db-down verify fmt-check vet cyclo imports words test learn learn-build check-install evals-live evals-patterns evals-report evals-report-check
+.PHONY: policy-recall lessons-walk lessons-golden walk walks walk-record redteam redteam-dry agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-brief demo-support demo-a2a demo-trace verify-db demo-api demo-console console-show console db-up db-down verify fmt-check vet cyclo imports words test learn learn-build check-install evals-live evals-patterns evals-report evals-report-check
 
 AGENT_DIRS := examples/minimal/agents/widget_reset examples/delivery/agents/order_exceptions examples/delivery/agents/ops_brief examples/support/agents/ticket_triage
 AGENT_DIRS_LIVE := examples/delivery/agents/order_exceptions examples/delivery/agents/ops_brief examples/support/agents/ticket_triage
@@ -52,6 +52,10 @@ demo-api: db-up
 # demo-console drives the console in a headless Chrome against a live dev server and a throwaway database; the container goes either way.
 demo-console: db-up
 	AAG_DATABASE_URL='$(DB_URL)' scripts/demo-console.sh; rc=$$?; $(MAKE) db-down; exit $$rc
+
+# console-show: three refund proposals wait, two on one partner order; the click script is printed (Ctrl-C stops it). CHECK=1 does the clicks over the API; SHOT=path.png writes a screenshot of the refusal.
+console-show: ## Presentation run: a refund is refused because the order changed after the proposal
+	scripts/console-show.sh
 
 # demo-agent runs the dev agent against a live dev server and a throwaway database; the container goes either way.
 demo-agent: db-up
