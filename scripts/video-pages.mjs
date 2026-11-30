@@ -58,8 +58,8 @@ pre { font: ${font}px/1.4 ui-monospace, Menlo, monospace; white-space: pre-wrap;
 .cursor { display: inline-block; width: 12px; height: ${font + 1}px; background: #d6e2f0; vertical-align: text-bottom; }
 `;
 const termScript = (lines, cmd, ms) => `<script>
-const lines = ${JSON.stringify(lines)};
-const cmd = ${JSON.stringify(cmd)};
+const lines = ${JSON.stringify(lines).replace(/</g, '\\u003c')};
+const cmd = ${JSON.stringify(cmd).replace(/</g, '\\u003c')};
 const total = ${ms};
 const out = document.getElementById('out');
 const typeMs = 70;
@@ -114,6 +114,9 @@ function walkLines(raw, steps) {
     out.push(head + fit(m[5], LINE_MAX - head.length));
   }
   if (!out.some((l) => /^-- /.test(l))) { throw new Error('no -- without/with headers in the make walk output'); }
+  // The walk must keep some steps, or a changed line format would leave only the headers on screen.
+  const kept = out.filter((l) => !/^-- /.test(l) && !/^(with|without): /.test(l)).length;
+  if (kept < 4) { throw new Error(`only ${kept} step lines kept from the make walk output`); }
   return out;
 }
 terminalPage('pattern.html', 'make walk P=reflection', walkLines(readLines(reflectionOut), ['decide', 'check', 'evaluate', 'optimize', 'escalate', 'act']), 6, 18);
@@ -124,6 +127,7 @@ const a2aLines = readLines(a2aOut)
   .filter((l) => /^step \d+:/.test(l) || /^\s+ok: /.test(l) || /^a2a-direct: \d+ of \d+ refused/.test(l))
   .map((l) => cut(l, 120));
 if (!a2aLines.some((l) => /^a2a-direct: /.test(l))) { throw new Error('no a2a-direct closing line in the demo-a2a output'); }
+if (a2aLines.filter((l) => /^\s+ok: /.test(l)).length < 5) { throw new Error('too few ok lines in the demo-a2a output'); }
 terminalPage('a2a.html', 'make demo-a2a', a2aLines, 7, 18);
 
 // The report: a small Markdown renderer for what redteam/REPORT.md and EVALS.md use (headings, bullets, tables, code
@@ -188,7 +192,11 @@ const VERDICT_COLUMNS = ['Pattern', 'Agent', 'n', 'Pass with', 'Pass without', '
 function patternTable(md) {
   const at = md.indexOf('\n## Patterns, with and without');
   if (at < 0) { throw new Error('EVALS.md has no "Patterns, with and without" section'); }
-  const rows = md.slice(at + 1).split('\n').slice(1).filter((l) => l.startsWith('|')).map((l) => l.replace(/^\||\|$/g, '').split('|').map((c) => c.trim()));
+  // The table is the first run of | lines after the heading; it ends at the first line that is not one.
+  const after = md.slice(at + 1).split('\n').slice(1);
+  const first = after.findIndex((l) => l.startsWith('|'));
+  const len = first < 0 ? 0 : after.slice(first).findIndex((l) => !l.startsWith('|'));
+  const rows = (first < 0 ? [] : after.slice(first, len < 0 ? undefined : first + len)).map((l) => l.replace(/^\||\|$/g, '').split('|').map((c) => c.trim()));
   const [head, , ...body] = rows;
   if (!head || body.length === 0) { throw new Error('no pattern table in EVALS.md'); }
   const idx = VERDICT_COLUMNS.map((c) => { const i = head.indexOf(c); if (i < 0) { throw new Error('EVALS.md pattern table has no column ' + c); } return i; });

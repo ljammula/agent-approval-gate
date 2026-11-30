@@ -17,8 +17,8 @@
 | 6 | 15 | Terminal replay of the real output of make walk P=reflection: the without half, then the with half | Every pattern switches off by name. Without reflection, an invented rule reaches the gate; with it, the critic sends the draft back. |
 | 7 | 20 | Terminal replay of the real output of make demo-a2a: the steps, the ok lines and the refused count | An outside partner's agent files a refund over A2A, waits on approval and completes. The hostile set is refused. |
 | 8 | 13 | Terminal replay of the real output of make walk P=orchestrator_workers | The daily brief: workers each read one table and the model names the slices worth a look; code writes every number. |
-| 9 | 14 | The pattern table of EVALS.md, wins and losses coloured | Wins and losses, measured live on Sonnet 5.5. Patterns that did not pay are shown as losses. |
-| 10 | 20 | The red team report rendered as a page: the summary bullets and layer table of both sections | A seeded red team: zero canaries returned. The page shows the counts, and which layer stopped each attack. |
+| 9 | 14 | The pattern table of EVALS.md, wins and losses coloured | Wins and losses, measured live; the table names each pattern's agent. Patterns that did not pay are shown as losses. |
+| 10 | 20 | The red team report rendered as a page: the summary bullets and layer table of both sections | A seeded red team: the page shows how many planted canaries came back, and which layer stopped each attack. |
 | 11 | 8 | Closing card: ADOPTING, build-an-agent, SECURITY, EVALS and the licence | Adopt it: ADOPTING, build-an-agent, SECURITY and EVALS are in the repository. Apache-2.0. |
 
 Notes:
