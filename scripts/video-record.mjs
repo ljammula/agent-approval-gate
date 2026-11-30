@@ -1,6 +1,6 @@
 // Records one shot of the video from a headless Chrome over the DevTools Protocol, with no dependencies.
 // Usage: node video-record.mjs <devtools-port> <shot> <context.json> <out-dir>
-// shot is one of title, terminal, console (3a-3c), console2 (3d-3e), readonly, jaeger, report, closing. It captures 1280x720 jpeg
+// shot is one of title, terminal, console (3a-3c), console2 (3d-3e), readonly, jaeger, pattern, a2a, brief, verdicts, report, closing. It captures 1280x720 jpeg
 // frames with Page.startScreencast, draws each caption of docs/video-script.md as a fixed bar, and writes
 // <out-dir>/<n>/concat.txt, an ffmpeg concat list whose durations come from when each frame arrived.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -13,7 +13,7 @@ if (!outRoot) {
   process.exit(2);
 }
 const ctx = JSON.parse((await import('node:fs')).readFileSync(ctxPath, 'utf8'));
-const NUMBER = { title: 1, terminal: 2, console: 3, console2: 3, readonly: 4, jaeger: 5, report: 6, closing: 7 };
+const NUMBER = { title: 1, terminal: 2, console: 3, console2: 3, readonly: 4, jaeger: 5, pattern: 6, a2a: 7, brief: 8, verdicts: 9, report: 10, closing: 11 };
 const ROWS = { console: ['3a', '3b', '3c'], console2: ['3d', '3e'] };
 const TIMEOUT_MS = 60000;
 const rows = shotRows(loadShots(), NUMBER[shot]).filter((r) => !ROWS[shot] || ROWS[shot].includes(r.id));
@@ -126,6 +126,10 @@ const shots = {
   title: () => step(rows[0]),
   closing: () => step(rows[0]),
   terminal: () => step(rows[0], () => evaluate('window.__go()')),
+  pattern: () => step(rows[0], () => evaluate('window.__go()')),
+  a2a: () => step(rows[0], () => evaluate('window.__go()')),
+  brief: () => step(rows[0], () => evaluate('window.__go()')),
+  verdicts: () => step(rows[0]),
 
   async readonly() {
     await step(rows[0], async () => {
@@ -198,7 +202,7 @@ const shots = {
   async report() {
     await step(rows[0], async () => {
       await sleep(3000);
-      const end = await evaluate("document.querySelectorAll('table')[1].getBoundingClientRect().top + window.scrollY - 20");
+      const end = await evaluate('Math.max(0, document.documentElement.scrollHeight - window.innerHeight)');
       const ms = (rows[0].seconds - 8) * 1000;
       const began = Date.now();
       for (;;) {
@@ -224,7 +228,7 @@ async function main() {
   await send('Page.enable');
   await send('Runtime.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
-  const start = { title: ctx.pages.title, closing: ctx.pages.closing, terminal: ctx.pages.terminal, report: ctx.pages.report, console: ctx.base + '/console/', console2: ctx.base + '/console/', readonly: ctx.base + '/console/', jaeger: ctx.proposeTraceUrl }[shot];
+  const start = { title: ctx.pages.title, closing: ctx.pages.closing, terminal: ctx.pages.terminal, pattern: ctx.pages.pattern, a2a: ctx.pages.a2a, brief: ctx.pages.brief, verdicts: ctx.pages.verdicts, report: ctx.pages.report, console: ctx.base + '/console/', console2: ctx.base + '/console/', readonly: ctx.base + '/console/', jaeger: ctx.proposeTraceUrl }[shot];
   await goto(start);
   if (shot === 'jaeger') { await waitFor('the span names', "document.body.innerText.includes('gate.propose') && document.body.innerText.includes('invoke_agent')"); }
   await send('Page.startScreencast', { format: 'jpeg', quality: 85, maxWidth: 1280, maxHeight: 720, everyNthFrame: 1 });
