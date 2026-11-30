@@ -180,6 +180,7 @@ learn-build:  ## regenerate docs/learn/index.html
 OUT ?= ../agentic-engineering/data/aag
 DENY ?= ../agent-approval-gate-notes/leak-words.txt
 learn-export:  ## write the public learning bundle to OUT (default ../agentic-engineering/data/aag)
+	@test -d $(OUT) || { echo "learn-export: $(OUT) does not exist; set OUT to the hub data/aag directory" >&2; exit 1; }
 	go run ./tools/learnpage -export $(OUT) -deny $(DENY) -commit $$(git rev-parse HEAD)
 
 ##@ Checks

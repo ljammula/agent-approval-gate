@@ -12,7 +12,7 @@ func TestLoopbackAddr(t *testing.T) {
 		"0.0.0.0:8090":     false,
 		":8090":            false,
 		"[::]:8090":        false,
-		"192.0.2.10:80 ":   false,
+		"192.0.2.10:80":    false,
 		"example.com:80":   false,
 		"8090":             false,
 		"":                 false,

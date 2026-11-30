@@ -166,6 +166,55 @@ func TestExportRefusesLeakWord(t *testing.T) {
 	}
 }
 
+// A deny word with an HTML-escapable character, planted in nested check text, is still caught.
+func TestExportRefusesLeakWordInNestedText(t *testing.T) {
+	root := measuredRoot(t)
+	path := filepath.Join(root, "docs/learn/units/alpha.json")
+	before := string(readFile(t, path))
+	after := strings.Replace(before, `"question": "q"`, `"question": "q R&D planted-leak-word"`, 1)
+	if after == before {
+		t.Fatal("fixture has no check question to plant into")
+	}
+	if err := os.WriteFile(path, []byte(after), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dir, code, msg := exportWithDeny(t, root, "abc123", denyFile(t, "r&d planted-leak-word\n"))
+	if code != 1 || !strings.Contains(msg, "unit alpha") || !strings.Contains(msg, "bundle.json") {
+		t.Fatalf("exit %d, output %q", code, msg)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatal("export wrote files despite the leak")
+	}
+}
+
+func TestExportRefusesLeakWordInCommit(t *testing.T) {
+	dir, code, msg := exportTo(t, measuredRoot(t), "planted-leak-word")
+	if code != 1 || !strings.Contains(msg, "manifest.json") {
+		t.Fatalf("exit %d, output %q", code, msg)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatal("export wrote files despite the leak")
+	}
+}
+
+func TestFlagProblem(t *testing.T) {
+	for _, c := range []struct {
+		export, commit, deny string
+		check, bad           bool
+	}{
+		{"out", "abc", "deny.txt", false, false},
+		{"", "", "", true, false},
+		{"", "", "", false, false},
+		{"out", "abc", "deny.txt", true, true},
+		{"", "abc", "", true, true},
+		{"", "", "deny.txt", false, true},
+	} {
+		if got := flagProblem(c.export, c.commit, c.deny, c.check) != ""; got != c.bad {
+			t.Errorf("flagProblem(%q, %q, %q, %v) bad = %v, want %v", c.export, c.commit, c.deny, c.check, got, c.bad)
+		}
+	}
+}
+
 func TestExportNeedsCommit(t *testing.T) {
 	dir, code, msg := exportTo(t, measuredRoot(t), "")
 	if code != 1 || !strings.Contains(msg, "-commit") {

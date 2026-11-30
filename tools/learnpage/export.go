@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -118,29 +119,41 @@ func BuildBundle(c *Corpus) (ExportBundle, error) {
 	return ExportBundle{Schema: 1, Source: exportSource, Paths: paths, Units: units}, nil
 }
 
+// marshalIndent writes 2-space JSON with a trailing newline. HTML escaping is off so the bytes on disk
+// hold the same text the leak check reads.
 func marshalIndent(v any) ([]byte, error) {
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(v); err != nil {
 		return nil, err
 	}
-	return append(b, '\n'), nil
+	return buf.Bytes(), nil
 }
 
 // leakHits names each unit (or "paths") whose published text contains a leak word.
 func leakHits(b ExportBundle, words []string) []string {
 	var hits []string
 	check := func(where string, v any) {
-		raw, _ := json.Marshal(v)
-		low := strings.ToLower(string(raw))
-		for _, w := range words {
-			if strings.Contains(low, w) {
-				hits = append(hits, fmt.Sprintf("%s: contains %q", where, w))
-			}
-		}
+		raw, _ := marshalIndent(v)
+		hits = append(hits, textHits(where, raw, words)...)
 	}
 	check("paths", b.Paths)
 	for _, u := range b.Units {
 		check("unit "+u.ID, u)
+	}
+	return hits
+}
+
+// textHits names each deny word found in raw, case-insensitively.
+func textHits(where string, raw []byte, words []string) []string {
+	var hits []string
+	low := strings.ToLower(string(raw))
+	for _, w := range words {
+		if strings.Contains(low, w) {
+			hits = append(hits, fmt.Sprintf("%s: contains %q", where, w))
+		}
 	}
 	return hits
 }
@@ -188,9 +201,6 @@ func runExport(root, dir, commit, deny string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	if hits := leakHits(bundle, words); len(hits) > 0 {
-		return report(stderr, hits)
-	}
 	data, err := marshalIndent(bundle)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -202,6 +212,13 @@ func runExport(root, dir, commit, deny string, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
+	}
+	// Per-unit hits say where a word is; the whole-file checks are the backstop for every written byte.
+	hits := leakHits(bundle, words)
+	hits = append(hits, textHits("bundle.json", data, words)...)
+	hits = append(hits, textHits("manifest.json", manifest, words)...)
+	if len(hits) > 0 {
+		return report(stderr, hits)
 	}
 	if err := writeExport(dir, data, manifest); err != nil {
 		fmt.Fprintln(stderr, err)
