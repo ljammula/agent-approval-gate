@@ -14,8 +14,30 @@ import (
 func main() {
 	root := flag.String("root", ".", "repository root")
 	check := flag.Bool("check", false, "verify instead of writing; exit 1 on any problem")
+	export := flag.String("export", "", "write bundle.json and manifest.json for the public hub into this directory")
+	commit := flag.String("commit", "", "source commit recorded in the manifest (required with -export)")
+	deny := flag.String("deny", "", "deny list for -export: one case-insensitive word per line, # comments")
 	flag.Parse()
+	if msg := flagProblem(*export, *commit, *deny, *check); msg != "" {
+		fmt.Fprintln(os.Stderr, msg)
+		os.Exit(2)
+	}
+	if *export != "" || *commit != "" {
+		os.Exit(runExport(*root, *export, *commit, *deny, os.Stdout, os.Stderr))
+	}
 	os.Exit(run(*root, *check, os.Stdout, os.Stderr))
+}
+
+// flagProblem names a flag combination that would silently do something other than what was asked.
+func flagProblem(export, commit, deny string, check bool) string {
+	exporting := export != "" || commit != ""
+	switch {
+	case exporting && check:
+		return "learnpage: -check and -export do not go together; -export always writes"
+	case !exporting && deny != "":
+		return "learnpage: -deny only applies to -export"
+	}
+	return ""
 }
 
 func run(root string, check bool, stdout, stderr io.Writer) int {
