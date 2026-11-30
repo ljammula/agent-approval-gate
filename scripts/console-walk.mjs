@@ -137,11 +137,14 @@ async function main() {
   console.log('step 3: agent-written markup renders as text');
   const img = '<img src=x onerror=alert(1)>';
   check(await evaluate(ws, `(() => { const c = ${cardWith('proposal', img)}; return Boolean(c) && c.textContent.includes(${JSON.stringify(img)}) && c.querySelector('img') === null; })()`), 'the <img> reason is literal text with no img element');
+  check(await evaluate(ws, `${q(t('history-status'))}.value === 'executed' && ${q(t('history-status'))}.options[0].textContent === 'pending approval'`), 'history opens on executed and names statuses in words');
 
   console.log('step 4: approve w1');
   let card = await decide(ws, 'w1', 'approve');
   await confirmWith(ws, card, 'ok from the browser');
   await waitFor(ws, 'w1 result "executed"', `Array.from(document.querySelectorAll(${JSON.stringify(t('recent-item'))})).some((i) => i.textContent.includes('widget w1') && i.textContent.endsWith(': executed'))`);
+  check(await evaluate(ws, `${cardWith('proposal', 'widget w1')} === undefined && document.querySelectorAll(${JSON.stringify(t('proposal'))}).length === 1`), 'the decided card left the pending list');
+  check(await evaluate(ws, `${q(t('recent-item') + ' .badge-good')}.textContent === 'executed'`), 'the session list shows a green executed badge');
 
   console.log('step 5: reject w3 (an empty note is blocked first)');
   card = await decide(ws, 'w3', 'reject');
@@ -150,6 +153,7 @@ async function main() {
   check(await evaluate(ws, `${card}.querySelector(${JSON.stringify(t('step'))}) !== null && ${q(t('recent-list'))}.children.length === 1`), 'the empty note was blocked in the page, nothing was sent');
   await confirmWith(ws, card, 'not now');
   await waitFor(ws, 'w3 result "rejected"', `Array.from(document.querySelectorAll(${JSON.stringify(t('recent-item'))})).some((i) => i.textContent.includes('widget w3') && i.textContent.endsWith(': rejected'))`);
+  check(await evaluate(ws, `${q(t('pending-list'))}.textContent === 'No proposals waiting for a person.'`), 'an empty pending list says so in a sentence');
 
   console.log('step 6: acknowledge the report');
   await evaluate(ws, `${q(t('report') + ' ' + t('ack'))}.click()`);

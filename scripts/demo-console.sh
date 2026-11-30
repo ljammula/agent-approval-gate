@@ -98,7 +98,7 @@ for i in 1 2; do
 	widget=$(echo "$claim" | jq -r .task.subject.id)
 	[ -n "$first_task" ] || first_task=$task_id
 	reason="widget $widget is stuck"
-	[ "$i" -ne 1 ] || reason="<img src=x onerror=alert(1)>$reason"
+	[ "$i" -ne 2 ] || reason="<img src=x onerror=alert(1)>$reason"
 	body=$(jq -nc --arg w "$widget" --arg r "$reason" --arg k "demo-console-$run_id-$i" \
 		'{kind:"reset",subject:{kind:"widget",id:$w},reason:$r,evidence:["state on","seen twice"],expect:{state:"on"},client_key:$k}')
 	expect "proposal $i status" "$(ctl propose "$body" | jq -r .status)" pending_approval

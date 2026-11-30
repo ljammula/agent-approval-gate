@@ -9,21 +9,23 @@
 <body>
 <header>
   <h1>Approval console</h1>
+  <p class="intro">Agents propose actions. A person approves or rejects. The gate re-checks the subject's state before anything runs.</p>
   <p data-test="session" id="session" role="status">not signed in</p>
 </header>
 <main>
   <form id="signin" data-test="signin-form">
     <label for="token">Person token</label>
+    <p class="hint">Paste the token printed by `make console-show` (or KEEP=1 make demo-console).</p>
     <input id="token" data-test="token" type="password" autocomplete="off" spellcheck="false" required>
-    <button type="submit" data-test="signin">Sign in</button>
+    <button type="submit" data-test="signin" class="btn btn-primary">Sign in</button>
     <p id="signin-error" data-test="signin-error" class="error" role="alert"></p>
   </form>
   <div id="app" hidden>
     <p id="readonly" data-test="readonly" class="banner" hidden>Read-only: an agent token cannot approve, reject or acknowledge.</p>
     <div class="toolbar">
-      <button type="button" id="refresh" data-test="refresh">Refresh</button>
+      <button type="button" id="refresh" data-test="refresh" class="btn">Refresh</button>
       <span id="refreshed" data-test="refreshed">not refreshed yet</span>
-      <button type="button" id="signout" data-test="signout">Sign out</button>
+      <button type="button" id="signout" data-test="signout" class="btn">Sign out</button>
     </div>
     <p id="load-error" data-test="load-error" class="error" role="alert"></p>
     <section aria-labelledby="h-pending">
