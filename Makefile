@@ -1,4 +1,4 @@
-.PHONY: help policy-recall lessons-walk lessons-golden walk walks walk-record redteam redteam-dry agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-brief demo-support demo-a2a demo-trace verify-db demo-api demo-console console-show console db-up db-down verify fmt-check vet cyclo imports words test learn learn-build check-install evals-live evals-patterns evals-report evals-report-check
+.PHONY: help policy-recall lessons-walk lessons-golden walk walks walk-record redteam redteam-dry agents-sync agents-lint agents-types agents-imports agents-words agents-test agents-evals agents-check demo-agent demo-delivery demo-brief demo-support demo-a2a demo-trace verify-db demo-api demo-console console-show console db-up db-down verify fmt-check vet cyclo imports words test learn learn-build learn-export check-install evals-live evals-patterns evals-report evals-report-check
 
 AGENT_DIRS := examples/minimal/agents/widget_reset examples/delivery/agents/order_exceptions examples/delivery/agents/ops_brief examples/support/agents/ticket_triage
 AGENT_DIRS_LIVE := examples/delivery/agents/order_exceptions examples/delivery/agents/ops_brief examples/support/agents/ticket_triage
@@ -176,6 +176,11 @@ console:
 ##@ Maintenance
 learn-build:  ## regenerate docs/learn/index.html
 	go run ./tools/learnpage
+
+OUT ?= ../agentic-engineering/data/aag
+DENY ?= ../agent-approval-gate-notes/leak-words.txt
+learn-export:  ## write the public learning bundle to OUT (default ../agentic-engineering/data/aag)
+	go run ./tools/learnpage -export $(OUT) -deny $(DENY) -commit $$(git rev-parse HEAD)
 
 ##@ Checks
 check-install:  ## check the agent kit installs from a clean directory
