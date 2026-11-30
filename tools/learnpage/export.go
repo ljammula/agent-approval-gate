@@ -15,7 +15,7 @@ import (
 
 const exportSource = "agent-approval-gate"
 
-// ExportResult is a Measurement without the file paths and case names that only the private repo can resolve.
+// ExportResult is a Measurement without the file paths and case names that only a checkout of this repository can resolve.
 type ExportResult struct {
 	Metric       string   `json:"metric"`
 	With         float64  `json:"with"`

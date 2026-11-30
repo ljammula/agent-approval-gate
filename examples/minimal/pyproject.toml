@@ -7,4 +7,4 @@ dependencies = ["agent-approval-gate"]
 [tool.uv.sources]
 agent-approval-gate = { path = "../..", editable = true }
 # In another repository, replace the path with:
-# agent-approval-gate = { git = "ssh://git@github.com/ljammula/agent-approval-gate.git", rev = "<commit sha>" }
+# agent-approval-gate = { git = "https://github.com/ljammula/agent-approval-gate.git", rev = "<commit sha>" }

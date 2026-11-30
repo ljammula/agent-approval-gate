@@ -76,7 +76,7 @@ There is no package on PyPI. Pin the repository to a commit in your own `pyproje
 dependencies = ["agent-approval-gate"]
 
 [tool.uv.sources]
-agent-approval-gate = { git = "ssh://git@github.com/ljammula/agent-approval-gate.git", rev = "<commit sha>" }
+agent-approval-gate = { git = "https://github.com/ljammula/agent-approval-gate.git", rev = "<commit sha>" }
 ```
 
 Add the `otel` extra (`agent-approval-gate[otel]`) only to export traces over OTLP. Then run an eval
