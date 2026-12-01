@@ -72,10 +72,15 @@ func buildVTT(shots []Shot) (vtt []byte, total int) {
 	var b strings.Builder
 	b.WriteString("WEBVTT\n")
 	for _, s := range shots {
-		fmt.Fprintf(&b, "\n%s --> %s\n%s\n", vttTime(total), vttTime(total+s.Seconds), s.Caption)
+		fmt.Fprintf(&b, "\n%s --> %s\n%s\n", vttTime(total), vttTime(total+s.Seconds), vttText(s.Caption))
 		total += s.Seconds
 	}
 	return []byte(b.String()), total
+}
+
+// vttText escapes the characters WebVTT cue text gives meaning to.
+func vttText(s string) string {
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
 }
 
 func vttTime(seconds int) string {

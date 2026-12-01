@@ -51,3 +51,11 @@ func TestParseShotsRejects(t *testing.T) {
 		})
 	}
 }
+
+func TestVTTEscapesCueText(t *testing.T) {
+	vtt, _ := buildVTT([]Shot{{Seconds: 1, Caption: "a <b> & c --> d"}})
+	want := "WEBVTT\n\n00:00:00.000 --> 00:00:01.000\na &lt;b&gt; &amp; c --&gt; d\n"
+	if string(vtt) != want {
+		t.Fatalf("got %q, want %q", vtt, want)
+	}
+}
