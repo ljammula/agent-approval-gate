@@ -38,9 +38,14 @@ func exportTo(t *testing.T, root, commit string) (string, int, string) {
 
 func exportWithDeny(t *testing.T, root, commit, deny string) (string, int, string) {
 	t.Helper()
+	return exportWithVideo(t, root, commit, deny, "")
+}
+
+func exportWithVideo(t *testing.T, root, commit, deny, video string) (string, int, string) {
+	t.Helper()
 	dir := filepath.Join(t.TempDir(), "out")
 	var out, errb bytes.Buffer
-	code := runExport(root, dir, commit, deny, &out, &errb)
+	code := runExport(root, dir, commit, deny, video, &out, &errb)
 	return dir, code, errb.String()
 }
 
@@ -199,17 +204,19 @@ func TestExportRefusesLeakWordInCommit(t *testing.T) {
 
 func TestFlagProblem(t *testing.T) {
 	for _, c := range []struct {
-		export, commit, deny string
-		check, bad           bool
+		export, commit, deny, video string
+		check, bad                  bool
 	}{
-		{"out", "abc", "deny.txt", false, false},
-		{"", "", "", true, false},
-		{"", "", "", false, false},
-		{"out", "abc", "deny.txt", true, true},
-		{"", "abc", "", true, true},
-		{"", "", "deny.txt", false, true},
+		{"out", "abc", "deny.txt", "", false, false},
+		{"", "", "", "", true, false},
+		{"", "", "", "", false, false},
+		{"out", "abc", "deny.txt", "", true, true},
+		{"", "abc", "", "", true, true},
+		{"", "", "deny.txt", "", false, true},
+		{"out", "abc", "deny.txt", "v.mp4", false, false},
+		{"", "", "", "v.mp4", false, true},
 	} {
-		if got := flagProblem(c.export, c.commit, c.deny, c.check) != ""; got != c.bad {
+		if got := flagProblem(c.export, c.commit, c.deny, c.video, c.check) != ""; got != c.bad {
 			t.Errorf("flagProblem(%q, %q, %q, %v) bad = %v, want %v", c.export, c.commit, c.deny, c.check, got, c.bad)
 		}
 	}
@@ -241,5 +248,122 @@ func TestExportDenyListProblems(t *testing.T) {
 				t.Fatal("export wrote files without a usable deny list")
 			}
 		})
+	}
+}
+
+// videoRoot is the measured corpus plus a two-shot video script.
+func videoRoot(t *testing.T, caption string) string {
+	t.Helper()
+	root := measuredRoot(t)
+	script := "| Shot | Seconds | What is on screen | Caption |\n|---|---|---|---|\n| 1 | 8 | a | " + caption + " |\n| 2 | 20 | b | Second. |\n"
+	if err := os.WriteFile(filepath.Join(root, videoScript), []byte(script), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+func fakeMP4(t *testing.T, content string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "demo.mp4")
+	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestExportTraceSources(t *testing.T) {
+	dir, code, msg := exportTo(t, measuredRoot(t), "abc123")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, msg)
+	}
+	var b struct {
+		TraceSources map[string]string `json:"trace_sources"`
+	}
+	if err := json.Unmarshal(readFile(t, filepath.Join(dir, "bundle.json")), &b); err != nil {
+		t.Fatal(err)
+	}
+	if len(b.TraceSources) != 4 || b.TraceSources["scripted"] != "recorded from a run with the scripted model" {
+		t.Fatalf("trace_sources = %v", b.TraceSources)
+	}
+	for _, k := range []string{"scripted", "recorded", "live", "illustrative"} {
+		if b.TraceSources[k] == "" {
+			t.Errorf("no note for %s", k)
+		}
+	}
+}
+
+func TestExportWithVideo(t *testing.T) {
+	const content = "fake-mp4"
+	dir, code, msg := exportWithVideo(t, videoRoot(t, "First."), "abc123", denyFile(t, denyWords), fakeMP4(t, content))
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, msg)
+	}
+	if got := string(readFile(t, filepath.Join(dir, "video", "aag-demo.mp4"))); got != content {
+		t.Fatalf("mp4 = %q", got)
+	}
+	vtt := string(readFile(t, filepath.Join(dir, "video", "captions.vtt")))
+	if !strings.Contains(vtt, "00:00:08.000 --> 00:00:28.000\nSecond.") {
+		t.Fatalf("vtt = %q", vtt)
+	}
+	var m struct {
+		Video map[string]any `json:"video"`
+	}
+	if err := json.Unmarshal(readFile(t, filepath.Join(dir, "manifest.json")), &m); err != nil {
+		t.Fatal(err)
+	}
+	mp4sum := sha256.Sum256([]byte(content))
+	vttsum := sha256.Sum256([]byte(vtt))
+	want := map[string]any{"file": "video/aag-demo.mp4", "sha256": hex.EncodeToString(mp4sum[:]), "bytes": float64(8),
+		"captions": "video/captions.vtt", "captions_sha256": hex.EncodeToString(vttsum[:]), "seconds": float64(28)}
+	if len(m.Video) != len(want) {
+		t.Fatalf("video = %v", m.Video)
+	}
+	for k, v := range want {
+		if m.Video[k] != v {
+			t.Errorf("video.%s = %v, want %v", k, m.Video[k], v)
+		}
+	}
+}
+
+func TestExportVideoRefusals(t *testing.T) {
+	deny := denyFile(t, denyWords)
+	empty := fakeMP4(t, "")
+	for name, c := range map[string]struct{ root, video string }{
+		"leak in caption": {videoRoot(t, "has the PLANTED-leak-word inside"), fakeMP4(t, "x")},
+		"missing video":   {videoRoot(t, "ok"), filepath.Join(t.TempDir(), "absent.mp4")},
+		"empty video":     {videoRoot(t, "ok"), empty},
+		"no script":       {measuredRoot(t), fakeMP4(t, "x")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, code, msg := exportWithVideo(t, c.root, "abc123", deny, c.video)
+			if code != 1 || !strings.Contains(msg, "learnpage:") && !strings.Contains(msg, "video captions") {
+				t.Fatalf("exit %d, output %q", code, msg)
+			}
+			if _, err := os.Stat(dir); !os.IsNotExist(err) {
+				t.Fatal("export wrote files despite the failure")
+			}
+		})
+	}
+}
+
+func TestExportWithoutVideoRemovesStaleVideo(t *testing.T) {
+	root := measuredRoot(t)
+	dir := filepath.Join(t.TempDir(), "out")
+	stale := filepath.Join(dir, "video")
+	if err := os.MkdirAll(stale, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stale, "aag-demo.mp4"), []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	if code := runExport(root, dir, "abc123", denyFile(t, denyWords), "", &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Fatal("stale video directory survived")
+	}
+	if strings.Contains(string(readFile(t, filepath.Join(dir, "manifest.json"))), `"video"`) {
+		t.Fatal("manifest names a video")
 	}
 }
