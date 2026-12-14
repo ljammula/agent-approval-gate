@@ -1,0 +1,13 @@
+# Started by the ticket-to-pr runner for the agent and the gate. No keys.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: aag
+      POSTGRES_PASSWORD: aag
+      POSTGRES_DB: aag
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aag -d aag"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

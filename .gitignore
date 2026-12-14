@@ -7,3 +7,7 @@ __pycache__/
 redteam/results/promptfoo-raw.json
 redteam/results/smoke/
 redteam/.promptfoo/
+.ticket-summary.md
+.ticket-gate.log
+.ticket.md
+coverage.out
