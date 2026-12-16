@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import importlib
 import json
 import logging
 import os
 import signal
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 from aag import api, lessons, walk
@@ -223,7 +225,12 @@ async def eval_live(args: argparse.Namespace) -> int:
     return 0 if passed == len(runs) else 1
 
 
-def choose_sink(args: argparse.Namespace) -> FanOut:
+def load_otel_sink() -> ModuleType:
+    """The OpenTelemetry sink module, imported only when asked for (the extra may be absent)."""
+    return importlib.import_module("aag.adapters.trace_otel")
+
+
+def choose_sink(args: argparse.Namespace, *, load_otel: Callable[[], ModuleType] = load_otel_sink) -> FanOut:
     sinks: list[TraceSink] = []
     if args.trace == "-":
         sinks.append(trace_jsonl.StdoutSink())
@@ -231,7 +238,7 @@ def choose_sink(args: argparse.Namespace) -> FanOut:
         sinks.append(trace_jsonl.DirSink(args.trace_dir))
     if os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"):
         try:
-            from aag.adapters import trace_otel
+            trace_otel = load_otel()
         except ModuleNotFoundError as exc:
             if exc.name and exc.name.startswith("opentelemetry"):
                 raise ValueError(
