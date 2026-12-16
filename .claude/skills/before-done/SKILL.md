@@ -25,5 +25,6 @@ description: Run before claiming a ticket is complete. Do not infer success from
    spec or README for API changes, configuration or allowlists the change needs.
 5. `git status` and `git diff --stat`: only files the ticket needs; nothing under the protected
    paths listed in `AGENTS.md`; no tests deleted or skipped.
-6. Write the summary file: what changed and why, criterion to test mapping, `Assumptions`, the
-   final gate result, and anything open or uncertain.
+6. Write the summary file, at most 8 lines and no headings: what changed and why, the test for each
+   acceptance criterion, and any assumption or open question. Not the ticket or the gate result:
+   the PR shows both.

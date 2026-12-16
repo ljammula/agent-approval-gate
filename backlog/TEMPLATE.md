@@ -3,7 +3,7 @@ id: T-000
 title: Short imperative title
 type: feature   # feature | bug | chore
 status: ready   # ready | in-review | done
-plan: auto      # auto: reviewed only if it touches .ticket-to-pr/plan-paths | review | skip
+plan: review    # review: waits for you | auto: builds unless it touches .ticket-to-pr/plan-paths | skip
 ---
 
 ## Context

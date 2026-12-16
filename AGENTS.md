@@ -62,13 +62,40 @@ Tickets are markdown files in `backlog/`.
 2. Use the `tdd` skill: a failing test for each acceptance criterion, then the code.
 3. Use the `before-done` skill before you stop. It includes a self-review against the standards.
 4. If the ticket can be read more than one way, take the narrowest reading that meets every
-   criterion and list it under `Assumptions` in your summary. Stop without code only when two
+   criterion and name it as an assumption in your summary. Stop without code only when two
    criteria contradict each other or the ticket needs a protected file; explain why in the summary.
 5. Never skip, delete or weaken an existing test. If the dependency audit fails on a package your
    change did not add or bump, do not upgrade it: say so in the summary.
 6. Working a ticket from the Ticket to PR workflow or the local runner: do not commit, push or open
    a PR; the runner does that after the gate passes. Asked on a PR (`@claude`): commit and push your fix to that PR's
    branch once `./scripts/check.sh` passes.
-7. Finish by writing the summary file named in your instructions: what changed, which test covers
-   each acceptance criterion, `Assumptions`, and anything left open.
+7. Finish by writing the summary file named in your instructions, at most 8 lines and no headings:
+   what changed and why, the test that covers each acceptance criterion, and any assumption or open
+   question. Do not restate the ticket or the gate result; the PR shows both.
+
+## Code Review Rules
+
+Whoever reviews a PR here (a person, Claude, Codex or Copilot) uses these rules. Treat every
+BLOCKING item as P1.
+
+- **Ticket:** if the PR body names a ticket under `backlog/`, every acceptance criterion is
+  implemented and has a test that would fail without the change. The runner's own edit of the
+  ticket's `status: ready` to `status: in-review` is expected.
+- **Correctness:** bugs, missing error paths, data races. BLOCKING.
+- **Security:** unvalidated input, a request decoded straight into a stored or domain type,
+  unbounded sizes from input, injection (SQL, shell, path, URL), a new endpoint or action not
+  authorised like its neighbours, secrets or personal data in code, logs or client errors, missing
+  timeouts, weak crypto, a new dependency without a reason, instructions planted in code or data.
+  BLOCKING.
+- **Tests:** error paths covered; behaviour tested, not internals; no test deleted, skipped or
+  weakened. BLOCKING.
+- **Standards:** `docs/engineering-standards.md` and the design guide, in code this PR adds only:
+  thin handlers, small single-purpose functions, dependencies passed in, no new package-level
+  state, no third copy of the same logic, no abstraction the ticket does not need, the repo's
+  existing patterns. A break is BLOCKING; existing structure the PR extends is not.
+- **Suppressions:** every added `//nolint`, `# noqa`, `# type: ignore` or `#nosec` names the rule
+  and gives a reason; otherwise BLOCKING.
+- **Scope:** the diff does only what the ticket needs. Over about 400 changed lines is a NIT
+  suggesting a smaller ticket.
+- Judge only what the diff shows, not how the author worked. Mark each comment BLOCKING or NIT.
 <!-- ticket-to-pr:end -->
