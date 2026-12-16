@@ -117,6 +117,7 @@ async def test_an_unexpected_error_escalates_and_leaves_nothing_claimed(
     "answer",
     [
         "not json at all",
+        "[" * 200000,
         {"action": "dance"},
         {"action": "propose"},
         {"action": "report", "title": "t", "body": "b"},
