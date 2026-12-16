@@ -75,7 +75,7 @@ def calls_per_task(spec: Spec, kind: str) -> int:
     if spec.reflect is not None:
         calls += 1
     if spec.investigate is not None and kind in spec.investigate.kinds:
-        calls += spec.investigate.max_steps
+        calls += spec.investigate.max_steps + 1  # the last plan call returns no reads (investigate.py:64)
     if spec.orchestrate is not None:
         calls += 1 + spec.orchestrate.max_workers
     return calls

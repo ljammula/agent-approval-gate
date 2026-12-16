@@ -75,6 +75,15 @@ def test_the_call_estimate_counts_what_the_spec_adds() -> None:
     assert with_arm.calls == live_count * 5  # the full live selection, not the pattern's cases
 
 
+def test_the_bound_counts_the_loops_last_plan_call() -> None:
+    """`while names := await choose(...)` (aag/runtime/investigate.py:64) ends on a plan call that returns no
+    reads, so a loop capped at N steps makes N + 1 plan calls."""
+    spec = spec_mod.load(matrix.ROOT / "examples/delivery/agents/order_exceptions/spec.yaml")
+    assert spec.investigate is not None and spec.investigate.max_steps == 3
+    assert matrix.calls_per_task(spec, "stuck") == 5  # 4 plan calls and one decide call
+    assert matrix.calls_per_task(spec, "no_such_kind") == 1  # a kind the loop does not list never plans
+
+
 def test_a_dry_run_prints_the_plan_and_runs_nothing(capsys: pytest.CaptureFixture[str]) -> None:
     def refuse(argv: list[str]) -> int:
         raise AssertionError(f"a dry run ran {argv}")
