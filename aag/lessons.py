@@ -89,7 +89,7 @@ class Lesson:
     @property
     def drafted(self) -> bool:
         """A rule is written only when every value in it is coded."""
-        return NOT_CODED not in self.expect.values()
+        return NOT_CODED not in (self.subject_kind, self.subject_id, *self.expect.values())
 
 
 @dataclass(frozen=True)
