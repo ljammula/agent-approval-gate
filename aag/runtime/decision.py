@@ -51,6 +51,8 @@ def parse(text: str, spec: Spec) -> Decision:
         decision = Decision.model_validate(json.loads(body))
     except json.JSONDecodeError as exc:
         raise AgentFault(BAD_JSON, f"the answer is not JSON: {exc.msg}") from exc
+    except RecursionError as exc:  # nested too deep for the decoder
+        raise AgentFault(BAD_JSON, "the answer is not JSON: nested too deeply") from exc
     except ValidationError as exc:
         err = exc.errors()[0]
         raise AgentFault(

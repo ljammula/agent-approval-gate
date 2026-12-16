@@ -155,6 +155,8 @@ def parse_names(text: str, loop: Investigate) -> list[str]:
         raw = json.loads(body)
     except json.JSONDecodeError as exc:
         raise AgentFault(BAD_JSON, f"the plan is not JSON: {exc.msg}") from exc
+    except RecursionError as exc:  # nested too deep for the decoder
+        raise AgentFault(BAD_JSON, "the plan is not JSON: nested too deeply") from exc
     names = raw.get("next") if isinstance(raw, dict) and set(raw) == {"next"} else None
     if not isinstance(names, list):
         raise AgentFault(BAD_JSON, "the plan is not an object with only a list `next`")

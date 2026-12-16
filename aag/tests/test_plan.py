@@ -94,6 +94,7 @@ async def test_the_plan_is_answered_with_names_from_a_schema_enum() -> None:
         {"next": "get_feed"},
         {"names": ["get_feed"]},
         "not json",
+        "[" * 200000,
     ],
 )
 async def test_a_plan_item_with_arguments_is_bad_json(reply: Any) -> None:

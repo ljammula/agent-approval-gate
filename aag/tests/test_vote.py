@@ -66,6 +66,13 @@ async def test_a_bad_json_ballot_is_a_dissent() -> None:
     assert run.result is not None and run.result.outcome == "proposed"  # two of three is what this spec needs
 
 
+async def test_a_too_deeply_nested_ballot_is_a_dissent() -> None:
+    run = await voted([PROPOSE, PROPOSE, "[" * 200000])
+    assert run.result is not None and run.result.fault == "split_vote"
+    run = await voted([PROPOSE, PROPOSE, "[" * 200000], spec=vote_spec(agree=2))
+    assert run.result is not None and run.result.outcome == "proposed"
+
+
 async def test_ballots_compare_on_action_kind_and_arguments_only() -> None:
     first = {**PROPOSE, "args": {"a": 1, "b": 2}}
     spec = vote_spec().model_copy(update={"kind_args": {}})
