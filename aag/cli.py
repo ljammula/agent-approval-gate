@@ -115,7 +115,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return asyncio.run(eval_live(args))
             return asyncio.run(eval_dir(args.agent_dir, args.without))
         return asyncio.run(work(args))
-    except (spec_mod.SpecError, cases.CaseError, ValueError) as exc:
+    except (spec_mod.SpecError, cases.CaseError, ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
