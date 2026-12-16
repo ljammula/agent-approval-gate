@@ -64,7 +64,7 @@ The fields map to `aag.ports.types.Spec`; the loader adds playbook text at runti
 | `expect` | Gate re-check values built from gathered tool results using paths. Never take these from model output. |
 | `playbooks` | Map from owned task kind to a playbook file path, relative to `spec.yaml`. |
 | `recover` | Currently `escalate_on_fault`: faults escalate and finish the task. |
-| `limits` | `tool_timeout_s` and `model_timeout_s`. |
+| `limits` | `tool_timeout_s` and `model_timeout_s`: positive, finite seconds. |
 | `gather_mode` | `sequential` (default) or `parallel`: the `gather` reads start together and join in the spec's sequence (`aag/runtime/gather.py`). |
 | `memory` | `none` (default) or `ledger`: the subject's newest five earlier interventions are read from the gate's ledger and added to the prompt as untrusted text (`aag/runtime/memory.py`). |
 | `playbook_text` | Loader-populated field; do not write it in YAML. |

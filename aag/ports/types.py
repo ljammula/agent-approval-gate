@@ -214,8 +214,8 @@ class Orchestrate(BaseModel):
 class Limits(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    tool_timeout_s: float = 10
-    model_timeout_s: float = 180
+    tool_timeout_s: float = Field(default=10, gt=0, allow_inf_nan=False)
+    model_timeout_s: float = Field(default=180, gt=0, allow_inf_nan=False)
 
 
 class Spec(BaseModel):

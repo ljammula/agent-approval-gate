@@ -9,7 +9,7 @@ import yaml
 
 from aag.runtime import spec as spec_mod
 from aag.runtime.prompt import system
-from aag.tests.conftest import GADGET_SPEC, WIDGET_SPEC
+from aag.tests.conftest import GADGET_SPEC, ROOT, WIDGET_SPEC
 
 
 def broken(tmp_path: Path, **changes: object) -> Path:
@@ -168,3 +168,23 @@ def test_investigate_label_must_not_repeat_any_other_prompt_label(tmp_path: Path
     ]
     with pytest.raises(spec_mod.SpecError, match=r"investigate\.tools\[1\]\.label"):
         spec_mod.load(investigating(tmp_path, loop(tools=twice)))
+
+
+@pytest.mark.parametrize("field", ["tool_timeout_s", "model_timeout_s"])
+@pytest.mark.parametrize("value", [0, -5, float("nan"), float("inf"), float("-inf")])
+def test_a_non_positive_or_non_finite_timeout_is_refused(tmp_path: Path, field: str, value: float) -> None:
+    with pytest.raises(spec_mod.SpecError, match=rf"limits\.{field}"):
+        spec_mod.load(broken(tmp_path, limits={field: value}))
+
+
+def test_a_small_positive_timeout_loads_and_defaults_stay(tmp_path: Path) -> None:
+    assert spec_mod.load(broken(tmp_path, limits={"tool_timeout_s": 0.5})).limits.tool_timeout_s == 0.5
+    defaults = spec_mod.load(WIDGET_SPEC).limits
+    assert (defaults.tool_timeout_s, defaults.model_timeout_s) == (10, 180)
+
+
+@pytest.mark.parametrize(
+    "path", sorted(ROOT.glob("examples/*/agents/*/spec.yaml")), ids=lambda p: p.parent.name
+)
+def test_every_example_spec_loads(path: Path) -> None:
+    spec_mod.load(path)
