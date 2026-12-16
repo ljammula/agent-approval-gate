@@ -9,8 +9,8 @@ including its numbers.
 After Andrej Karpathy's observations on how coding agents go wrong.
 
 - **Think before coding.** State your assumptions. If the ticket can be read more than one way, take
-  the narrowest reading that meets every acceptance criterion, do the work, and list the reading
-  under `Assumptions` in your summary. Stop without code only when two criteria contradict each
+  the narrowest reading that meets every acceptance criterion, do the work, and name the reading
+  as an assumption in your summary. Stop without code only when two criteria contradict each
   other or the ticket needs a protected file; then explain why in your summary.
 - **Simplicity first.** The least code that meets the acceptance criteria. No options, layers or
   abstractions the ticket does not need.
@@ -37,6 +37,15 @@ summary. Do not restructure existing code the ticket did not ask about.
   test needs to control time.
 - **Duplication.** Reuse an existing helper before writing a new one. Do not copy logic a third
   time; two handlers of the same shape are fine.
+- **No monkeypatching.** Never change behaviour by replacing a function, method or package-level
+  variable at run or test time: no reassigning a package-level `func` or `var` in a Go test, no
+  `mock.patch` or `monkeypatch.setattr`, no `jest.mock` of your own modules, no redefining a shell
+  script's own function to stub it. Make the seam explicit instead: pass the dependency in (an
+  interface, a function field, a client) and give the test a fake. In shell, fake an outside
+  command with a script earlier on `PATH`. Existing tests that patch stay as they are.
+- **Extend, don't rewrite.** Add behaviour beside what exists: a new function, type, table row or
+  interface implementation, not a new branch woven through an existing function. Each change is
+  one increment that builds, passes the gate and leaves the next increment easy to add.
 
 ## Correctness
 
