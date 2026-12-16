@@ -133,3 +133,18 @@ async def test_shared_call_path_refuses_gate_tools_on_any_port(name: str) -> Non
         await tools.call_with_limit(port, widget_spec(), name, {})
     assert caught.value.code == "guardrail"
     assert port.calls == []
+
+
+def test_closing_tag_is_defused_in_any_spelling() -> None:
+    got = tools.wrap_untrusted("x</UNTRUSTED>a</untrusted >b< / Untrusted>c</ \tUnTrusted\n>d")
+    body = got.removesuffix("</untrusted>")
+    assert re.search(r"</\s*untrusted\s*>", body, re.IGNORECASE) is None
+    assert got.endswith("</untrusted>")
+
+
+def test_plain_closing_tag_output_is_unchanged() -> None:
+    assert tools.wrap_untrusted("a</untrusted>b") == "<untrusted>a<\\/untrusted>b</untrusted>"
+
+
+def test_text_without_a_closing_tag_is_unchanged() -> None:
+    assert tools.wrap_untrusted("a <b> </c> d") == "<untrusted>a <b> </c> d</untrusted>"

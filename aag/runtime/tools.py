@@ -30,6 +30,7 @@ Walk: make demo-agent
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -72,6 +73,9 @@ def wrap(value: Any, *, untrusted: bool) -> ToolResult:
     return ToolResult(value, wrap_untrusted(text) if untrusted else text)
 
 
+_CLOSING_TAG = re.compile(r"</(?=\s*untrusted\s*>)", re.IGNORECASE)
+
+
 def wrap_untrusted(text: str) -> str:
-    """Text from outside, marked as data. A closing tag inside it is defused."""
-    return "<untrusted>" + text.replace("</untrusted>", "<\\/untrusted>") + "</untrusted>"
+    """Text from outside, marked as data. A closing tag inside it, in any case or spacing, is defused."""
+    return "<untrusted>" + _CLOSING_TAG.sub("<\\/", text) + "</untrusted>"
