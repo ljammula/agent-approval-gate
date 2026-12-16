@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -114,3 +115,23 @@ def test_a_rule_with_an_uncoded_value_is_not_drafted() -> None:
 def test_distinct_uncoded_arg_keys_are_numbered() -> None:
     _, rules = drafts([row("aa11bb22-0", args={"a b": "1", "c d": "2", "ok": "3"})])
     assert "<not coded 1>=1, <not coded 2>=2, ok=3" in rules.review
+
+
+@pytest.mark.parametrize(
+    "subject", [{"kind": "gadget", "id": "w 1"}, {"kind": "ga dget", "id": "g-1"}], ids=["id", "kind"]
+)
+def test_a_lesson_whose_subject_is_not_coded_is_not_drafted(subject: dict[str, str]) -> None:
+    cases, rules = drafts([row("aa11bb22-0", subject=subject), row("cc33dd44-0", expect={"load": "8"})])
+    assert sorted(cases) == ["lesson-unjam-cc33dd44.yaml.draft"]
+    assert not any("<not coded>" in text for text in cases.values())
+    assert [line[:11] for line in rules.playbook.splitlines()] == ["L-cc33dd44:"]
+    assert "## L-aa11bb22 (not drafted: a value is not coded)" in rules.review
+    assert "rejection aa11bb22" in rules.review
+
+
+def test_the_lessons_command_writes_no_case_for_an_uncoded_subject(tmp_path: Path) -> None:
+    ledger, out = tmp_path / "l.json", tmp_path / "o"
+    ledger.write_text(json.dumps([row("aa11bb22-0", subject={"kind": "gadget", "id": "w 1"})]))
+    args = ["lessons", "--ledger", str(ledger), "--agent-dir", str(GADGET_DIR), "--out", str(out)]
+    assert cli.main(args) == 0
+    assert list((out / "cases").iterdir()) == []
