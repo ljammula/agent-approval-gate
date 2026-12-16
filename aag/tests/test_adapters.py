@@ -7,15 +7,16 @@ import json
 from pathlib import Path
 
 import pytest
-from mcp.types import CallToolResult, TextContent
+from mcp import MCPError
+from mcp.types import INTERNAL_ERROR, CallToolResult, TextContent
 
 from aag.adapters.mcp_http import McpClient, McpGate, McpTools, ToolRefused, result_value
 from aag.adapters.scripted import ScriptedModel
 from aag.adapters.trace_jsonl import DirSink, StdoutSink
-from aag.ports.gate import GateDenied
+from aag.ports.gate import GateDenied, GateUnavailable
 from aag.ports.model import ModelError, ModelRequest
 from aag.ports.tools import ToolError
-from aag.ports.types import Intervention, Subject
+from aag.ports.types import Intervention, Report, Subject, Task
 
 REQ = ModelRequest("s", "p", None, "small", "decide")
 
@@ -168,3 +169,94 @@ async def test_tool_port_refuses_gate_tools(name: str) -> None:
     assert client.calls == []
     await McpTools(client).call("list_interventions", {}, 1.0)
     assert client.calls == ["list_interventions"]
+
+
+class FakeMcpClient(McpClient):
+    """Answers every call with a reply, or raises an error; records what it was asked."""
+
+    def __init__(self, reply: object = None, error: Exception | None = None) -> None:
+        self.reply, self.error = reply, error
+        self.calls: list[tuple[str, dict[str, object], float]] = []
+
+    async def call(self, name: str, args: dict[str, object], timeout_s: float) -> object:
+        self.calls.append((name, args, timeout_s))
+        if self.error is not None:
+            raise self.error
+        return self.reply
+
+
+TASK = {
+    "id": "t1",
+    "kind": "check",
+    "subject": {"kind": "widget", "id": "w1"},
+    "claimed_at": "2026-01-01T00:00:00Z",
+}
+
+
+async def test_mcp_gate_claim_returns_the_task() -> None:
+    client = FakeMcpClient({"task": TASK})
+
+    task = await McpGate(client, timeout_s=7.0).claim()
+
+    assert isinstance(task, Task) and task.id == "t1" and task.subject.id == "w1"
+    assert client.calls == [("claim_task", {}, 7.0)]
+
+
+async def test_mcp_gate_claim_with_no_task_returns_none() -> None:
+    assert await McpGate(FakeMcpClient({"task": None})).claim() is None
+
+
+@pytest.mark.parametrize("reply", ["oops", {}, {"task": {"id": "t1"}}])
+async def test_mcp_gate_claim_with_a_malformed_reply_is_unavailable(
+    reply: object, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level("WARNING", logger="aag.mcp"):
+        with pytest.raises(GateUnavailable, match="^bad response from claim_task"):
+            await McpGate(FakeMcpClient(reply)).claim()
+
+    assert "bad response from claim_task" in caplog.text
+
+
+async def test_mcp_gate_finish_sends_the_outcome() -> None:
+    client = FakeMcpClient({})
+
+    await McpGate(client, timeout_s=7.0).finish("t1", "done", "all good")
+
+    assert client.calls == [("finish_task", {"task_id": "t1", "outcome": "done", "note": "all good"}, 7.0)]
+
+
+async def test_mcp_gate_submit_report_sends_its_args_and_returns_the_report() -> None:
+    client = FakeMcpClient({"id": "r1"})
+
+    report = await McpGate(client).submit_report(task_id="t1", title="T", body="B", evidence=["e1"])
+
+    assert isinstance(report, Report) and report.id == "r1"
+    assert client.calls[0][:2] == (
+        "submit_report",
+        {"task_id": "t1", "title": "T", "body": "B", "evidence": ["e1"]},
+    )
+
+
+async def test_mcp_gate_submit_report_with_a_malformed_reply_is_unavailable() -> None:
+    with pytest.raises(GateUnavailable, match="^bad response from submit_report"):
+        await McpGate(FakeMcpClient({})).submit_report(task_id="t1", title="T", body="B", evidence=[])
+
+
+async def test_mcp_gate_maps_a_refused_call_to_denied() -> None:
+    with pytest.raises(GateDenied, match="^nope$"):
+        await McpGate(FakeMcpClient(error=ToolRefused("nope"))).claim()
+
+
+async def test_mcp_gate_maps_a_timeout_to_unavailable() -> None:
+    with pytest.raises(GateUnavailable, match="^claim_task: slow$"):
+        await McpGate(FakeMcpClient(error=TimeoutError("slow"))).claim()
+
+
+async def test_mcp_gate_maps_an_mcp_error_to_unavailable() -> None:
+    with pytest.raises(GateUnavailable, match="^claim_task: server broke$"):
+        await McpGate(FakeMcpClient(error=MCPError(INTERNAL_ERROR, "server broke"))).claim()
+
+
+async def test_mcp_gate_maps_a_transport_failure_to_unavailable() -> None:
+    with pytest.raises(GateUnavailable, match="^claim_task: OSError: boom$"):
+        await McpGate(FakeMcpClient(error=OSError("boom"))).claim()
