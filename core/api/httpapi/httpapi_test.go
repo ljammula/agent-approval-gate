@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -211,13 +212,22 @@ func TestListFiltersAndLimitReachTheGate(t *testing.T) {
 	r := apitest.NewRig(t)
 	stub := &listStub{}
 	d := httpapi.Deps{Gate: stub, Reports: r.Reports}
-	code, body := call(t, r.Tokens, d, "GET",
-		"/v1/interventions?status=pending_approval&kind=reset&subject_kind=widget&subject_id=w1&proposed_by=a1&limit=5&since=2030-01-01T12:00:00Z",
-		apitest.PersonToken, "")
+	path := "/v1/interventions?status=pending_approval&kind=reset&subject_kind=widget&subject_id=w1&proposed_by=a1&limit=5&since=2030-01-01T12:00:00Z"
+	code, body := call(t, r.Tokens, d, "GET", path, apitest.PersonToken, "")
 	want := gate.Filter{Status: gate.StatusPending, Kind: "reset", Subject: &gate.Subject{Kind: "widget", ID: "w1"}, ProposedBy: "a1", Limit: 5}
 	if code != 200 || body != "[]" || stub.got.Status != want.Status || stub.got.Kind != want.Kind || *stub.got.Subject != *want.Subject ||
 		stub.got.ProposedBy != "a1" || stub.got.Limit != 5 || stub.got.Since.Format("2006-01-02T15:04:05Z") != "2030-01-01T12:00:00Z" {
 		t.Errorf("list = %d %s, filter %+v", code, body, stub.got)
+	}
+	if stub.got.Before != nil {
+		t.Error("unexpected cursor")
+	}
+	id := uuid.New()
+	original := stub.got
+	code, body = call(t, r.Tokens, d, "GET", path+"&before="+id.String(), apitest.PersonToken, "")
+	original.Before = &id
+	if code != 200 || body != "[]" || !reflect.DeepEqual(stub.got, original) {
+		t.Errorf("list before = %d %s, filter %+v", code, body, stub.got)
 	}
 	for _, q := range []string{"limit=x", "status=bogus", "subject_kind=widget", "subject_id=w1", "since=yesterday"} {
 		if code, _ := call(t, r.Tokens, d, "GET", "/v1/interventions?"+q, apitest.PersonToken, ""); code != 400 {
@@ -326,5 +336,62 @@ func TestMeNamesThePrincipalAndNeedsAToken(t *testing.T) {
 	}
 	if code, _ := call(t, r.Tokens, d, "GET", "/v1/me", "", ""); code != 401 {
 		t.Errorf("GET /v1/me without a token = %d, want 401", code)
+	}
+}
+
+func TestInterventionBefore(t *testing.T) {
+	r := apitest.NewRig(t)
+	iv := r.Propose(t, "k1")
+	const path = "/v1/interventions?before="
+	for _, tc := range []struct {
+		name, id string
+		backend  httpapi.Deps
+		code     int
+		body     string
+	}{
+		{"empty", "", httpapi.Deps{Gate: errStub{errors.New("unexpected list")}}, 400, `{"error":"bad request: before is not a UUID"}`},
+		{"malformed", "invalid", httpapi.Deps{Gate: errStub{errors.New("unexpected list")}}, 400, `{"error":"bad request: before is not a UUID"}`},
+		{"missing", uuid.NewString(), rigDeps(r), 400, `{"error":"unknown before"}`},
+		{"zero", uuid.Nil.String(), rigDeps(r), 400, `{"error":"unknown before"}`},
+		{"last", iv.ID.String(), rigDeps(r), 200, "[]"},
+		{"backend", iv.ID.String(), httpapi.Deps{Gate: errStub{errors.New("database down")}}, 500, `{"error":"internal"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			code, body := call(t, r.Tokens, tc.backend, "GET", path+tc.id, apitest.PersonToken, "")
+			if code != tc.code || body != tc.body {
+				t.Errorf("got %d %s, want %d %s", code, body, tc.code, tc.body)
+			}
+		})
+	}
+}
+
+func TestInterventionPages(t *testing.T) {
+	r := apitest.NewRig(t)
+	var want [3 * gate.MaxList]uuid.UUID
+	for i := range want {
+		iv := r.Propose(t, fmt.Sprintf("k%d", i))
+		if _, err := r.Gate.Reject(context.Background(), iv.ID, apitest.Person, "no"); err != nil {
+			t.Fatal(err)
+		}
+		want[len(want)-1-i] = iv.ID
+	}
+	const path = "/v1/interventions?status=rejected"
+	next := path
+	for page := range 3 {
+		code, body := call(t, r.Tokens, rigDeps(r), "GET", next, apitest.PersonToken, "")
+		var rows []struct {
+			ID     uuid.UUID
+			Status gate.Status
+		}
+		if err := json.Unmarshal([]byte(body), &rows); err != nil || code != 200 || len(rows) != gate.MaxList {
+			t.Fatalf("page %d: status %d, %d rows, error %v", page, code, len(rows), err)
+		}
+		for i, row := range rows {
+			id := want[page*gate.MaxList+i]
+			if row.ID != id || row.Status != gate.StatusRejected {
+				t.Fatalf("page %d row %d = %v, want rejected %v", page, i, row, id)
+			}
+		}
+		next = path + "&before=" + rows[len(rows)-1].ID.String()
 	}
 }

@@ -77,7 +77,11 @@ func (s *GateStore) List(ctx context.Context, f gate.Filter) ([]gate.Interventio
 	if f.Limit < 1 || f.Limit > gate.MaxList {
 		f.Limit = gate.MaxList
 	}
-	where, args := listWhere(f)
+	before, err := s.listPosition(ctx, f.Before)
+	if err != nil {
+		return nil, err
+	}
+	where, args := listWhere(f, before)
 	args = append(args, f.Limit)
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`SELECT %s FROM interventions%s
 ORDER BY created_at DESC, seq DESC LIMIT $%d`, columns, where, len(args)), args...)
@@ -96,9 +100,29 @@ ORDER BY created_at DESC, seq DESC LIMIT $%d`, columns, where, len(args)), args.
 	return out, rows.Err()
 }
 
+type listPosition struct {
+	createdAt time.Time
+	seq       int64
+}
+
+func (s *GateStore) listPosition(ctx context.Context, id *uuid.UUID) (*listPosition, error) {
+	if id == nil {
+		return nil, nil
+	}
+	var pos listPosition
+	err := s.pool.QueryRow(ctx, `SELECT created_at, seq FROM interventions WHERE id = $1`, *id).Scan(&pos.createdAt, &pos.seq)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, gate.ErrUnknownBefore
+	}
+	if err != nil {
+		return nil, fmt.Errorf("look up intervention cursor: %w", err)
+	}
+	return &pos, nil
+}
+
 // listWhere is the WHERE clause (with its leading space, or empty) and the values for f's
 // non-empty fields; every value is a placeholder.
-func listWhere(f gate.Filter) (string, []any) {
+func listWhere(f gate.Filter, before *listPosition) (string, []any) {
 	var conds []string
 	var args []any
 	add := func(cond string, v any) {
@@ -123,6 +147,10 @@ func listWhere(f gate.Filter) (string, []any) {
 	}
 	if !f.Until.IsZero() {
 		add("created_at < $%d", micro(f.Until))
+	}
+	if before != nil {
+		args = append(args, before.createdAt, before.seq)
+		conds = append(conds, fmt.Sprintf("(created_at, seq) < ($%d, $%d)", len(args)-1, len(args)))
 	}
 	if len(conds) == 0 {
 		return "", args
