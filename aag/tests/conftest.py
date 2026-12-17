@@ -47,14 +47,18 @@ async def run_with(
     task: Task,
     answers: list[Any],
     tools: dict[str, dict[str, Any]],
+    *,
+    clock: FakeClock | None = None,
+    model: ScriptedModel | None = None,
+    fake_tools: FakeTools | None = None,
     **gate_kwargs: Any,
 ) -> Run:
     gate, sink, clock, fake_tools, model = (
         FakeGate([task], **gate_kwargs),
         MemorySink(),
-        FakeClock(),
-        FakeTools(tools),
-        ScriptedModel(answers),
+        clock or FakeClock(),
+        fake_tools or FakeTools(tools),
+        model or ScriptedModel(answers),
     )
     deps = worker.Deps(gate, fake_tools, model, clock, sink, "scripted", lambda n: bytes(range(1, n + 1)))
     result = await worker.run(deps, spec)

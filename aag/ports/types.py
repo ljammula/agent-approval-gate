@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class Subject(BaseModel):
@@ -132,15 +132,25 @@ class Vote(BaseModel):
 
 
 class Budget(BaseModel):
-    """Resource awareness: a token cap for the task, and a model tier per step."""
+    """Resource awareness: token or time caps for the task, and a model tier per step."""
 
     model_config = ConfigDict(extra="forbid")
 
-    task_tokens: int = Field(gt=0)
+    task_tokens: int | None = Field(default=None, gt=0)
+    task_seconds: Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)] | None = None
     tiers: dict[str, str] = Field(default_factory=dict)  # model step -> tier; `model_tier` is the default
 
+    @field_validator("task_tokens", "task_seconds")
+    @classmethod
+    def _non_null_cap(cls, value: float | None) -> float:
+        if value is None:
+            raise ValueError("omit an unused cap instead of setting it to null")
+        return value
+
     @model_validator(mode="after")
-    def _known_steps(self) -> Budget:
+    def _validate_budget(self) -> Budget:
+        if self.task_tokens is None and self.task_seconds is None:
+            raise ValueError("set task_tokens or task_seconds")
         unknown = sorted(set(self.tiers) - set(MODEL_STEPS))
         if unknown:
             raise ValueError(f"tiers names steps that call no model: {unknown}; known: {list(MODEL_STEPS)}")
