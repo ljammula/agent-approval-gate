@@ -188,3 +188,32 @@ def test_a_small_positive_timeout_loads_and_defaults_stay(tmp_path: Path) -> Non
 )
 def test_every_example_spec_loads(path: Path) -> None:
     spec_mod.load(path)
+
+
+def test_load_raises_first_schema_error(tmp_path: Path) -> None:
+    with pytest.raises(spec_mod.SpecError) as caught:
+        spec_mod.load(broken(tmp_path, alpha=True, beta=True))
+    assert caught.value.field == "alpha"
+    assert str(caught.value) == "alpha: Extra inputs are not permitted"
+
+
+def multiple_group_errors(tmp_path: Path) -> Path:
+    step = {"tool": "get_widget", "args": {}, "into": "widget", "label": "w"}
+    return broken(
+        tmp_path,
+        playbooks={},
+        tools=["propose"],
+        gather=[step, dict(step)],
+        expect={"state": "nothing.state"},
+        kind_args={"delete": []},
+        kinds=[],
+    )
+
+
+def test_load_raises_first_semantic_error(tmp_path: Path) -> None:
+    with pytest.raises(spec_mod.SpecError) as caught:
+        spec_mod.load(broken(tmp_path, tools=[], kind_args={"delete": []}))
+    assert str(caught.value) == "gather[0].tool: 'get_widget' is not in tools"
+    with pytest.raises(spec_mod.SpecError) as caught:
+        spec_mod.load(multiple_group_errors(tmp_path))
+    assert str(caught.value) == "playbooks.stuck: an owned task kind needs a playbook"

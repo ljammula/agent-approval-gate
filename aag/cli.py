@@ -98,7 +98,7 @@ def parser() -> argparse.ArgumentParser:
         "--out", required=True, type=Path, help="where the drafts go (never an evals/ or playbooks/)"
     )
     ln.add_argument("--force", action="store_true", help="replace the cases/ and files of a non-empty --out")
-    c = sub.add_parser("spec-check", help="load a spec and report the first problem")
+    c = sub.add_parser("spec-check", help="validate a spec and report problems")
     c.add_argument("spec", type=Path)
     return p
 
@@ -123,8 +123,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def spec_check(path: Path) -> int:
-    spec = spec_mod.load(path)
-    print(f"ok: {spec.ref}")
+    result = spec_mod.diagnose(path)
+    if isinstance(result, list):
+        for error in result:
+            print("error:", " ".join(str(error).splitlines()), file=sys.stderr)
+        return 2
+    print(f"ok: {result}")
     return 0
 
 
