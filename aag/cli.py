@@ -1,4 +1,4 @@
-"""The command line: `python -m aag work|eval|walk|spec-check`."""
+"""The command line: `python -m aag work|eval|walk|spec-check|lessons|trace-summary`."""
 
 from __future__ import annotations
 
@@ -11,12 +11,13 @@ import os
 import signal
 import sys
 from collections.abc import Callable, Sequence
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-from aag import api, lessons, walk
+from aag import api, lessons, trace_summary, walk
 from aag.adapters import recording, trace_jsonl
 from aag.adapters.claude_cli import ClaudeCli
 from aag.adapters.clock import SystemClock
@@ -66,6 +67,9 @@ def parser() -> argparse.ArgumentParser:
     w.add_argument("--once", action="store_true", help="try one claim and exit")
     w.add_argument("--trace", choices=["-"], help="write trace records to stdout (logs go to stderr)")
     w.add_argument("--trace-dir", type=Path, help="write <run_id>.jsonl files here")
+    t = sub.add_parser("trace-summary", help="summarize saved trace.v1 runs")
+    t.add_argument("paths", nargs="+", type=Path, metavar="PATH")
+    t.add_argument("--json", action="store_true", dest="json_out", help="print a JSON array")
     e = sub.add_parser("eval", help="run an agent directory's eval cases with the scripted model")
     e.add_argument("agent_dir", type=Path, help="a directory with spec.yaml and evals/*.yaml")
     e.add_argument("--live", action="store_true", help="run the cases a model decides on a live CLI model")
@@ -106,6 +110,8 @@ def parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     args = parser().parse_args(argv)
     try:
+        if args.command == "trace-summary":
+            return trace_summary_cmd(args)
         if args.command == "spec-check":
             return spec_check(args.spec)
         if args.command == "lessons":
@@ -120,6 +126,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (spec_mod.SpecError, cases.CaseError, ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+
+
+def trace_summary_cmd(args: argparse.Namespace) -> int:
+    rows = [asdict(row) for row in trace_summary.summarize(args.paths)]
+    if args.json_out:
+        print(json.dumps(rows))
+    else:
+        for row in rows:
+            fields = [f"{key}={value}" for key, value in row.items() if value is not None]
+            if row["status"] is None:
+                fields.append("no outcome")
+            print(json.dumps(" ".join(fields))[1:-1])
+    return 0
 
 
 def spec_check(path: Path) -> int:
