@@ -73,15 +73,18 @@ def parser() -> argparse.ArgumentParser:
     e = sub.add_parser("eval", help="run an agent directory's eval cases with the scripted model")
     e.add_argument("agent_dir", type=Path, help="a directory with spec.yaml and evals/*.yaml")
     e.add_argument("--live", action="store_true", help="run the cases a model decides on a live CLI model")
-    e.add_argument("--repeats", type=int, default=5, help="live runs per case (default 5)")
-    e.add_argument("--json", type=Path, dest="json_out", help="write the live runs to this file")
+    e.add_argument("--repeats", type=int, help="with --live, runs per case (default 5)")
+    e.add_argument(
+        "--json", type=Path, dest="json_out", help="write scripted results or live runs to this file"
+    )
     e.add_argument("--case", help="run only this case")
-    e.add_argument("--cases", help="run only these cases, a comma-separated list; each must run live")
+    e.add_argument(
+        "--cases", help="run only these cases, a comma-separated list; with --live each must run live"
+    )
     e.add_argument(
         "--judge",
         choices=live.JUDGES,
-        default="strict",
-        help="what a live run passes on: strict, the scripted run's whole comparison (default), or "
+        help="with --live, what a run passes on: strict, the scripted run's whole comparison (default), or "
         "decision, the outcome, proposal count, kind, args and report body",
     )
     e.add_argument(
@@ -119,9 +122,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "walk":
             return asyncio.run(walk.run(args.unit, live=args.live, as_json=args.json_out, write=args.write))
         if args.command == "eval":
-            if args.live:
-                return asyncio.run(eval_live(args))
-            return asyncio.run(eval_dir(args.agent_dir, args.without))
+            return asyncio.run(eval_cmd(args))
         return asyncio.run(work(args))
     except (spec_mod.SpecError, cases.CaseError, ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -169,13 +170,52 @@ def ablate(spec: Spec, loaded: list[cases.Case], pattern_id: str | None) -> tupl
     return patterns.without(spec, pattern_id), [c.ablated(pattern_id) for c in loaded]
 
 
-async def eval_dir(agent_dir: Path, without: str | None = None) -> int:
-    spec, loaded = ablate(
-        spec_mod.load(agent_dir / "spec.yaml"), cases.load_dir(agent_dir / "evals"), without
-    )
+async def eval_cmd(args: argparse.Namespace) -> int:
+    if args.live:
+        if args.repeats is None:
+            args.repeats = 5
+        if args.judge is None:
+            args.judge = "strict"
+        return await eval_live(args)
+    if args.repeats is not None:
+        raise ValueError("--repeats requires --live")
+    if args.judge is not None:
+        raise ValueError("--judge requires --live")
+    return await eval_dir(args.agent_dir, args.without, requested_cases(args), args.json_out)
+
+
+def validate_cases(loaded: list[cases.Case], names: list[str] | None) -> None:
+    known = {c.name for c in loaded}
+    for name in names or []:
+        if name not in known:
+            raise ValueError(f"unknown case {name}")
+
+
+async def eval_dir(
+    agent_dir: Path, without: str | None = None, names: list[str] | None = None, json_out: Path | None = None
+) -> int:
+    spec = spec_mod.load(agent_dir / "spec.yaml")
+    loaded = cases.load_dir(agent_dir / "evals")
+    validate_cases(loaded, names)
+    if names:
+        loaded = [c for c in loaded if c.name in names]
+    spec, loaded = ablate(spec, loaded, without)
     summary = await runner.run(spec, loaded, scripted_model)
     print("\n".join(summary.lines))
+    if json_out:
+        results = []
+        for verdict in summary.verdicts:
+            result = {"name": verdict.name, "passed": verdict.passed}
+            if not verdict.passed:
+                result["failure"] = "\n".join(verdict.mismatches)
+            results.append(result)
+        write_json(json_out, {"agent": spec.name, "without": without, "cases": results})
     return 0 if summary.passed else 1
+
+
+def write_json(path: Path, doc: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n")
 
 
 def example_name(agent_dir: Path) -> str:
@@ -200,9 +240,7 @@ def requested_cases(args: argparse.Namespace) -> list[str] | None:
 def select_live(spec: Spec, loaded: list[cases.Case], names: list[str] | None) -> live.Selection:
     """The cases to run live, chosen from the spec as it is with every pattern on. A case that is asked
     for by name and does not run live is an error: a quiet drop would make the arms of a pair differ."""
-    known = {c.name for c in loaded}
-    if names and (unknown := sorted(set(names) - known)):
-        raise ValueError(f"no case named {', '.join(map(repr, unknown))}")
+    validate_cases(loaded, names)
     selection = live.select(
         loaded, names, chained=spec.chain is not None, orchestrated=spec.orchestrate is not None
     )
@@ -243,8 +281,7 @@ async def eval_live(args: argparse.Namespace) -> int:
             agent=spec.name, setting=setting, repeats=args.repeats, selection=selection, runs=runs,
             without=args.without, spec=spec.ref, judge=args.judge, provenance=prov, variant=args.variant,
         )  # fmt: skip
-        args.json_out.parent.mkdir(parents=True, exist_ok=True)
-        args.json_out.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n")
+        write_json(args.json_out, doc)
     return 0 if passed == len(runs) else 1
 
 

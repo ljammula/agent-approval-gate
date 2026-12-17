@@ -174,10 +174,11 @@ def test_cases_filters_and_an_unknown_or_plumbing_case_is_an_error(
     one, two = live_names[1], live_names[0]
     _, doc = run_cli(monkeypatch, tmp_path, ["--cases", f"{one}, {two}"], "f.json")
     assert doc["meta"]["cases_live"] == sorted([one, two])
-    plumbing = "bad-json"
-    for bad, text in [("no-such", "no case named"), (f"{one},{plumbing}", "not run live")]:
-        assert cli.main(["eval", str(SUPPORT), "--live", "--cases", bad]) == 2
-        assert text in capsys.readouterr().err
+    capsys.readouterr()
+    assert cli.main(["eval", str(SUPPORT), "--live", "--cases", "no-such"]) == 2
+    assert capsys.readouterr().err == "error: unknown case no-such\n"
+    assert cli.main(["eval", str(SUPPORT), "--live", "--cases", f"{one},bad-json"]) == 2
+    assert "not run live" in capsys.readouterr().err
 
 
 def test_the_spec_hash_follows_the_spec_and_playbooks_but_not_the_cases(tmp_path: Path) -> None:
@@ -200,3 +201,26 @@ async def test_the_decision_judge_checks_the_report_count() -> None:
     run = await one_run(case)
     assert not run.decision_passed
     assert any("reports, want 3" in m for m in run.decision_mismatches)
+
+
+@pytest.mark.parametrize("mode", [[], ["--live"]])
+@pytest.mark.parametrize("args", [["--case", "no-such"], ["--cases", "no-such"], ["--cases", "wait,no-such"]])
+def test_unknown_case(
+    mode: list[str], args: list[str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "out.json"
+    assert cli.main(["eval", str(WIDGET), *mode, *args, "--json", str(out)]) == 2
+    captured = capsys.readouterr()
+    assert captured.err == "error: unknown case no-such\n"
+    assert not captured.out
+    assert not out.exists()
+
+
+def test_scripted_json_without(tmp_path: Path) -> None:
+    out = tmp_path / "out.json"
+    name = next(c.name for c in all_cases() if c.ablated("prompt_chain").expect != c.expect)
+    args = ["eval", str(SUPPORT), "--case", name, "--without", "prompt_chain"]
+    assert cli.main([*args, "--json", str(out)]) == 0
+    doc = json.loads(out.read_text())
+    assert doc["without"] == "prompt_chain"
+    assert doc["cases"] == [{"name": name, "passed": True}]
