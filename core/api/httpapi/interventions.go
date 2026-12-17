@@ -71,7 +71,7 @@ var statuses = map[gate.Status]bool{
 }
 
 // interventionFilter reads status, kind, subject_kind with subject_id, proposed_by, since
-// (RFC 3339) and limit from the query.
+// (RFC 3339), before (exclusive intervention UUID) and limit from the query.
 func interventionFilter(q url.Values) (gate.Filter, error) {
 	f := gate.Filter{Kind: gate.Kind(q.Get("kind")), ProposedBy: q.Get("proposed_by"), Status: gate.Status(q.Get("status"))}
 	if f.Status != "" && !statuses[f.Status] {
@@ -84,8 +84,22 @@ func interventionFilter(q url.Values) (gate.Filter, error) {
 	if f.Since, err = parseSince(q); err != nil {
 		return f, err
 	}
+	if f.Before, err = parseBefore(q); err != nil {
+		return f, err
+	}
 	f.Limit, err = parseLimit(q)
 	return f, err
+}
+
+func parseBefore(q url.Values) (*uuid.UUID, error) {
+	if !q.Has("before") {
+		return nil, nil
+	}
+	id, err := uuid.Parse(q.Get("before"))
+	if err != nil {
+		return nil, wire.BadRequest("before is not a UUID")
+	}
+	return &id, nil
 }
 
 // parseSubject reads subject_kind with subject_id; nil when the query has neither.

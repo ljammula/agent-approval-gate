@@ -35,6 +35,9 @@ type Store interface {
 	ByKey(ctx context.Context, proposedBy, clientKey string) (Intervention, bool, error)
 	PendingFor(ctx context.Context, s Subject) (Intervention, bool, error)
 	Get(ctx context.Context, id uuid.UUID) (Intervention, error) // ErrNotFound
+	// List sorts by creation time, then insertion sequence, both newest first.
+	// Before excludes the named row and all newer rows, regardless of filters.
+	// An unknown ID returns ErrUnknownBefore.
 	List(ctx context.Context, f Filter) ([]Intervention, error)
 	// ExpireDue marks every unclaimed pending row whose expiry passed as expired, and every
 	// claimed one still pending ApprovalGrace after its claim as failed with InterruptedOutcome.

@@ -85,13 +85,14 @@ type Intervention struct {
 
 // Filter selects interventions to list, newest first.
 type Filter struct {
-	Status     Status    // empty: any
-	Kind       Kind      // empty: any
-	Subject    *Subject  // nil: any
-	ProposedBy string    // empty: any
-	Since      time.Time // zero: any; keeps rows created at or after it
-	Until      time.Time // zero: any; keeps rows created before it
-	Limit      int       // outside 1..MaxList: MaxList
+	Before     *uuid.UUID // Exclusive list position. Nil starts at the newest row.
+	Status     Status     // empty: any
+	Kind       Kind       // empty: any
+	Subject    *Subject   // nil: any
+	ProposedBy string     // empty: any
+	Since      time.Time  // zero: any; keeps rows created at or after it
+	Until      time.Time  // zero: any; keeps rows created before it
+	Limit      int        // outside 1..MaxList: MaxList
 }
 
 // Completion is how a claimed intervention ends.

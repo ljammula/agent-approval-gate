@@ -47,7 +47,7 @@ var rules = []rule{
 		gate.ErrNotPending, gate.ErrExpired, report.ErrAlreadyAcked, router.ErrAlreadyFinished,
 	}},
 	{http.StatusBadRequest, true, []error{gate.ErrInvalid, ErrBadRequest}},
-	{http.StatusBadRequest, false, []error{gate.ErrNoteRequired, router.ErrBadOutcome, router.ErrNoteTooLong}},
+	{http.StatusBadRequest, false, []error{gate.ErrUnknownBefore, gate.ErrNoteRequired, router.ErrBadOutcome, router.ErrNoteTooLong}},
 }
 
 func match(err error) (rule, error, bool) {

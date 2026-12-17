@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -35,6 +36,9 @@ func RunStoreContract(t *testing.T, newStore func(t *testing.T) gate.Store) {
 		{"complete", contractComplete},
 		{"expire due", contractExpireDue},
 		{"list sequence and filters", contractListFilters},
+		{"list before", contractListBefore},
+		{"list before with filters", contractBeforeFilters},
+		{"list before unknown", contractUnknownBefore},
 		{"list limit", contractListLimit},
 		{"returned values are copies", contractCopies},
 		{"values round-trip as JSON", contractRoundTrip},
@@ -444,6 +448,74 @@ func contractRejectRacesClaim(t *testing.T, s gate.Store) {
 		got, _ := s.Get(ctx, iv.ID)
 		if rejectErr == nil && got.Status != gate.StatusRejected || claimErr == nil && got.DecidedBy != "p1" {
 			t.Errorf("round %d: row = %+v does not match the winner", i, got)
+		}
+	}
+}
+
+func checkPage(t *testing.T, s gate.Store, f gate.Filter, want ...uuid.UUID) {
+	t.Helper()
+	rows, err := s.List(context.Background(), f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]uuid.UUID, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID
+	}
+	if !slices.Equal(ids, want) {
+		t.Errorf("List before %v = %v, want %v", f.Before, ids, want)
+	}
+}
+
+func contractListBefore(t *testing.T, s gate.Store) {
+	var ids []uuid.UUID
+	for _, offset := range []int{2, 1, 1, 1, 0} {
+		iv := row("a1", uuid.NewString(), uuid.NewString(), offset)
+		mustCreate(t, s, iv)
+		ids = append(ids, iv.ID)
+	}
+	f := gate.Filter{Limit: 2}
+	checkPage(t, s, f, ids[0], ids[3])
+	f.Before = &ids[3]
+	checkPage(t, s, f, ids[2], ids[1])
+	f.Before = &ids[1]
+	checkPage(t, s, f, ids[4])
+	f.Before = &ids[4]
+	checkPage(t, s, f)
+}
+
+func contractBeforeFilters(t *testing.T, s gate.Store) {
+	add := func(offset int, status gate.Status, kind gate.Kind, subjectKind, id, by string) uuid.UUID {
+		iv := row(by, uuid.NewString(), id, offset)
+		iv.Status, iv.Kind, iv.Subject.Kind = status, kind, subjectKind
+		mustCreate(t, s, iv)
+		return iv.ID
+	}
+	const denied = gate.StatusDenied
+	anchor := add(9, denied, "pause", "widget", "w1", "a1")
+	add(8, denied, "reset", "widget", "w1", "a1")
+	add(7, gate.StatusPending, "reset", "widget", "w1", "a1")
+	add(6, denied, "pause", "widget", "w1", "a1")
+	first := add(5, denied, "reset", "widget", "w1", "a1")
+	add(4, denied, "reset", "other", "w1", "a1")
+	add(3, denied, "reset", "widget", "w2", "a1")
+	add(2, denied, "reset", "widget", "w1", "a2")
+	second := add(1, denied, "reset", "widget", "w1", "a1")
+	add(0, denied, "reset", "widget", "w1", "a1")
+	f := gate.Filter{
+		Before: &anchor, Status: denied, Kind: "reset", ProposedBy: "a1",
+		Subject: &gate.Subject{Kind: "widget", ID: "w1"},
+		Since:   epoch.Add(time.Minute), Until: epoch.Add(8 * time.Minute), Limit: 2,
+	}
+	checkPage(t, s, f, first, second)
+	f.Before = &second
+	checkPage(t, s, f)
+}
+
+func contractUnknownBefore(t *testing.T, s gate.Store) {
+	for _, id := range []uuid.UUID{uuid.New(), uuid.Nil} {
+		if _, err := s.List(context.Background(), gate.Filter{Before: &id}); !errors.Is(err, gate.ErrUnknownBefore) {
+			t.Errorf("List before %v: got %v, want ErrUnknownBefore", id, err)
 		}
 	}
 }

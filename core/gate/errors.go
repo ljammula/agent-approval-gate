@@ -8,6 +8,7 @@ var (
 	ErrNoPrincipal     = errors.New("principal has no id")
 	ErrNotAgent        = errors.New("only an agent principal with an allow-list may propose")
 	ErrNotFound        = errors.New("intervention not found")
+	ErrUnknownBefore   = errors.New("unknown before")
 	ErrNotPending      = errors.New("intervention is not pending")
 	ErrExpired         = errors.New("intervention expired")
 	ErrSelfApproval    = errors.New("a proposal cannot be approved by its proposer")

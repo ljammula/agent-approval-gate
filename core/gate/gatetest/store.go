@@ -138,8 +138,21 @@ func (s *MemStore) List(_ context.Context, f gate.Filter) ([]gate.Intervention, 
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	anchor := -1
+	if f.Before != nil {
+		anchor = s.find(*f.Before)
+		if anchor < 0 {
+			return nil, gate.ErrUnknownBefore
+		}
+	}
 	out := []gate.Intervention{}
 	for i := len(s.rows) - 1; i >= 0; i-- {
+		if anchor >= 0 {
+			cmp := s.rows[i].CreatedAt.Compare(s.rows[anchor].CreatedAt)
+			if cmp > 0 || (cmp == 0 && i >= anchor) {
+				continue
+			}
+		}
 		if matches(s.rows[i], f) {
 			out = append(out, clone(s.rows[i]))
 		}
