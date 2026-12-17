@@ -8,6 +8,7 @@ import os
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 
 from aag.ports.clock import Clock
@@ -46,6 +47,8 @@ class Ctx:
     tracer: Tracer
     spent: int = 0  # tokens the model has reported for this task so far (see `ask`)
     steps: int = 0  # reads the investigate loop has made for this task so far
+    started_at: datetime | None = None
+    model_started: bool = False
 
 
 @dataclass

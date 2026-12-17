@@ -100,6 +100,8 @@ async def run(deps: Deps, spec: Spec) -> RunResult | None:
 async def work(ctx: Ctx) -> RunResult:
     fault: AgentFault | None = None
     try:
+        if ctx.spec.budget is not None and ctx.spec.budget.task_seconds is not None:
+            ctx.started_at = ctx.deps.clock.now()
         record_claim(ctx)
         require_owned(ctx)
         gathered = await gather(ctx)

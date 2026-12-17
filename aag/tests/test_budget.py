@@ -1,4 +1,4 @@
-"""Resource awareness: a tier per step, and a token cap that stops a task before its next model step."""
+"""Resource awareness: a tier per step, and task caps that stop a task before its next model step."""
 
 from __future__ import annotations
 
@@ -8,10 +8,13 @@ from typing import Any
 import pytest
 
 from aag.adapters.scripted import ScriptedModel
-from aag.ports.model import ModelError, ModelRequest
+from aag.fakes.clock import FakeClock
+from aag.fakes.tools import FakeTools
+from aag.ports.model import ModelError, ModelReply, ModelRequest
 from aag.ports.types import Budget, Reflect, Spec, Vote
 from aag.runtime import patterns
-from aag.tests.conftest import PROPOSE, WIDGET_TOOLS, run_with, widget_spec, widget_task
+from aag.tests.conftest import PROPOSE, WIDGET_TOOLS, Run, run_with, widget_spec, widget_task
+from aag.tests.test_reflect import DRAFT, REDRAFT, critic, steps
 
 GROUNDED = {
     "step": "evaluate",
@@ -34,6 +37,7 @@ async def test_each_step_runs_on_its_tier() -> None:
     assert [(r.step, r.tier) for r in run.model.requests] == [("decide", "large"), ("evaluate", "small")]
     picked = [r["output"] for r in run.sink.records if r["name"] == "pick tier"]
     assert picked == ["tier large", "tier small"]
+    assert not any(r["name"] == "check time" for r in run.sink.records)
 
 
 async def test_a_step_with_no_tier_uses_the_specs_model_tier() -> None:
@@ -117,3 +121,95 @@ async def test_a_scripted_answer_for_another_step_fails_at_once() -> None:
 
 def test_a_spec_lists_every_tier_it_can_ask_for() -> None:
     assert budgeted(10, {"decide": "large"}).tiers_used == {widget_spec().model_tier, "large"}
+
+
+async def timed_run(
+    seconds: float,
+    answers: list[Any],
+    *,
+    delay: float = 0,
+    gather: float = 0,
+    tokens: int | None = None,
+    **options: Any,
+) -> Run:
+    clock = FakeClock(tick_ms=0)
+
+    class SlowModel(ScriptedModel):
+        async def complete(self, request: ModelRequest) -> ModelReply:
+            await clock.sleep(delay)
+            return await super().complete(request)
+
+    class SlowTools(FakeTools):
+        async def call(self, name: str, args: dict[str, Any], timeout_s: float) -> Any:
+            await clock.sleep(gather)
+            return await super().call(name, args, timeout_s)
+
+    caps = {"task_seconds": seconds}
+    if tokens is not None:
+        caps["task_tokens"] = tokens
+    spec = widget_spec().model_copy(
+        update={"budget": Budget.model_validate(caps), "reflect": Reflect(), **options}
+    )
+    return await run_with(
+        spec, widget_task(), [], {}, clock=clock, model=SlowModel(answers), fake_tools=SlowTools(WIDGET_TOOLS)
+    )
+
+
+def assert_stopped(run: Run, fault: str = "time_cap") -> None:
+    assert run.result is not None and (run.result.outcome, run.result.fault) == ("escalated", fault)
+    assert not run.result.left_claimed
+    assert run.gate.finishes[0][:2] == ("t1", "escalated")
+    assert not run.gate.proposals
+    checks = [r for r in run.sink.records if r["pattern"] == "resource_aware"]
+    assert checks[-1]["fault"] == fault
+
+
+def time_inputs(run: Run) -> list[str]:
+    return [r["input"] for r in run.sink.records if r["name"] == "check time"]
+
+
+async def test_time_cap_before_revision() -> None:
+    answers = [DRAFT, critic("widget", "none"), REDRAFT, critic("widget")]
+    run = await timed_run(30, answers, delay=20)
+    assert steps(run) == ["decide", "evaluate"]
+    assert time_inputs(run) == ["0 of 30 s", "20 of 30 s", "40 of 30 s"]
+    assert_stopped(run)
+    run = await timed_run(90, answers, delay=20)
+    assert steps(run) == ["decide", "evaluate", "optimize", "evaluate"]
+    assert run.result is not None and run.result.outcome == "proposed"
+
+
+async def test_time_includes_gather_but_first_step_runs() -> None:
+    run = await timed_run(1, [PROPOSE, GROUNDED], gather=2)
+    assert steps(run) == ["decide"]
+    assert time_inputs(run) == ["2 of 1 s", "2 of 1 s"]
+    assert_stopped(run)
+
+
+async def test_exact_fractional_time_cap() -> None:
+    run = await timed_run(0.25, [PROPOSE, GROUNDED], delay=0.25)
+    assert steps(run) == ["decide"]
+    assert time_inputs(run)[-1] == "0.25 of 0.25 s"
+    assert_stopped(run)
+
+
+async def test_final_step_can_exceed_time_cap() -> None:
+    run = await timed_run(1, [PROPOSE], delay=2, reflect=None)
+    assert run.result is not None and run.result.outcome == "proposed"
+    assert time_inputs(run) == ["0 of 1 s"]
+
+
+@pytest.mark.parametrize(
+    ("used", "delay", "fault"), [(1, 0, "token_cap"), (0, 1, "time_cap"), (1, 1, "token_cap")]
+)
+async def test_both_caps(used: int, delay: int, fault: str) -> None:
+    run = await timed_run(1, [reply(PROPOSE, used), GROUNDED], delay=delay, tokens=1)
+    assert steps(run) == ["decide"]
+    assert_stopped(run, fault)
+
+
+async def test_time_checked_once_per_vote() -> None:
+    run = await timed_run(1, [PROPOSE] * 3 + [GROUNDED], delay=1, vote=Vote(n=3, agree=3))
+    assert steps(run) == ["decide"] * 3
+    assert time_inputs(run) == ["0 of 1 s", "3 of 1 s"]
+    assert_stopped(run)

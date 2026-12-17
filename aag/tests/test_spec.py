@@ -217,3 +217,36 @@ def test_load_raises_first_semantic_error(tmp_path: Path) -> None:
     with pytest.raises(spec_mod.SpecError) as caught:
         spec_mod.load(multiple_group_errors(tmp_path))
     assert str(caught.value) == "playbooks.stuck: an owned task kind needs a playbook"
+
+
+@pytest.mark.parametrize(
+    "caps",
+    [
+        {"task_seconds": 30},
+        {"task_seconds": 0.25},
+        {"task_tokens": 2},
+        {"task_tokens": 2, "task_seconds": 30},
+    ],
+)
+def test_budget_caps_load(tmp_path: Path, caps: dict[str, float]) -> None:
+    budget = spec_mod.load(broken(tmp_path, budget=caps)).budget
+    assert budget is not None
+    assert budget.task_tokens == caps.get("task_tokens")
+    assert budget.task_seconds == caps.get("task_seconds")
+
+
+@pytest.mark.parametrize(
+    "value", [0, -1, float("nan"), float("inf"), float("-inf"), None, True, False, "30", "slow", [], {}]
+)
+def test_bad_task_seconds_names_the_field(tmp_path: Path, value: object) -> None:
+    with pytest.raises(spec_mod.SpecError) as caught:
+        spec_mod.load(broken(tmp_path, budget={"task_seconds": value}))
+    assert caught.value.field == "budget.task_seconds"
+
+
+@pytest.mark.parametrize(
+    "budget", [{}, {"tiers": {"decide": "small"}}, {"task_tokens": None, "task_seconds": 1}]
+)
+def test_budget_requires_caps_and_refuses_null_tokens(tmp_path: Path, budget: dict[str, object]) -> None:
+    with pytest.raises(spec_mod.SpecError, match="budget"):
+        spec_mod.load(broken(tmp_path, budget=budget))

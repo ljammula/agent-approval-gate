@@ -64,10 +64,16 @@ The fields map to `aag.ports.types.Spec`; the loader adds playbook text at runti
 | `expect` | Gate re-check values built from gathered tool results using paths. Never take these from model output. |
 | `playbooks` | Map from owned task kind to a playbook file path, relative to `spec.yaml`. |
 | `recover` | Currently `escalate_on_fault`: faults escalate and finish the task. |
-| `limits` | `tool_timeout_s` and `model_timeout_s`: positive, finite seconds. |
+| `limits` | Per-call timeouts `tool_timeout_s` and `model_timeout_s` in positive, finite seconds. |
+| `budget` | Set `task_seconds` (positive finite number), `task_tokens` (positive integer), or both. For example, `budget: {task_seconds: 30}` allows 30 seconds from the start of work, including gathering. |
 | `gather_mode` | `sequential` (default) or `parallel`: the `gather` reads start together and join in the spec's sequence (`aag/runtime/gather.py`). |
 | `memory` | `none` (default) or `ledger`: the subject's newest five earlier interventions are read from the gate's ledger and added to the prompt as untrusted text (`aag/runtime/memory.py`). |
 | `playbook_text` | Loader-populated field; do not write it in YAML. |
+
+The first model step always runs. Before each later step, the worker escalates if either cap
+has been reached. It checks tokens first, so a tie produces `token_cap`. The time check records
+elapsed time and the cap (for example, `40 of 30 s`) and raises `time_cap` when spent.
+Calls in progress can finish, so the final step can overshoot the time budget.
 
 `Spec` also rejects unknown fields. Gather tool names must be in `tools`, every owned kind needs a
 playbook, and each `expect` path must begin at a gathered result.
