@@ -122,6 +122,19 @@ guardrails, action, finish, and outcome. A trace sink receives structured record
 you want to persist them. Traces record the source (`scripted` or `live`) so eval evidence stays
 distinct from live runs.
 
+Save a run and read its totals locally with either output format.
+
+```sh
+aag work --spec "$SPEC" --once --trace-dir t/
+aag trace-summary t/
+aag trace-summary t/ --json
+```
+
+Pass files or directories to combine runs by ID in start order. Directories include only their
+immediate `*.jsonl` files. Each step with model or tool details counts as one corresponding call.
+Model usage can combine several replies. Total duration includes the outcome and can exceed
+elapsed time when steps overlap. Interrupted runs show `no outcome` (null status and fault in JSON).
+
 ## Lessons
 
 - **Exact args:** use `kind_args`; a live model once added `ticket_id` to a refund proposal.
