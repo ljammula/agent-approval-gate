@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -275,3 +276,66 @@ def test_every_live_case_fakes_every_read_the_investigate_loop_may_name(spec_pat
         if c.task.kind in spec.investigate.kinds and tools - set(c.tools)
     }
     assert missing == {}
+
+
+@pytest.mark.parametrize(
+    ("args", "names"),
+    [
+        (["--case", "wait"], ["wait"]),
+        (["--cases", " wait, bad-json "], ["bad-json", "wait"]),
+        (["--cases", "wait,bad-json", "--case", "wait"], ["bad-json", "wait"]),
+    ],
+)
+def test_scripted_selection(args: list[str], names: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["eval", str(WIDGET), *args]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        *(f"ok   {n}" for n in names),
+        f"{len(names)} passed, 0 failed",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("flag", "value"),
+    [("--repeats", "5"), ("--repeats", "2"), ("--judge", "strict"), ("--judge", "decision")],
+)
+def test_live_only_flags(flag: str, value: str, capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["eval", str(WIDGET), flag, value]) == 2
+    captured = capsys.readouterr()
+    assert captured.err == f"error: {flag} requires --live\n"
+    assert not captured.out
+
+
+def test_zero_live_repeats(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["eval", str(WIDGET), "--live", "--repeats", "0"]) == 2
+    assert "--repeats must be at least 1" in capsys.readouterr().err
+
+
+def test_scripted_json(tmp_path: Path) -> None:
+    out = tmp_path / "results" / "r.json"
+    assert cli.main(["eval", str(WIDGET), "--case", "wait", "--json", str(out)]) == 0
+    assert json.loads(out.read_text()) == {
+        "agent": "widget_reset",
+        "without": None,
+        "cases": [{"name": "wait", "passed": True}],
+    }
+
+
+def test_failed_scripted_json(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    agent = shutil.copytree(WIDGET, tmp_path / "agent")
+    case = agent / "evals" / "wait.yaml"
+    case.write_text(case.read_text().replace("proposals: 0", "proposals: 1"))
+    args = ["eval", str(agent), "--cases", "wait,bad-json"]
+    assert cli.main(args) == 1
+    summary = capsys.readouterr().out
+    out = tmp_path / "out.json"
+    assert cli.main([*args, "--json", str(out)]) == 1
+    assert capsys.readouterr().out == summary
+    passed, failed = json.loads(out.read_text())["cases"]
+    assert passed == {"name": "bad-json", "passed": True}
+    assert failed["name"] == "wait" and failed["passed"] is False
+    assert "0 proposals, want 1" in failed["failure"]
+
+
+def test_scripted_json_write_error(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["eval", str(WIDGET), "--case", "wait", "--json", str(tmp_path)]) == 2
+    assert str(tmp_path) in capsys.readouterr().err
