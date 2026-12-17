@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +29,7 @@ class SpecError(Exception):
         self.field = field
 
 
-def load(path: Path) -> Spec:
+def _read_spec(path: Path) -> Spec | list[SpecError]:
     try:
         raw = yaml.safe_load(path.read_text())
     except (OSError, yaml.YAMLError) as exc:
@@ -36,13 +37,36 @@ def load(path: Path) -> Spec:
     if not isinstance(raw, dict):
         raise SpecError("file", "the spec must be a YAML mapping")
     try:
-        spec = Spec.model_validate(raw)
+        return Spec.model_validate(raw)
     except ValidationError as exc:
-        err = exc.errors()[0]
-        raise SpecError(".".join(str(p) for p in err["loc"]) or "spec", err["msg"]) from exc
+        return [SpecError(".".join(str(p) for p in err["loc"]) or "spec", err["msg"]) for err in exc.errors()]
+
+
+def load(path: Path) -> Spec:
+    spec = _read_spec(path)
+    if isinstance(spec, list):
+        raise spec[0]
     spec = spec.model_copy(update={"playbook_text": _read_playbooks(spec, path.parent)})
     check(spec)
     return spec
+
+
+def diagnose(path: Path) -> str | list[SpecError]:
+    """Return the validated reference or the problems found in the spec."""
+    try:
+        spec = _read_spec(path)
+    except SpecError as exc:
+        return [exc]
+    if isinstance(spec, list):
+        return spec
+
+    errors: list[SpecError] = []
+    try:
+        _read_playbooks(spec, path.parent)
+    except SpecError as exc:
+        errors.append(exc)
+    errors.extend(_semantic_errors(spec))
+    return errors or spec.ref
 
 
 def _read_playbooks(spec: Spec, base: Path) -> dict[str, str]:
@@ -62,18 +86,37 @@ def _read_playbooks(spec: Spec, base: Path) -> dict[str, str]:
 
 def check(spec: Spec) -> None:
     """Refuse a spec that cannot work, naming the field. `load` runs it; so does an ablation."""
-    _check_tools(spec)
-    _check_orchestrate(spec)
-    _check_figures(spec)
-    _check_gather(spec)
-    _check_chain(spec)
-    _check_retrieve(spec)
-    _check_vote(spec)
-    _check_investigate(spec)
-    _check_expect(spec)
+    for error in _semantic_errors(spec):
+        raise error
+
+
+def _semantic_errors(spec: Spec) -> Iterator[SpecError]:
+    for validate in (
+        _check_tools,
+        _check_orchestrate,
+        _check_figures,
+        _check_gather,
+        _check_chain,
+        _check_retrieve,
+        _check_vote,
+        _check_investigate,
+        _check_expect,
+        _check_kind_args,
+        _check_kinds,
+    ):
+        try:
+            validate(spec)
+        except SpecError as exc:
+            yield exc
+
+
+def _check_kind_args(spec: Spec) -> None:
     unknown_kind_args = sorted(set(spec.kind_args) - set(spec.kinds))
     if unknown_kind_args:
         raise SpecError("kind_args", f"keys must be in kinds: {unknown_kind_args}")
+
+
+def _check_kinds(spec: Spec) -> None:
     if spec.output == "proposal" and not spec.kinds:
         raise SpecError("kinds", "a proposal spec needs at least one kind")
 
