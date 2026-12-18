@@ -12,3 +12,4 @@ redteam/.promptfoo/
 .ticket.md
 coverage.out
 backlog/plans/
+.ticket-to-pr/plans/
