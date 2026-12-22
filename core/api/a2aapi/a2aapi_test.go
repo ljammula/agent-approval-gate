@@ -589,3 +589,64 @@ func TestDecodeErrorsNameTheProblemWithoutEchoingValues(t *testing.T) {
 		}
 	}
 }
+
+// pagedLedger honours Before and Limit over rows ordered newest first.
+type pagedLedger struct{ rows []gate.Intervention }
+
+func (l pagedLedger) List(_ context.Context, f gate.Filter) ([]gate.Intervention, error) {
+	rows := l.rows
+	if f.Before != nil {
+		for i, r := range rows {
+			if r.ID == *f.Before {
+				rows = rows[i+1:]
+				break
+			}
+		}
+	}
+	if len(rows) > f.Limit {
+		rows = rows[:f.Limit]
+	}
+	return rows, nil
+}
+
+func TestDecisiveIsTheNewestRowThatIsNotDenied(t *testing.T) {
+	many := func(n int, last gate.Status) []gate.Intervention {
+		rows := make([]gate.Intervention, 0, n+1)
+		for i := 0; i < n; i++ {
+			rows = append(rows, gate.Intervention{ID: uuid.New(), Status: gate.StatusDenied})
+		}
+		return append(rows, gate.Intervention{ID: uuid.New(), Status: last})
+	}
+	cases := []struct {
+		name string
+		rows []gate.Intervention
+		want gate.Status // "": nil
+	}{
+		{"no row", nil, ""},
+		{"denied over pending", []gate.Intervention{{ID: uuid.New(), Status: gate.StatusDenied}, {ID: uuid.New(), Status: gate.StatusPending}}, gate.StatusPending},
+		{"denied over executed", []gate.Intervention{{ID: uuid.New(), Status: gate.StatusDenied}, {ID: uuid.New(), Status: gate.StatusExecuted}}, gate.StatusExecuted},
+		{"denied alone", []gate.Intervention{{ID: uuid.New(), Status: gate.StatusDenied}}, gate.StatusDenied},
+		{"past one page of denied rows", many(gate.MaxList+5, gate.StatusExpired), gate.StatusExpired},
+	}
+	for _, c := range cases {
+		got, err := a2aapi.Decisive(context.Background(), pagedLedger{c.rows}, widget, apitest.Start)
+		switch {
+		case err != nil:
+			t.Errorf("%s: %v", c.name, err)
+		case c.want == "" && got != nil, c.want != "" && (got == nil || got.Status != c.want):
+			t.Errorf("%s: got %+v, want status %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestDecisiveReturnsTheLedgerError(t *testing.T) {
+	if _, err := a2aapi.Decisive(context.Background(), errLedger{}, widget, apitest.Start); err == nil {
+		t.Error("a ledger error was swallowed")
+	}
+}
+
+type errLedger struct{}
+
+func (errLedger) List(context.Context, gate.Filter) ([]gate.Intervention, error) {
+	return nil, errors.New("down")
+}

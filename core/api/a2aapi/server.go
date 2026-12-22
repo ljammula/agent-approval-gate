@@ -18,8 +18,9 @@ package a2aapi
 //	4. file     SendMessage: one data part and at most one short text part go to the Inbox,
 //	            which files the request and returns its task id; the reply is state SUBMITTED
 //	5. poll     GetTask: the Inbox finds the task, for this principal only
-//	6. derive   the state comes from the gate's ledger for the filed subject: working, working
-//	            with {"waiting_on":"approval"}, completed, rejected or failed; coded fields only
+//	6. derive   the state comes from the newest row on the filed subject that is not denied
+//	            (Decisive): working, working with {"waiting_on":"approval"}, completed,
+//	            rejected or failed; coded fields only
 //
 // Switch: Module.Inbox in core/app. A nil Inbox mounts neither the agent card nor /a2a, and the
 // outside role reaches nothing: the app refuses it on /v1 and /mcp.
@@ -341,17 +342,14 @@ func (s *Server) getTask(ctx context.Context, who gate.Principal, params json.Ra
 	return task, nil
 }
 
-// current is the task as the ledger stands now: the newest row on its subject since it was
-// filed. That is why each filing needs a subject of its own (see Inbox).
+// current is the task as the ledger stands now: the row that decides it (see Decisive) among the
+// rows on its subject since it was filed. That is why each filing needs a subject of its own (see
+// Inbox).
 func (s *Server) current(ctx context.Context, f Filed) (Task, *rpcError) {
-	ivs, err := s.Ledger.List(ctx, gate.Filter{Subject: &f.Subject, Since: f.At, Limit: 1})
+	latest, err := Decisive(ctx, s.Ledger, f.Subject, f.At)
 	if err != nil {
 		s.Log.Error("a2a: ledger read failed", "err", err)
 		return Task{}, fail(codeInternal, "internal error")
-	}
-	var latest *gate.Intervention
-	if len(ivs) > 0 {
-		latest = &ivs[0]
 	}
 	return taskFor(f, latest), nil
 }

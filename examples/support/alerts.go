@@ -11,9 +11,10 @@ import (
 type alertSource struct {
 	tickets Tickets
 	clock   gate.Clock
+	inbox   *Inbox // nil: every open ticket is offered
 }
 
-func Alerts(t Tickets, clk gate.Clock) router.Alerts { return alertSource{t, clk} }
+func Alerts(t Tickets, clk gate.Clock) router.Alerts { return alertSource{t, clk, nil} }
 func (a alertSource) Open(ctx context.Context) ([]router.AlertRef, error) {
 	ts, err := a.tickets.Open(ctx)
 	if err != nil {
@@ -24,6 +25,13 @@ func (a alertSource) Open(ctx context.Context) ([]router.AlertRef, error) {
 	for _, t := range ts {
 		if t.Status != "open" {
 			continue
+		}
+		proposed, err := a.inbox.Proposed(ctx, t)
+		if err != nil {
+			return nil, err
+		}
+		if proposed {
+			continue // a filing gets one proposal
 		}
 		kind, priority := "refund_request", 5
 		if t.Category != "refund" {
