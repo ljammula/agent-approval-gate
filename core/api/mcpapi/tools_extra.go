@@ -17,7 +17,8 @@ import (
 // one named in the arguments, and the raw arguments, which are always a JSON object that matches
 // InputSchema: a call whose arguments are not an object or do not match is refused as a tool
 // error and Handle does not run. Absent or null arguments reach Handle as {}. Its result is sent
-// as JSON, and its error as a tool error.
+// as JSON, and its error as a tool error: a refusal when wire lists it, a failure (marked in _meta, shown only as
+// "internal" and logged) when it does not.
 type Tool struct {
 	Name        string
 	Description string
@@ -91,11 +92,11 @@ func (s *server) addExtraTool(srv *mcp.Server, p gate.Principal, t Tool) {
 			}
 			out, err := t.Handle(ctx, p, args)
 			if err != nil {
-				return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: s.toolError(t.Name, err).Error()}}}, nil
+				return s.toolResult(t.Name, err), nil
 			}
 			raw, err := json.Marshal(out)
 			if err != nil {
-				return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: s.toolError(t.Name, err).Error()}}}, nil
+				return s.toolResult(t.Name, err), nil
 			}
 			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(raw)}}}, nil
 		})

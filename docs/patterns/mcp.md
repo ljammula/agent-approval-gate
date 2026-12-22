@@ -17,7 +17,7 @@ server --> [3 claim, propose, list the ledger, report, finish] --> gate
 
 ## Cost
 
-A server to run, and tools it exposes are a surface to secure.
+A server to run, and tools it exposes are a surface to secure. A tool error is either a refusal (the rules' own text) or a failure (the text internal, marked _meta aag/error = failure); a client retries only a failure, never a refusal.
 
 ## Not for
 

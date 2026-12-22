@@ -55,7 +55,7 @@ func (s *server) addCoreTools(srv *mcp.Server, p gate.Principal) {
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ claimIn) (*mcp.CallToolResult, any, error) {
 			t, err := s.deps.Router.Claim(ctx, p, p.ID)
 			if err != nil {
-				return nil, nil, s.toolError("claim_task", err)
+				return s.toolResult("claim_task", err), nil, nil
 			}
 			if t == nil {
 				return nil, map[string]any{"task": nil}, nil
@@ -69,7 +69,7 @@ func (s *server) addCoreTools(srv *mcp.Server, p gate.Principal) {
 				err = s.deps.Router.Finish(ctx, p, id, router.Outcome(in.Outcome), in.Note)
 			}
 			if err != nil {
-				return nil, nil, s.toolError("finish_task", err)
+				return s.toolResult("finish_task", err), nil, nil
 			}
 			return nil, map[string]any{"task_id": id.String(), "outcome": in.Outcome}, nil
 		})
@@ -80,7 +80,7 @@ func (s *server) addCoreTools(srv *mcp.Server, p gate.Principal) {
 				Evidence: in.Evidence, Expect: in.Expect, Args: in.Args, ClientKey: in.ClientKey,
 			})
 			if err != nil {
-				return nil, nil, s.toolError("propose", err)
+				return s.toolResult("propose", err), nil, nil
 			}
 			return nil, wire.FromIntervention(iv), nil
 		})
@@ -88,22 +88,22 @@ func (s *server) addCoreTools(srv *mcp.Server, p gate.Principal) {
 		func(ctx context.Context, _ *mcp.CallToolRequest, in reportIn) (*mcp.CallToolResult, any, error) {
 			id, err := parseID(in.TaskID)
 			if err != nil {
-				return nil, nil, s.toolError("submit_report", err)
+				return s.toolResult("submit_report", err), nil, nil
 			}
 			rep, err := s.deps.Reports.Submit(ctx, p, id, in.Title, in.Body, in.Evidence)
 			if err != nil {
-				return nil, nil, s.toolError("submit_report", err)
+				return s.toolResult("submit_report", err), nil, nil
 			}
 			return nil, wire.FromReport(rep), nil
 		})
 	mcp.AddTool(srv, &mcp.Tool{Name: "list_interventions", Description: "List the newest interventions about one subject: what was proposed, decided and done before."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in ledgerIn) (*mcp.CallToolResult, any, error) {
 			if in.SubjectKind == "" || in.SubjectID == "" {
-				return nil, nil, s.toolError("list_interventions", wire.BadRequest("subject_kind and subject_id are required"))
+				return s.toolResult("list_interventions", wire.BadRequest("subject_kind and subject_id are required")), nil, nil
 			}
 			ivs, err := s.deps.Ledger.List(ctx, gate.Filter{Subject: &gate.Subject{Kind: in.SubjectKind, ID: in.SubjectID}, Limit: LedgerLimit})
 			if err != nil {
-				return nil, nil, s.toolError("list_interventions", err)
+				return s.toolResult("list_interventions", err), nil, nil
 			}
 			return nil, map[string]any{"interventions": ledgerEntries(ivs)}, nil
 		})

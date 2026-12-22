@@ -17,12 +17,14 @@ class FakeGate:
         finish_failures: int = 0,
         claim_failures: int = 0,
         propose_failures: int = 0,
+        report_failures: int = 0,
     ) -> None:
         self.tasks = list(tasks or [])
         self.deny_propose = deny_propose
         self.finish_failures = finish_failures
         self.claim_failures = claim_failures
         self.propose_failures = propose_failures
+        self.report_failures = report_failures
         self.calls: list[str] = []
         self.proposals: list[dict[str, Any]] = []
         self.reports: list[dict[str, Any]] = []
@@ -76,5 +78,8 @@ class FakeGate:
 
     async def submit_report(self, *, task_id: str, title: str, body: str, evidence: list[str]) -> Report:
         self.calls.append("submit_report")
+        if self.report_failures > 0:
+            self.report_failures -= 1
+            raise GateUnavailable("the gate is down")
         self.reports.append({"task_id": task_id, "title": title, "body": body, "evidence": evidence})
         return Report(id=f"rep-{len(self.reports)}")

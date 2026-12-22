@@ -34,6 +34,12 @@ func serve(t *testing.T, r *apitest.Rig, cfg mcpapi.Config) *httptest.Server {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return serveHandler(t, r, h)
+}
+
+// serveHandler mounts an MCP handler behind the rig's tokens.
+func serveHandler(t *testing.T, r *apitest.Rig, h http.Handler) *httptest.Server {
+	t.Helper()
 	srv := httptest.NewServer(auth.Require(r.Tokens)(h))
 	t.Cleanup(srv.Close)
 	return srv

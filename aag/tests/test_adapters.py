@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 from mcp import MCPError
@@ -13,10 +14,13 @@ from mcp.types import INTERNAL_ERROR, CallToolResult, TextContent
 from aag.adapters.mcp_http import McpClient, McpGate, McpTools, ToolRefused, result_value
 from aag.adapters.scripted import ScriptedModel
 from aag.adapters.trace_jsonl import DirSink, StdoutSink
+from aag.fakes.clock import FakeClock
 from aag.ports.gate import GateDenied, GateUnavailable
 from aag.ports.model import ModelError, ModelRequest
 from aag.ports.tools import ToolError
 from aag.ports.types import Intervention, Report, Subject, Task
+from aag.runtime import recover
+from aag.tests.conftest import ROOT
 
 REQ = ModelRequest("s", "p", None, "small", "decide")
 
@@ -260,3 +264,53 @@ async def test_mcp_gate_maps_an_mcp_error_to_unavailable() -> None:
 async def test_mcp_gate_maps_a_transport_failure_to_unavailable() -> None:
     with pytest.raises(GateUnavailable, match="^claim_task: OSError: boom$"):
         await McpGate(FakeMcpClient(error=OSError("boom"))).claim()
+
+
+# The wire form of a tool error, shared with the Go server's tests (core/api/mcpapi/errors_test.go).
+WIRE_CASES = json.loads((ROOT / "core" / "api" / "mcpapi" / "testdata" / "tool_errors.json").read_text())
+
+
+@pytest.mark.parametrize("case", WIRE_CASES, ids=[c["name"] for c in WIRE_CASES])
+async def test_a_wire_error_maps_to_the_kind_the_server_gave_it(case: dict[str, Any]) -> None:
+    res = CallToolResult.model_validate(case["result"])
+    expected = {"refusal": GateDenied, "failure": GateUnavailable}[case["kind"]]
+    with pytest.raises(expected) as caught:
+        await McpGate(ReplayClient([res])).finish("t1", "done", "n")
+    if case["kind"] == "failure":
+        assert "internal" not in str(caught.value)  # the server's text never reaches the caller
+
+
+class ReplayClient(McpClient):
+    """Answers each call with the next queued tool result, as McpClient.call would read it."""
+
+    def __init__(self, results: list[CallToolResult]) -> None:
+        self.results = list(results)
+        self.calls: list[str] = []
+
+    async def call(self, name: str, args: dict[str, object], timeout_s: float) -> object:
+        self.calls.append(name)
+        return result_value(self.results.pop(0))
+
+
+def wire_result(kind: str) -> CallToolResult:
+    return CallToolResult.model_validate(next(c["result"] for c in WIRE_CASES if c["name"] == kind))
+
+
+OK = CallToolResult(content=[TextContent(type="text", text="{}")])
+
+
+async def test_finish_is_retried_after_one_wire_failure_and_not_after_a_refusal() -> None:
+    client = ReplayClient([wire_result("failure"), OK])
+    done = await recover.finish(McpGate(client), FakeClock(), "t1", "proposed", "n")
+    assert (done.done, done.attempts, client.calls) == (True, 2, ["finish_task", "finish_task"])
+    for name in ("refusal", "refusal whose text says internal"):
+        client = ReplayClient([wire_result(name), OK])
+        done = await recover.finish(McpGate(client), FakeClock(), "t1", "proposed", "n")
+        assert (done.done, done.attempts) == (False, 1)
+
+
+async def test_submit_report_is_not_retried_after_a_wire_failure() -> None:
+    client = ReplayClient([wire_result("failure"), OK])
+    with pytest.raises(GateUnavailable):
+        await McpGate(client).submit_report(task_id="t1", title="T", body="B", evidence=[])
+    assert client.calls == ["submit_report"]
