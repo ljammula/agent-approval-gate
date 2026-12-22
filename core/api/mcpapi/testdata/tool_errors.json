@@ -1,0 +1,22 @@
+[
+  {
+    "name": "refusal",
+    "kind": "refusal",
+    "result": {"content": [{"type": "text", "text": "bad request: no such thing"}], "isError": true}
+  },
+  {
+    "name": "refusal whose text says internal",
+    "kind": "refusal",
+    "result": {"content": [{"type": "text", "text": "bad request: internal error"}], "isError": true}
+  },
+  {
+    "name": "failure",
+    "kind": "failure",
+    "result": {"_meta": {"aag/error": "failure"}, "content": [{"type": "text", "text": "internal"}], "isError": true}
+  },
+  {
+    "name": "canceled",
+    "kind": "failure",
+    "result": {"_meta": {"aag/error": "failure"}, "content": [{"type": "text", "text": "internal"}], "isError": true}
+  }
+]

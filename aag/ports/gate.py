@@ -8,11 +8,11 @@ from aag.ports.types import Intervention, Report, Subject, Task
 
 
 class GateDenied(Exception):
-    """The gate answered and said no; the message is its reason."""
+    """The gate answered and said no; the message is its reason. Never retried."""
 
 
 class GateUnavailable(Exception):
-    """The gate could not be reached or did not answer."""
+    """The gate could not be reached, did not answer, or reported a failure of its own. Retried."""
 
 
 class GatePort(Protocol):

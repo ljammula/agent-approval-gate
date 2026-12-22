@@ -259,7 +259,7 @@ async def act(ctx: Ctx, decision: Decision, checked: guardrails.Checked) -> tupl
 
 
 INTERNAL_NOTE = "internal error"
-UNAVAILABLE_NOTE = "the gate could not be reached"
+UNAVAILABLE_NOTE = "the gate could not be reached or failed"
 
 
 def denied_note(what: str) -> str:

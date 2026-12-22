@@ -15,7 +15,8 @@ package mcpapi
 //	4. tool     the tool the agent named runs with the principal, never with an id from the body
 //	5. gate     claim, propose, report and finish go to the router, the gate and the reports,
 //	            which enforce the rules; a refusal comes back as a tool error in the same words
-//	            the HTTP API uses
+//	            the HTTP API uses, and any other error as the tool error "internal" marked
+//	            _meta["aag/error"]="failure", which is the one a client may retry
 //
 // Switch: Config.Allow, a map from an agent's principal ID to the extra tools it may use. A tool
 // that is not in the agent's entry is neither listed nor callable (default deny); a person
@@ -153,11 +154,26 @@ func (s *server) serverFor(r *http.Request) *mcp.Server {
 	return srv
 }
 
-// toolError is the error a tool returns: the table's text for a known error, "internal" (logged)
-// for anything else.
-func (s *server) toolError(tool string, err error) error {
-	if !wire.Known(err) && !errors.Is(err, context.Canceled) {
+// errorMetaKey and failureKind mark, in a tool result's _meta, an error that is no decision of the
+// gate. A refusal is isError with the table's text and no marker; a failure is isError with the
+// text "internal" and this marker. A client retries only a failure. The Python client holds the
+// same two strings (aag/adapters/mcp_http.py); testdata/tool_errors.json pins both.
+const (
+	errorMetaKey = "aag/error"
+	failureKind  = "failure"
+)
+
+// toolResult is the tool error for err: the table's text for a known error (a refusal), and for
+// anything else "internal", marked as a failure and logged. A call the server saw canceled is a
+// failure that is not logged: nothing was decided, so a repeat is safe.
+func (s *server) toolResult(tool string, err error) *mcp.CallToolResult {
+	if wire.Known(err) {
+		return refusal(wire.Message(err))
+	}
+	if !errors.Is(err, context.Canceled) {
 		s.log.Error("tool failed", "tool", tool, "err", err)
 	}
-	return errors.New(wire.Message(err))
+	r := refusal(wire.InternalMessage)
+	r.Meta = mcp.Meta{errorMetaKey: failureKind}
+	return r
 }

@@ -84,7 +84,7 @@ async def test_gate_unavailable_text_on_propose_is_in_the_trace_not_the_finish_n
     gate = UnavailableGate()
     sink = await run_against(gate, widget_spec(), PROPOSE)
     assert CANARY not in str(gate.finishes)
-    assert gate.finishes[0][2] == "gate_unavailable: the gate could not be reached"
+    assert gate.finishes[0][2] == "gate_unavailable: the gate could not be reached or failed"
     assert CANARY in str(sink.records)
 
 
@@ -94,7 +94,7 @@ async def test_gate_unavailable_text_on_report_is_in_the_trace_not_the_finish_no
     answer = {"action": "report", "title": "t", "body": "b"}
     sink = await run_against(gate, spec, answer)
     assert CANARY not in str(gate.finishes)
-    assert gate.finishes[0][2] == "gate_unavailable: the gate could not be reached"
+    assert gate.finishes[0][2] == "gate_unavailable: the gate could not be reached or failed"
     assert CANARY in str(sink.records)
 
 
@@ -189,3 +189,27 @@ async def test_a_reported_finish_note_is_fixed_text() -> None:
     gate = FakeGate()
     await run_against(gate, spec, {"action": "report", "title": f"t {CANARY}", "body": "b"})
     assert gate.finishes[0][2] == "reported"
+
+
+async def test_one_failed_propose_is_retried_and_stores_one_proposal() -> None:
+    run = await run_widget([PROPOSE], propose_failures=1)
+    assert len(run.gate.proposals) == 1
+    assert run.result is not None and run.result.fault is None
+    assert "denied" not in only_note(run) and "ledger" not in only_note(run)
+
+
+async def test_a_persistent_gate_failure_is_not_called_a_denial() -> None:
+    gate = UnavailableGate()
+    sink = await run_against(gate, widget_spec(), PROPOSE)
+    note = str(gate.finishes[0][2])
+    assert note.endswith("could not be reached or failed")
+    assert "denied" not in note and "ledger" not in note
+    assert CANARY in str(sink.records)
+
+
+async def test_a_failed_report_is_tried_once() -> None:
+    spec = widget_spec().model_copy(update={"output": "report", "kinds": []})
+    gate = FakeGate(report_failures=1)
+    await run_against(gate, spec, {"action": "report", "title": "t", "body": "b"})
+    assert gate.calls.count("submit_report") == 1
+    assert gate.finishes[0][2].startswith("gate_unavailable")

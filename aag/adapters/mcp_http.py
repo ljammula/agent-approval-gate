@@ -2,7 +2,10 @@
 
 The server is stateless, so each call opens its own session. A result's structured content is used
 when there is any, otherwise its text is parsed as JSON. A result flagged isError becomes the
-error text (ToolError for a read tool, GateDenied for a gate tool).
+error text (ToolError for a read tool). For a gate tool the server tells a refusal from a failure:
+a refusal (isError, the table's text) is GateDenied and is never retried; a failure (isError with
+_meta["aag/error"] == "failure", text "internal") is GateUnavailable, which the runtime retries. The
+server's text is never read to tell them apart, and a failure's text never leaves this module.
 """
 
 from __future__ import annotations
@@ -29,15 +32,26 @@ CONNECT_TIMEOUT_S = 30.0
 log = logging.getLogger("aag.mcp")
 
 
+# The wire marker of a failure; the same strings as errorMetaKey and failureKind in
+# core/api/mcpapi/server.go. core/api/mcpapi/testdata/tool_errors.json pins both sides.
+ERROR_META_KEY = "aag/error"
+FAILURE = "failure"
+
+
 class ToolRefused(Exception):
-    """The server answered with isError; the message is its text."""
+    """The server answered with isError; the message is its text. failure is set when the server
+    marked the error as its own failure rather than a refusal."""
+
+    def __init__(self, message: str, *, failure: bool = False) -> None:
+        super().__init__(message)
+        self.failure = failure
 
 
 def result_value(res: CallToolResult) -> Any:
     """What a tool returned: structured content, else the text as JSON, else the text."""
     text = "".join(c.text for c in res.content if isinstance(c, TextContent))
     if res.is_error:
-        raise ToolRefused(text or "the tool failed")
+        raise ToolRefused(text or "the tool failed", failure=(res.meta or {}).get(ERROR_META_KEY) == FAILURE)
     if res.structured_content is not None:
         return res.structured_content
     try:
@@ -107,6 +121,8 @@ class McpGate:
         try:
             return await self._client.call(name, args, self._timeout)
         except ToolRefused as exc:
+            if exc.failure:
+                raise GateUnavailable(f"{name}: the gate reported a failure") from exc
             raise GateDenied(str(exc)) from exc
         except TimeoutError as exc:
             raise GateUnavailable(f"{name}: {exc}") from exc
