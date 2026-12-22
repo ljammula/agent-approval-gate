@@ -12,6 +12,7 @@ import (
 	"github.com/ljammula/agent-approval-gate/core/api/a2aapi"
 	"github.com/ljammula/agent-approval-gate/core/api/a2aapi/a2aapitest"
 	"github.com/ljammula/agent-approval-gate/core/api/mcpapi"
+	"github.com/ljammula/agent-approval-gate/core/app"
 	"github.com/ljammula/agent-approval-gate/core/auth"
 	"github.com/ljammula/agent-approval-gate/core/gate"
 	"github.com/ljammula/agent-approval-gate/examples/support"
@@ -358,6 +359,102 @@ func TestCardURLFollowsTheListenAddressUnlessTheDeploymentSetsIt(t *testing.T) {
 	} {
 		if got := support.CardURLFromEnv(env(c.env)); got != c.want {
 			t.Errorf("%s: %s, want %s", name, got, c.want)
+		}
+	}
+}
+
+// rowsLedger answers every read with the same rows, newest first.
+type rowsLedger struct{ rows []gate.Intervention }
+
+func (l rowsLedger) List(context.Context, gate.Filter) ([]gate.Intervention, error) {
+	return l.rows, nil
+}
+
+func rowsOf(statuses ...gate.Status) rowsLedger {
+	var l rowsLedger
+	for _, st := range statuses {
+		l.rows = append(l.rows, gate.Intervention{ID: uuid.New(), Status: st})
+	}
+	return l
+}
+
+// moduleOver is the module over a simulator with its inbox bound to the ledger.
+func moduleOver(t *testing.T, l a2aapi.Ledger) (app.Module, *sim.Simulator) {
+	t.Helper()
+	s, c := rig()
+	m := support.Module(s, c)
+	m.Inbox.(interface{ BindLedger(a2aapi.Ledger) }).BindLedger(l)
+	return m, s
+}
+
+func TestAFilingWithADecidingRowIsNotAlertedAgainButAStaffTicketIs(t *testing.T) {
+	for name, c := range map[string]struct {
+		ledger    rowsLedger
+		wantFiled bool
+	}{
+		"no row":   {rowsOf(), true},
+		"expired":  {rowsOf(gate.StatusExpired), false},
+		"rejected": {rowsOf(gate.StatusRejected), false},
+		"executed": {rowsOf(gate.StatusExecuted), false},
+		"pending":  {rowsOf(gate.StatusPending), false},
+		"denied":   {rowsOf(gate.StatusDenied), false},
+	} {
+		m, _ := moduleOver(t, c.ledger)
+		f, err := m.Inbox.File(context.Background(), shop1, a2aapi.Request{MessageID: "m1", Data: claimData("o-5101")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		alerts, err := m.Alerts.Open(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]bool{}
+		for _, a := range alerts {
+			got[a.Subject.ID] = true
+		}
+		if got[f.Subject.ID] != c.wantFiled {
+			t.Errorf("%s: filed ticket alerted = %v, want %v", name, got[f.Subject.ID], c.wantFiled)
+		}
+		if !got["t-2001"] {
+			t.Errorf("%s: the staff ticket t-2001 is not alerted, want it offered as before", name)
+		}
+	}
+}
+
+func TestProposedNeedsALedgerForAFiledTicket(t *testing.T) {
+	s, c := rig()
+	in := support.NewInbox(s, s, c)
+	if _, err := in.Proposed(context.Background(), support.Ticket{ID: "t-x", FiledBy: "partner-shop-1"}); err == nil {
+		t.Error("Proposed with no ledger = nil error")
+	}
+	if got, err := in.Proposed(context.Background(), support.Ticket{ID: "t-2001"}); got || err != nil {
+		t.Errorf("Proposed for a staff ticket = %v, %v, want false", got, err)
+	}
+}
+
+func TestOnlyLiveFilingsCountTowardTheCap(t *testing.T) {
+	for name, c := range map[string]struct {
+		ledger  rowsLedger
+		counted bool
+	}{
+		"no row":                 {rowsOf(), true},
+		"pending":                {rowsOf(gate.StatusPending), true},
+		"pending under a denied": {rowsOf(gate.StatusDenied, gate.StatusPending), true},
+		"expired":                {rowsOf(gate.StatusExpired), false},
+		"denied alone":           {rowsOf(gate.StatusDenied), false},
+		"executed":               {rowsOf(gate.StatusDenied, gate.StatusExecuted), false},
+	} {
+		s, clk := rig()
+		in := support.NewInbox(s, s, clk)
+		in.BindLedger(c.ledger)
+		for i := range support.MaxOpenFilings {
+			if _, err := in.File(context.Background(), shop1, a2aapi.Request{MessageID: fmt.Sprint("m", i), Data: claimData("o-5101")}); err != nil {
+				t.Fatalf("%s: filing %d: %v", name, i, err)
+			}
+		}
+		_, err := in.File(context.Background(), shop1, a2aapi.Request{MessageID: "one-more", Data: claimData("o-5101")})
+		if counted := errors.Is(err, a2aapi.ErrBusy); counted != c.counted {
+			t.Errorf("%s: busy = %v (%v), want %v", name, counted, err, c.counted)
 		}
 	}
 }

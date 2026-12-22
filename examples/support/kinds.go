@@ -31,6 +31,7 @@ type action struct {
 	tickets Tickets
 	kind    gate.Kind
 	clock   gate.Clock
+	inbox   *Inbox // nil: no filing is refused a proposal
 }
 
 func (a action) Name() gate.Kind { return a.kind }
@@ -137,6 +138,11 @@ func (a action) Anchor(ctx context.Context, p gate.Proposal) (gate.Proposal, err
 	t, err := a.tickets.Get(ctx, p.Subject.ID)
 	if err != nil {
 		return p, missing(err)
+	}
+	if proposed, err := a.inbox.Proposed(ctx, t); err != nil {
+		return p, err
+	} else if proposed {
+		return p, gate.Refused("this filing already had its proposal")
 	}
 	if a.kind != RefundKind {
 		return p, nil
