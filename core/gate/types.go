@@ -81,6 +81,10 @@ type Intervention struct {
 	ExpiresAt  time.Time
 	DecidedAt  *time.Time
 	ExecutedAt *time.Time
+
+	// ClaimToken is the token of the Claim that won the row; zero until claimed. It is internal:
+	// the gate uses it to tell its own claim from another's after a lost reply.
+	ClaimToken uuid.UUID
 }
 
 // Filter selects interventions to list, newest first.

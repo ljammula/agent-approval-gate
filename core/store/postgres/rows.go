@@ -11,7 +11,7 @@ import (
 
 const columns = `id, kind, subject_kind, subject_id, reason, evidence, expect, args, status,
 	proposed_by, client_key, decided_by, decision_note, outcome,
-	created_at, expires_at, decided_at, executed_at`
+	created_at, expires_at, decided_at, executed_at, claim_token`
 
 // micro is t in UTC at the precision Postgres keeps.
 func micro(t time.Time) time.Time { return t.UTC().Truncate(time.Microsecond) }
@@ -54,7 +54,7 @@ func scan(row pgx.Row) (gate.Intervention, error) {
 	var expect, args []byte
 	err := row.Scan(&iv.ID, &kind, &iv.Subject.Kind, &iv.Subject.ID, &iv.Reason, &iv.Evidence, &expect, &args, &status,
 		&iv.ProposedBy, &iv.ClientKey, &iv.DecidedBy, &iv.DecisionNote, &iv.Outcome,
-		&iv.CreatedAt, &iv.ExpiresAt, &iv.DecidedAt, &iv.ExecutedAt)
+		&iv.CreatedAt, &iv.ExpiresAt, &iv.DecidedAt, &iv.ExecutedAt, &iv.ClaimToken)
 	if err != nil {
 		return gate.Intervention{}, err
 	}

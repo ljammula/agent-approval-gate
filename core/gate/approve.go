@@ -31,11 +31,44 @@ func (g *Gate) approve(ctx context.Context, id uuid.UUID, by Principal, note str
 		return Intervention{}, err
 	}
 	now := g.clock.Now().UTC()
-	if err := g.store.Claim(ctx, id, by.ID, note, now); err != nil {
-		return Intervention{}, err
+	token := uuid.New()
+	if err := g.store.Claim(ctx, id, by.ID, note, now, token); err != nil {
+		if iv, err = g.claimed(ctx, id, token, err); err != nil {
+			return Intervention{}, err
+		}
+		return g.carryOut(ctx, iv)
 	}
-	iv.DecidedBy, iv.DecisionNote, iv.DecidedAt = by.ID, note, &now
+	iv.DecidedBy, iv.DecisionNote, iv.DecidedAt, iv.ClaimToken = by.ID, note, &now, token
 	return g.carryOut(ctx, iv)
+}
+
+// claimed settles a Claim that returned claimErr. A refusal the store gave (not pending, expired,
+// not found, invalid) is final. Any other error may be a lost reply after the commit, so the row
+// is re-read on a context the request cannot cancel: the row carrying our token is ours to run;
+// one claimed by another call is ErrNotPending; one still unclaimed, or unreadable, returns
+// claimErr (an unreadable row stays claimed and ExpireDue fails it; see SECURITY.md).
+func (g *Gate) claimed(ctx context.Context, id uuid.UUID, token uuid.UUID, claimErr error) (Intervention, error) {
+	if errors.Is(claimErr, ErrNotPending) || errors.Is(claimErr, ErrExpired) ||
+		errors.Is(claimErr, ErrNotFound) || errors.Is(claimErr, ErrInvalid) {
+		return Intervention{}, claimErr
+	}
+	ctx = context.WithoutCancel(ctx)
+	for attempt := 0; attempt < completeAttempts; attempt++ {
+		if attempt > 0 {
+			time.Sleep(g.completeBackoff[min(attempt-1, len(g.completeBackoff)-1)])
+		}
+		iv, err := g.store.Get(ctx, id)
+		switch {
+		case err != nil:
+			continue
+		case iv.ClaimToken == token:
+			return iv, nil
+		case iv.DecidedBy != "":
+			return Intervention{}, ErrNotPending
+		}
+		return Intervention{}, claimErr
+	}
+	return Intervention{}, claimErr
 }
 
 // carryOut runs a claimed intervention and records the result. A canceled request does not stop

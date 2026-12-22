@@ -193,7 +193,7 @@ func (s *MemStore) ExpireDue(_ context.Context, now time.Time) error {
 	return nil
 }
 
-func (s *MemStore) Claim(_ context.Context, id uuid.UUID, by, note string, at time.Time) error {
+func (s *MemStore) Claim(_ context.Context, id uuid.UUID, by, note string, at time.Time, token uuid.UUID) error {
 	if by == "" {
 		return fmt.Errorf("%w: claim needs a decider", gate.ErrInvalid)
 	}
@@ -211,7 +211,7 @@ func (s *MemStore) Claim(_ context.Context, id uuid.UUID, by, note string, at ti
 	case !at.Before(r.ExpiresAt):
 		return gate.ErrExpired
 	}
-	r.DecidedBy, r.DecisionNote, r.DecidedAt = by, note, &at
+	r.DecidedBy, r.DecisionNote, r.DecidedAt, r.ClaimToken = by, note, &at, token
 	return nil
 }
 

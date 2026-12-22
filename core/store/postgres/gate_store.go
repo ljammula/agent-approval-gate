@@ -37,10 +37,10 @@ func (s *GateStore) Create(ctx context.Context, iv gate.Intervention) error {
 		return fmt.Errorf("%w: args: %v", gate.ErrInvalid, err)
 	}
 	_, err = s.pool.Exec(ctx, `INSERT INTO interventions (`+columns+`)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
 		iv.ID, string(iv.Kind), iv.Subject.Kind, iv.Subject.ID, iv.Reason, evidenceOrEmpty(iv.Evidence), expect, args, string(iv.Status),
 		iv.ProposedBy, iv.ClientKey, iv.DecidedBy, iv.DecisionNote, iv.Outcome,
-		micro(iv.CreatedAt), micro(iv.ExpiresAt), microPtr(iv.DecidedAt), microPtr(iv.ExecutedAt))
+		micro(iv.CreatedAt), micro(iv.ExpiresAt), microPtr(iv.DecidedAt), microPtr(iv.ExecutedAt), iv.ClaimToken)
 	return mapCreateError(err)
 }
 
@@ -169,13 +169,13 @@ WHERE status = 'pending_approval'
 	return err
 }
 
-func (s *GateStore) Claim(ctx context.Context, id uuid.UUID, by, note string, at time.Time) error {
+func (s *GateStore) Claim(ctx context.Context, id uuid.UUID, by, note string, at time.Time, token uuid.UUID) error {
 	if by == "" {
 		return fmt.Errorf("%w: claim needs a decider", gate.ErrInvalid)
 	}
 	at = micro(at)
-	tag, err := s.pool.Exec(ctx, `UPDATE interventions SET decided_by = $2, decision_note = $3, decided_at = $4
-WHERE id = $1 AND status = 'pending_approval' AND decided_by = '' AND expires_at > $4`, id, by, note, at)
+	tag, err := s.pool.Exec(ctx, `UPDATE interventions SET decided_by = $2, decision_note = $3, decided_at = $4, claim_token = $5
+WHERE id = $1 AND status = 'pending_approval' AND decided_by = '' AND expires_at > $4`, id, by, note, at, token)
 	if err != nil || tag.RowsAffected() == 1 {
 		return err
 	}
