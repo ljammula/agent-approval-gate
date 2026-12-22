@@ -122,7 +122,7 @@ func contractPendingFor(t *testing.T, s gate.Store) {
 	if _, found, _ := s.PendingFor(ctx, gate.Subject{Kind: "widget", ID: "w9"}); found {
 		t.Error("PendingFor found a row for another subject")
 	}
-	if err := s.Claim(ctx, iv.ID, "p1", "", epoch); err != nil {
+	if err := s.Claim(ctx, iv.ID, "p1", "", epoch, uuid.New()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Complete(ctx, iv.ID, gate.Completion{Status: gate.StatusRefused, At: epoch}); err != nil {
@@ -143,14 +143,19 @@ func contractClaimOnce(t *testing.T, s gate.Store) {
 	ctx := context.Background()
 	iv := row("a1", "k1", "w1", 0)
 	mustCreate(t, s, iv)
+	if fresh, _ := s.Get(ctx, iv.ID); fresh.ClaimToken != uuid.Nil {
+		t.Errorf("unclaimed row has claim token %v, want none", fresh.ClaimToken)
+	}
 	const callers = 20
 	results := make(chan error, callers)
+	tokens := make([]uuid.UUID, callers)
 	var wg sync.WaitGroup
 	for i := 0; i < callers; i++ {
+		tokens[i] = uuid.New()
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			results <- s.Claim(ctx, iv.ID, "p1", "note", epoch)
+			results <- s.Claim(ctx, iv.ID, "p1", "note", epoch, tokens[i])
 		}()
 	}
 	wg.Wait()
@@ -173,7 +178,10 @@ func contractClaimOnce(t *testing.T, s gate.Store) {
 	if got.Status != gate.StatusPending || got.DecidedBy != "p1" || got.DecisionNote != "note" || got.DecidedAt == nil || !got.DecidedAt.Equal(epoch) {
 		t.Errorf("claimed row = %+v; want pending, decided by p1 with its note and time", got)
 	}
-	if err := s.Claim(ctx, uuid.New(), "p1", "", epoch); !errors.Is(err, gate.ErrNotFound) {
+	if !slices.Contains(tokens, got.ClaimToken) {
+		t.Errorf("claim token = %v; want the winner's, one of the callers'", got.ClaimToken)
+	}
+	if err := s.Claim(ctx, uuid.New(), "p1", "", epoch, uuid.New()); !errors.Is(err, gate.ErrNotFound) {
 		t.Errorf("Claim unknown = %v, want ErrNotFound", err)
 	}
 }
@@ -185,7 +193,7 @@ func contractComplete(t *testing.T, s gate.Store) {
 	if _, err := s.Complete(ctx, iv.ID, gate.Completion{Status: gate.StatusExecuted}); !errors.Is(err, gate.ErrNotPending) {
 		t.Errorf("Complete before Claim = %v, want ErrNotPending", err)
 	}
-	if err := s.Claim(ctx, iv.ID, "p1", "", epoch); err != nil {
+	if err := s.Claim(ctx, iv.ID, "p1", "", epoch, uuid.New()); err != nil {
 		t.Fatal(err)
 	}
 	end := epoch.Add(time.Minute)
@@ -201,7 +209,7 @@ func contractComplete(t *testing.T, s gate.Store) {
 	}
 	other := row("a1", "k2", "w2", 0)
 	mustCreate(t, s, other)
-	_ = s.Claim(ctx, other.ID, "p1", "", epoch)
+	_ = s.Claim(ctx, other.ID, "p1", "", epoch, uuid.New())
 	refused, err := s.Complete(ctx, other.ID, gate.Completion{Status: gate.StatusRefused, Outcome: "no", At: end, Args: map[string]any{"n": 3}})
 	if err != nil || refused.ExecutedAt != nil || refused.Status != gate.StatusRefused || refused.Outcome != "no" || refused.Args["n"] != 1.0 {
 		t.Errorf("refused row = %+v, %v; want no ExecutedAt and the proposal's Args", refused, err)
@@ -218,8 +226,8 @@ func contractExpireDue(t *testing.T, s gate.Store) {
 	for _, iv := range []gate.Intervention{unclaimed, claimed, fresh, freshClaim} {
 		mustCreate(t, s, iv)
 	}
-	_ = s.Claim(ctx, claimed.ID, "p1", "", epoch)
-	_ = s.Claim(ctx, freshClaim.ID, "p1", "", epoch.Add(11*time.Minute))
+	_ = s.Claim(ctx, claimed.ID, "p1", "", epoch, uuid.New())
+	_ = s.Claim(ctx, freshClaim.ID, "p1", "", epoch.Add(11*time.Minute), uuid.New())
 
 	if err := s.ExpireDue(ctx, epoch.Add(14*time.Minute)); err != nil {
 		t.Fatal(err)
@@ -341,7 +349,7 @@ func contractClaimNeedsDecider(t *testing.T, s gate.Store) {
 	ctx := context.Background()
 	iv := row("a1", "k1", "w1", 0)
 	mustCreate(t, s, iv)
-	if err := s.Claim(ctx, iv.ID, "", "n", epoch); !errors.Is(err, gate.ErrInvalid) {
+	if err := s.Claim(ctx, iv.ID, "", "n", epoch, uuid.New()); !errors.Is(err, gate.ErrInvalid) {
 		t.Errorf("Claim with empty by = %v, want ErrInvalid", err)
 	}
 	got, _ := s.Get(ctx, iv.ID)
@@ -354,17 +362,17 @@ func contractClaimExpiry(t *testing.T, s gate.Store) {
 	ctx := context.Background()
 	iv := row("a1", "k1", "w1", 0)
 	mustCreate(t, s, iv)
-	if err := s.Claim(ctx, iv.ID, "p1", "", iv.ExpiresAt); !errors.Is(err, gate.ErrExpired) {
+	if err := s.Claim(ctx, iv.ID, "p1", "", iv.ExpiresAt, uuid.New()); !errors.Is(err, gate.ErrExpired) {
 		t.Errorf("Claim at ExpiresAt = %v, want ErrExpired", err)
 	}
-	if err := s.Claim(ctx, iv.ID, "p1", "", iv.ExpiresAt.Add(time.Second)); !errors.Is(err, gate.ErrExpired) {
+	if err := s.Claim(ctx, iv.ID, "p1", "", iv.ExpiresAt.Add(time.Second), uuid.New()); !errors.Is(err, gate.ErrExpired) {
 		t.Errorf("Claim after ExpiresAt = %v, want ErrExpired", err)
 	}
 	got, _ := s.Get(ctx, iv.ID)
 	if got.DecidedBy != "" {
 		t.Errorf("row decided by %q after expired claims, want unclaimed", got.DecidedBy)
 	}
-	if err := s.Claim(ctx, iv.ID, "p1", "", iv.ExpiresAt.Add(-time.Nanosecond)); err != nil {
+	if err := s.Claim(ctx, iv.ID, "p1", "", iv.ExpiresAt.Add(-time.Nanosecond), uuid.New()); err != nil {
 		t.Errorf("Claim just before ExpiresAt = %v, want nil", err)
 	}
 }
@@ -420,7 +428,7 @@ func contractReject(t *testing.T, s gate.Store) {
 	}
 	claimed := row("a1", "k2", "w2", 0)
 	mustCreate(t, s, claimed)
-	_ = s.Claim(ctx, claimed.ID, "p1", "", epoch)
+	_ = s.Claim(ctx, claimed.ID, "p1", "", epoch, uuid.New())
 	if _, err := s.Reject(ctx, claimed.ID, "p2", "x", at); !errors.Is(err, gate.ErrNotPending) {
 		t.Errorf("Reject of a claimed row = %v, want ErrNotPending", err)
 	}
@@ -439,7 +447,7 @@ func contractRejectRacesClaim(t *testing.T, s gate.Store) {
 		var claimErr, rejectErr error
 		var wg sync.WaitGroup
 		wg.Add(2)
-		go func() { defer wg.Done(); claimErr = s.Claim(ctx, iv.ID, "p1", "", epoch) }()
+		go func() { defer wg.Done(); claimErr = s.Claim(ctx, iv.ID, "p1", "", epoch, uuid.New()) }()
 		go func() { defer wg.Done(); _, rejectErr = s.Reject(ctx, iv.ID, "p2", "no", epoch) }()
 		wg.Wait()
 		if (claimErr == nil) == (rejectErr == nil) {

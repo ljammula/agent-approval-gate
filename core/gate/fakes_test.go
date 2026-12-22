@@ -216,3 +216,46 @@ func (s *invalidStore) Complete(context.Context, uuid.UUID, gate.Completion) (ga
 func (s *lateKeyStore) PendingFor(context.Context, gate.Subject) (gate.Intervention, bool, error) {
 	return gate.Intervention{}, false, nil
 }
+
+// lostClaimStore decides each Claim call through lose: whether the claim commits and the error the
+// caller sees instead of the reply (nil for a normal reply). getErr, when set, fails every Get
+// made after the first Claim, as an unreachable store would.
+type lostClaimStore struct {
+	*gatetest.MemStore
+	lose   func(call int) (commit bool, replyErr error)
+	getErr error
+
+	mu    sync.Mutex
+	calls int
+}
+
+func (s *lostClaimStore) Claim(ctx context.Context, id uuid.UUID, by, note string, at time.Time, token uuid.UUID) error {
+	s.mu.Lock()
+	s.calls++
+	call := s.calls
+	s.mu.Unlock()
+	commit, replyErr := s.lose(call)
+	if !commit {
+		return replyErr
+	}
+	if err := s.MemStore.Claim(context.WithoutCancel(ctx), id, by, note, at, token); err != nil {
+		return err
+	}
+	return replyErr
+}
+
+func (s *lostClaimStore) Get(ctx context.Context, id uuid.UUID) (gate.Intervention, error) {
+	s.mu.Lock()
+	failing := s.getErr != nil && s.calls > 0
+	s.mu.Unlock()
+	if failing {
+		return gate.Intervention{}, s.getErr
+	}
+	return s.MemStore.Get(ctx, id)
+}
+
+func (s *lostClaimStore) claimCalls() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.calls
+}

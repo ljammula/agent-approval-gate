@@ -44,8 +44,9 @@ type Store interface {
 	ExpireDue(ctx context.Context, now time.Time) error
 	// Claim records who decides a pending, unclaimed row: ErrInvalid when by is empty,
 	// ErrNotFound, ErrNotPending when the row is claimed or finished, and ErrExpired when
-	// !at.Before(ExpiresAt).
-	Claim(ctx context.Context, id uuid.UUID, by, note string, at time.Time) error
+	// !at.Before(ExpiresAt). The winning call stores token in the same write, so a caller whose
+	// reply was lost can read the row back and tell its claim from another's.
+	Claim(ctx context.Context, id uuid.UUID, by, note string, at time.Time, token uuid.UUID) error
 	// Reject records a person's no in one conditional write: status rejected with the decider,
 	// note and time, only when the row is pending, unclaimed and not expired at at. ErrNotPending
 	// when the row is claimed or finished, ErrExpired when !at.Before(ExpiresAt), ErrNotFound

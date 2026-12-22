@@ -3,6 +3,7 @@ package gate_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -307,7 +308,7 @@ func TestInterruptedApprovalFailsAfterGrace(t *testing.T) {
 	e := newEnv(t)
 	iv := e.pending("k")
 	ctx := context.Background()
-	if err := e.store.Claim(ctx, iv.ID, "alice", "n", e.clock.Now()); err != nil {
+	if err := e.store.Claim(ctx, iv.ID, "alice", "n", e.clock.Now(), uuid.New()); err != nil {
 		t.Fatal(err)
 	}
 	e.clock.Advance(4 * time.Minute)
@@ -565,6 +566,144 @@ func TestApproveAcceptsAResultCommittedByALostReply(t *testing.T) {
 	}
 	if ls.calls != 2 || e.reset.executions() != 1 {
 		t.Errorf("%d Complete calls, %d executions; want 2 and 1", ls.calls, e.reset.executions())
+	}
+}
+
+var errReset = errors.New("connection reset")
+
+func TestApproveRunsAfterALostClaimReply(t *testing.T) {
+	e := newEnv(t)
+	cs := &lostClaimStore{MemStore: e.store, lose: func(int) (bool, error) { return true, errReset }}
+	e = envOver2(t, e, cs)
+	iv := e.pending("k")
+	got, err := e.approve(iv.ID, person, "ok")
+	if err != nil || got.Status != gate.StatusExecuted || got.DecidedBy != "alice" {
+		t.Fatalf("got %q by %q, %v; want executed by alice", got.Status, got.DecidedBy, err)
+	}
+	if cs.claimCalls() != 1 || e.reset.executions() != 1 || e.reset.decider[0] != "alice" {
+		t.Errorf("%d claims, %d executions, deciders %v; want 1, 1, [alice]", cs.claimCalls(), e.reset.executions(), e.reset.decider)
+	}
+	if _, err := e.approve(iv.ID, person, "again"); !errors.Is(err, gate.ErrNotPending) {
+		t.Errorf("approving again = %v, want ErrNotPending", err)
+	}
+	if e.reset.executions() != 1 {
+		t.Errorf("%d executions after approving again, want 1", e.reset.executions())
+	}
+}
+
+func TestApproveKeepsTheErrorOfAClaimThatDidNotCommit(t *testing.T) {
+	e := newEnv(t)
+	cs := &lostClaimStore{MemStore: e.store, lose: func(int) (bool, error) { return false, errReset }}
+	e = envOver2(t, e, cs)
+	iv := e.pending("k")
+	if _, err := e.approve(iv.ID, person, "ok"); !errors.Is(err, errReset) {
+		t.Fatalf("err = %v, want the store's error", err)
+	}
+	stored, _ := e.store.Get(context.Background(), iv.ID)
+	if e.reset.executions() != 0 || stored.DecidedBy != "" || stored.Status != gate.StatusPending {
+		t.Errorf("%d executions, row %q decided by %q; want 0 and an unclaimed pending row", e.reset.executions(), stored.Status, stored.DecidedBy)
+	}
+}
+
+func TestApproveRefusesWhenAnotherPersonClaimedFirst(t *testing.T) {
+	e := newEnv(t)
+	iv := e.pending("k")
+	// bob's claim lands between carol's check and her claim, whose own call then fails plainly.
+	cs := &lostClaimStore{MemStore: e.store, lose: func(int) (bool, error) {
+		if err := e.store.Claim(context.Background(), iv.ID, "bob", "n", e.clock.Now(), uuid.New()); err != nil {
+			t.Error(err)
+		}
+		return false, errReset
+	}}
+	e = envOver2(t, e, cs)
+	carol := gate.Principal{ID: "carol", Role: gate.RolePerson}
+	if _, err := e.approve(iv.ID, carol, "ok"); !errors.Is(err, gate.ErrNotPending) {
+		t.Errorf("err = %v, want ErrNotPending", err)
+	}
+	if e.reset.executions() != 0 {
+		t.Errorf("%d executions, want 0: bob's claim is bob's to run", e.reset.executions())
+	}
+}
+
+func TestConcurrentApprovalsRunTheActionOnce(t *testing.T) {
+	e := newEnv(t)
+	// Every other claim commits and loses its reply; the rest fail plainly without committing.
+	cs := &lostClaimStore{MemStore: e.store, lose: func(call int) (bool, error) {
+		if call%3 == 0 {
+			return false, errReset
+		}
+		return true, errReset
+	}}
+	e = envOver2(t, e, cs)
+	iv := e.pending("k")
+	const approvers = 20
+	var wg sync.WaitGroup
+	results := make(chan gate.Intervention, approvers)
+	errs := make(chan error, approvers)
+	for i := 0; i < approvers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			by := gate.Principal{ID: fmt.Sprintf("p%d", i), Role: gate.RolePerson}
+			got, err := e.approve(iv.ID, by, "ok")
+			if err != nil {
+				errs <- err
+				return
+			}
+			results <- got
+		}()
+	}
+	wg.Wait()
+	close(results)
+	close(errs)
+	for err := range errs {
+		if !errors.Is(err, gate.ErrNotPending) && !errors.Is(err, errReset) {
+			t.Errorf("unexpected error %v", err)
+		}
+	}
+	if e.reset.executions() != 1 {
+		t.Fatalf("%d executions, want 1", e.reset.executions())
+	}
+	stored, _ := e.store.Get(context.Background(), iv.ID)
+	if stored.DecidedBy != e.reset.decider[0] {
+		t.Errorf("recorded decider %q, executor's decider %q; want the same", stored.DecidedBy, e.reset.decider[0])
+	}
+	for got := range results {
+		if got.DecidedBy != stored.DecidedBy {
+			t.Errorf("a caller got decider %q, want %q", got.DecidedBy, stored.DecidedBy)
+		}
+	}
+}
+
+func TestApproveRunsWhenTheRequestIsCanceledAfterTheClaim(t *testing.T) {
+	e := newEnv(t)
+	cs := &lostClaimStore{MemStore: e.store, lose: func(int) (bool, error) { return true, context.Canceled }}
+	e = envOver2(t, e, cs)
+	iv := e.pending("k")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	got, err := e.gate.Approve(ctx, iv.ID, person, "ok")
+	if err != nil || got.Status != gate.StatusExecuted {
+		t.Fatalf("got %q, %v; want executed", got.Status, err)
+	}
+	stored, _ := e.store.Get(context.Background(), iv.ID)
+	if stored.Status != gate.StatusExecuted || e.reset.executions() != 1 {
+		t.Errorf("row %q, %d executions; want executed and 1", stored.Status, e.reset.executions())
+	}
+}
+
+func TestApproveKeepsTheErrorWhenTheClaimCannotBeReRead(t *testing.T) {
+	e := newEnv(t)
+	cs := &lostClaimStore{MemStore: e.store, getErr: errors.New("db down"),
+		lose: func(int) (bool, error) { return true, errReset }}
+	e = envOver2(t, e, cs)
+	iv := e.pending("k")
+	if _, err := e.approve(iv.ID, person, "ok"); !errors.Is(err, errReset) {
+		t.Fatalf("err = %v, want the claim's error", err)
+	}
+	stored, _ := e.store.Get(context.Background(), iv.ID)
+	if e.reset.executions() != 0 || stored.Status != gate.StatusPending || stored.DecidedBy != "alice" {
+		t.Errorf("%d executions, row %q decided by %q; want 0 and a claimed pending row", e.reset.executions(), stored.Status, stored.DecidedBy)
 	}
 }
 
