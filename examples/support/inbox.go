@@ -55,7 +55,7 @@ type Inbox struct {
 	ledger  a2aapi.Ledger
 	byTask  map[uuid.UUID]filing
 	byMsg   map[msgKey]uuid.UUID
-	pending map[string][]uuid.UUID // principal id -> filings that were undecided when last counted
+	pending map[string][]uuid.UUID // principal id -> filings that were live when last counted
 }
 
 var _ a2aapi.Inbox = (*Inbox)(nil)
@@ -66,7 +66,7 @@ func NewInbox(t Tickets, in Intake, clk gate.Clock) *Inbox {
 }
 
 // BindLedger gives the inbox the gate's ledger. Until it is bound, File refuses: the inbox cannot
-// count a principal's undecided filings without it.
+// count a principal's live filings without it.
 func (in *Inbox) BindLedger(l a2aapi.Ledger) {
 	in.mu.Lock()
 	defer in.mu.Unlock()
@@ -117,9 +117,10 @@ func (in *Inbox) replay(id uuid.UUID, claim filedClaim, text string) (a2aapi.Fil
 	return again, nil
 }
 
-// checkRoom refuses a principal that already holds MaxOpenFilings undecided filings: tickets that are
-// still open and whose subject has no final ledger row since it was filed. A filing the person
-// rejected, or that failed or expired, stops counting. Callers hold mu.
+// checkRoom refuses a principal that already holds MaxOpenFilings live filings: tickets that are
+// still open and whose proposal can still be made or paid. That is a filing with no ledger row yet,
+// or whose deciding row (see a2aapi.Decisive) is pending. One whose deciding row is final, however it
+// ended, stops counting: Proposed refuses it a second proposal. Callers hold mu.
 func (in *Inbox) checkRoom(ctx context.Context, principal string) error {
 	if in.ledger == nil {
 		return errors.New("inbox has no ledger")
@@ -131,11 +132,11 @@ func (in *Inbox) checkRoom(ctx context.Context, principal string) error {
 		if err != nil {
 			return err
 		}
-		undecided, err := in.undecided(ctx, f)
+		deciding, err := a2aapi.Decisive(ctx, in.ledger, f.Subject, f.At)
 		if err != nil {
 			return err
 		}
-		if t.Status == "open" && undecided {
+		if t.Status == "open" && (deciding == nil || deciding.Status == gate.StatusPending) {
 			still = append(still, id)
 		}
 	}
@@ -146,13 +147,22 @@ func (in *Inbox) checkRoom(ctx context.Context, principal string) error {
 	return nil
 }
 
-// undecided says whether the newest ledger row on the filing's subject, if any, is not final.
-func (in *Inbox) undecided(ctx context.Context, f a2aapi.Filed) (bool, error) {
-	ivs, err := in.ledger.List(ctx, gate.Filter{Subject: &f.Subject, Since: f.At, Limit: 1})
-	if err != nil || len(ivs) == 0 {
-		return true, err
+// Proposed says whether a filed ticket already had its proposal: a filing gets one, and its first
+// outcome stands, so the ticket is not offered to the agent again and the gate refuses another
+// proposal on it. A ticket staff opened is never proposed in this sense: it may be proposed again
+// after an expiry. A nil inbox, which an app without A2A has, says false.
+func (in *Inbox) Proposed(ctx context.Context, t Ticket) (bool, error) {
+	if in == nil || t.FiledBy == "" {
+		return false, nil
 	}
-	return ivs[0].Status == gate.StatusPending, nil
+	in.mu.Lock()
+	l := in.ledger
+	in.mu.Unlock()
+	if l == nil {
+		return false, errors.New("inbox has no ledger")
+	}
+	deciding, err := a2aapi.Decisive(ctx, l, gate.Subject{Kind: TicketKind, ID: t.ID}, t.OpenedAt)
+	return deciding != nil, err
 }
 
 // open stores the ticket and remembers the filing. Callers hold mu.

@@ -42,9 +42,13 @@ func CardURLFromEnv(env func(string) string) string {
 // Module is the support business. When the store can open tickets (it implements Intake), the
 // module also takes requests from outside agents over A2A.
 func Module(t Tickets, clk gate.Clock) app.Module {
-	m := app.Module{Actions: []gate.ActionKind{action{t, RefundKind, clk}, action{t, EscalateKind, clk}}, Alerts: Alerts(t, clk), Tools: Tools(t, clk), Agents: []app.Agent{{ID: AgentID, Owns: []string{"needs_person", "refund_request"}, Kinds: []gate.Kind{RefundKind, EscalateKind}, Tools: []string{"get_ticket", "get_ticket_order", "list_ticket_refunds", "get_ticket_text", "search_refund_policy"}}}, Scheduled: map[string]time.Duration{}}
+	var inbox *Inbox
 	if in, ok := t.(Intake); ok {
-		m.Inbox, m.Card = NewInbox(t, in, clk), card()
+		inbox = NewInbox(t, in, clk)
+	}
+	m := app.Module{Actions: []gate.ActionKind{action{t, RefundKind, clk, inbox}, action{t, EscalateKind, clk, inbox}}, Alerts: alertSource{t, clk, inbox}, Tools: Tools(t, clk), Agents: []app.Agent{{ID: AgentID, Owns: []string{"needs_person", "refund_request"}, Kinds: []gate.Kind{RefundKind, EscalateKind}, Tools: []string{"get_ticket", "get_ticket_order", "list_ticket_refunds", "get_ticket_text", "search_refund_policy"}}}, Scheduled: map[string]time.Duration{}}
+	if inbox != nil {
+		m.Inbox, m.Card = inbox, card()
 	}
 	return m
 }
