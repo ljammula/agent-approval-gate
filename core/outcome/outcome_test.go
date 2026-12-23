@@ -309,3 +309,104 @@ func TestTwoSweepersSettleOnce(t *testing.T) {
 	g := gatetest.NewMemStore()
 	outcometest.CheckConcurrentSweeps(t, memstore.New(g), g)
 }
+
+// slowReads makes each read take the next duration of the fake clock.
+func (r *rig) slowReads(durations ...time.Duration) {
+	r.kind.OnRead(func() {
+		if len(durations) == 0 {
+			return
+		}
+		r.clock.Advance(durations[0])
+		durations = durations[1:]
+	})
+}
+
+// byWidget is the outcomes by their subject id.
+func (r *rig) byWidget() map[string]outcome.Outcome {
+	r.t.Helper()
+	all, err := r.store.List(context.Background(), outcome.Filter{})
+	if err != nil {
+		r.t.Fatalf("List: %v", err)
+	}
+	m := map[string]outcome.Outcome{}
+	for _, o := range all {
+		m[o.Subject.ID] = o
+	}
+	return m
+}
+
+func TestSlowReadOfOneDoesNotLateAnother(t *testing.T) {
+	late := outcome.ReasonCheckedLate
+	for name, tc := range map[string]struct {
+		first, second             time.Duration // how long each read takes
+		firstStatus, secondStatus outcome.Status
+		firstReason, secondReason outcome.Reason
+		firstEnd, secondEnd       time.Duration // when each settles, after the sweep starts
+	}{
+		"second read ends past the grace": {
+			first: 30 * time.Second, second: 30 * time.Second,
+			firstStatus: outcome.StatusMissed, secondStatus: outcome.StatusUnknown, secondReason: late,
+			firstEnd: 30 * time.Second, secondEnd: 60 * time.Second,
+		},
+		"first read takes 100 s": {
+			first: 100 * time.Second, second: time.Second,
+			firstStatus: outcome.StatusUnknown, firstReason: late, secondStatus: outcome.StatusUnknown, secondReason: late,
+			firstEnd: 100 * time.Second, secondEnd: 100 * time.Second,
+		},
+		"both in time": {
+			first: 10 * time.Second, second: 10 * time.Second,
+			firstStatus: outcome.StatusMissed, secondStatus: outcome.StatusMissed,
+			firstEnd: 10 * time.Second, secondEnd: 20 * time.Second,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t, true)
+			outcometest.Executed(t, r.gate, "w1", outcometest.Epoch)
+			outcometest.Executed(t, r.gate, "w2", outcometest.Epoch.Add(time.Second))
+			r.kind.SetState("w2", "on")
+			r.sweep()
+			start := outcometest.GoalWindow + time.Second // both are due
+			r.slowReads(tc.first, tc.second)
+			r.sweepAt(start)
+			got := r.byWidget()
+			for id, want := range map[string]struct {
+				status outcome.Status
+				reason outcome.Reason
+				end    time.Duration
+			}{
+				"w1": {tc.firstStatus, tc.firstReason, tc.firstEnd},
+				"w2": {tc.secondStatus, tc.secondReason, tc.secondEnd},
+			} {
+				o, at := got[id], outcometest.Epoch.UTC().Truncate(time.Microsecond).Add(start+want.end)
+				if o.Status != want.status || o.Reason != want.reason || o.SettledAt == nil || !o.SettledAt.Equal(at) {
+					t.Errorf("%s = %+v, want %s/%s settled at %v", id, o, want.status, want.reason, at)
+				}
+			}
+		})
+	}
+}
+
+func TestReadThatCrossesTheEndOfGraceIsCheckedLate(t *testing.T) {
+	r := newRig(t, true)
+	outcometest.Executed(t, r.gate, "w1", outcometest.Epoch)
+	r.sweep()
+	r.kind.SetState("w1", "off")
+	r.slowReads(outcome.DefaultGrace + time.Second)
+	r.sweepAt(outcometest.GoalWindow) // the read begins at the deadline, in time
+	want := r.deadline().Add(outcome.DefaultGrace + time.Second)
+	if o := r.only(); o.Status != outcome.StatusUnknown || o.Reason != outcome.ReasonCheckedLate || o.SettledAt == nil || !o.SettledAt.Equal(want) {
+		t.Errorf("outcome = %+v, want unknown/checked_late settled at %v", o, want)
+	}
+}
+
+func TestReadFailedByAnOutcomesOwnTime(t *testing.T) {
+	r := newRig(t, true)
+	outcometest.Executed(t, r.gate, "w1", outcometest.Epoch)
+	r.sweep()
+	r.kind.FailReads(errors.New("backend down"))
+	r.slowReads(outcome.DefaultGrace)
+	r.sweepAt(outcometest.GoalWindow) // the failed read ends at the end of the grace
+	if o := r.only(); o.Status != outcome.StatusUnknown || o.Reason != outcome.ReasonReadFailed {
+		t.Errorf("outcome = %+v, want unknown/read_failed", o)
+	}
+}

@@ -17,8 +17,8 @@ package outcome
 //	4. wait     nothing reads the subject before the deadline
 //	5. read     at the first sweep at or after the deadline the sweep reads the subject through
 //	            the kind's own Current and asks the kind whether the goal was reached
-//	6. settle   met or missed is recorded once, stamped with the time of that read, which is
-//	            within Grace of the deadline; a check past Grace, a read that kept failing, a
+//	6. settle   met or missed is recorded once, stamped with the time that read ended, which
+//	            is within Grace of the deadline; a read that starts or ends past Grace, a read that kept failing, a
 //	            gone subject, a gone kind or a goal with no usable deadline is recorded as unknown
 //
 // Switch: Watched. A kind that does not declare a goal is recorded as no_goal and never read;
@@ -43,7 +43,8 @@ package outcome
 // TestSettledAtIsTheReadTimeNotTheDeadline, TestEarlierReadFailureMakesALateCheckReadFailed,
 // TestZeroOrPastDeadlineIsBadGoal, TestAPanickingKindDoesNotStopTheSweep,
 // TestCancelledSweepSettlesAndRecordsNothing,
-// TestTwoSweepersSettleOnce.
+// TestTwoSweepersSettleOnce, TestSlowReadOfOneDoesNotLateAnother,
+// TestReadThatCrossesTheEndOfGraceIsCheckedLate, TestReadFailedByAnOutcomesOwnTime.
 //
 // Walk: go test ./examples/... -run TestOutcomeWalk -v
 
@@ -105,7 +106,7 @@ type Outcome struct {
 	Reason         Reason
 	ExecutedAt     time.Time
 	Deadline       *time.Time // nil: no goal
-	SettledAt      *time.Time // nil: pending; for met and missed, when the subject was read
+	SettledAt      *time.Time // nil: pending; for met and missed, when the read of the subject ended
 	ReadFailures   int        // reads of the subject that failed while pending
 }
 
