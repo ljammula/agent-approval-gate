@@ -85,6 +85,11 @@ type Intervention struct {
 	// ClaimToken is the token of the Claim that won the row; zero until claimed. It is internal:
 	// the gate uses it to tell its own claim from another's after a lost reply.
 	ClaimToken uuid.UUID
+
+	// RequestHash fingerprints the arguments and expectations as the agent sent them, before the
+	// kind's Anchor, so a repeat of the request matches though Anchor changed the arguments. It
+	// is internal and never shown; it is empty on a row stored before it existed.
+	RequestHash string
 }
 
 // Filter selects interventions to list, newest first.
