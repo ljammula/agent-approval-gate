@@ -37,10 +37,10 @@ func (s *GateStore) Create(ctx context.Context, iv gate.Intervention) error {
 		return fmt.Errorf("%w: args: %v", gate.ErrInvalid, err)
 	}
 	_, err = s.pool.Exec(ctx, `INSERT INTO interventions (`+columns+`)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
 		iv.ID, string(iv.Kind), iv.Subject.Kind, iv.Subject.ID, iv.Reason, evidenceOrEmpty(iv.Evidence), expect, args, string(iv.Status),
 		iv.ProposedBy, iv.ClientKey, iv.DecidedBy, iv.DecisionNote, iv.Outcome,
-		micro(iv.CreatedAt), micro(iv.ExpiresAt), microPtr(iv.DecidedAt), microPtr(iv.ExecutedAt), iv.ClaimToken)
+		micro(iv.CreatedAt), micro(iv.ExpiresAt), microPtr(iv.DecidedAt), microPtr(iv.ExecutedAt), iv.ClaimToken, iv.RequestHash)
 	return mapCreateError(err)
 }
 

@@ -3,6 +3,8 @@ package gate
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -131,28 +133,51 @@ func (g *Gate) existing(ctx context.Context, proposer string, p Proposal) (Inter
 	if err != nil || !found {
 		return Intervention{}, false, err
 	}
-	if !sameProposal(iv, p, iv.Status == StatusDenied) {
+	sent := Intervention{Kind: p.Kind, Subject: p.Subject, Args: p.Args, Expect: p.Expect, RequestHash: requestHash(p)}
+	if !sameProposal(iv, sent, iv.Status == StatusDenied) {
 		return Intervention{}, false, errKeyReused
 	}
 	return iv, true, nil
 }
 
-// sameProposal says whether the stored intervention is a repeat of p: the same kind and subject
-// and, unless kindAndSubjectOnly (a denied row keeps no anchored arguments), the same arguments
-// and expectations.
-func sameProposal(iv Intervention, p Proposal, kindAndSubjectOnly bool) bool {
-	return iv.Kind == p.Kind && iv.Subject == p.Subject && (kindAndSubjectOnly || sameRequest(iv, p))
-}
-
-// sameRequest says whether the stored arguments and expectations are the proposal's. Arguments
-// are compared as JSON, which sorts map keys and reads a stored number as the proposal's.
-func sameRequest(iv Intervention, p Proposal) bool {
-	stored, errStored := json.Marshal(iv.Args)
-	proposed, errProposed := json.Marshal(p.Args)
-	if errStored != nil || errProposed != nil {
+// sameProposal says whether the stored intervention is a repeat of other: the same kind and
+// subject and, unless kindAndSubjectOnly (a denied row keeps no anchored arguments), the same
+// request. Rows with a RequestHash compare by it, as Anchor may have changed their arguments;
+// a row stored before it existed compares its arguments.
+func sameProposal(stored, other Intervention, kindAndSubjectOnly bool) bool {
+	if stored.Kind != other.Kind || stored.Subject != other.Subject {
 		return false
 	}
-	return bytes.Equal(normalizeEmpty(stored), normalizeEmpty(proposed)) && maps.Equal(iv.Expect, p.Expect)
+	switch {
+	case kindAndSubjectOnly:
+		return true
+	case stored.RequestHash != "" && other.RequestHash != "":
+		return stored.RequestHash == other.RequestHash
+	}
+	return sameRequest(stored, other)
+}
+
+// sameRequest says whether the two interventions hold the same arguments and expectations.
+// Arguments are compared as JSON, which sorts map keys and reads a stored number as the proposal's.
+func sameRequest(stored, other Intervention) bool {
+	a, errA := json.Marshal(stored.Args)
+	b, errB := json.Marshal(other.Args)
+	if errA != nil || errB != nil {
+		return false
+	}
+	return bytes.Equal(normalizeEmpty(a), normalizeEmpty(b)) && maps.Equal(stored.Expect, other.Expect)
+}
+
+// requestHash fingerprints the proposal's arguments and expectations as sent: the SHA-256 in hex
+// of their normalised JSON. It is "" when they cannot be encoded.
+func requestHash(p Proposal) string {
+	args, errArgs := json.Marshal(p.Args)
+	expect, errExpect := json.Marshal(p.Expect)
+	if errArgs != nil || errExpect != nil {
+		return ""
+	}
+	sum := sha256.Sum256(append(append(normalizeEmpty(args), 0), normalizeEmpty(expect)...))
+	return hex.EncodeToString(sum[:])
 }
 
 // normalizeEmpty reads a nil map ("null") as an empty one ("{}").
@@ -171,7 +196,7 @@ func (g *Gate) newIntervention(proposer string, p Proposal) Intervention {
 		ID: uuid.New(), Kind: p.Kind, Subject: p.Subject, Reason: p.Reason,
 		Evidence: slices.Clone(p.Evidence), Expect: maps.Clone(p.Expect),
 		Status: StatusPending, ProposedBy: proposer, ClientKey: p.ClientKey,
-		CreatedAt: now, ExpiresAt: now.Add(g.ttl),
+		CreatedAt: now, ExpiresAt: now.Add(g.ttl), RequestHash: requestHash(p),
 	}
 }
 
@@ -235,7 +260,7 @@ func (g *Gate) winner(ctx context.Context, iv Intervention, cause error) (Interv
 		return Intervention{}, err
 	case !found:
 		return Intervention{}, cause
-	case !sameProposal(existing, Proposal{Kind: iv.Kind, Subject: iv.Subject, Args: iv.Args, Expect: iv.Expect}, iv.Status == StatusDenied || existing.Status == StatusDenied):
+	case !sameProposal(existing, iv, iv.Status == StatusDenied || existing.Status == StatusDenied):
 		return Intervention{}, errKeyReused
 	}
 	return existing, nil

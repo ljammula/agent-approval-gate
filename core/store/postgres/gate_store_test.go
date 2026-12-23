@@ -5,6 +5,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/ljammula/agent-approval-gate/core/gate"
@@ -79,5 +80,22 @@ func TestConcurrentMigrateSucceeds(t *testing.T) {
 		if err != nil {
 			t.Errorf("concurrent Migrate: %v", err)
 		}
+	}
+}
+
+// A row inserted without request_hash, as the version before it does, reads back with none.
+func TestRowWithoutRequestHashReadsBackEmpty(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.NewPool(t)
+	id := uuid.New()
+	_, err := pool.Exec(ctx, `INSERT INTO interventions (id, kind, subject_kind, subject_id, reason, evidence, expect, args, status,
+	proposed_by, client_key, decided_by, decision_note, outcome, created_at, expires_at)
+VALUES ($1, 'reset', 'widget', 'w1', '', '{}', 'null', 'null', 'pending_approval', 'a1', 'k', '', '', '', now(), now())`, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := postgres.NewGateStore(pool).Get(ctx, id)
+	if err != nil || got.RequestHash != "" {
+		t.Errorf("got hash %q, err %v; want none", got.RequestHash, err)
 	}
 }

@@ -3,6 +3,7 @@ package gate_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -525,5 +526,114 @@ func TestProposeDeniedWhenAnchorRefuses(t *testing.T) {
 	iv := e.propose(proposal("k"))
 	if iv.Status != gate.StatusDenied || iv.Outcome != "over the subject's limit" || iv.Args != nil {
 		t.Errorf("got %q %q args %v", iv.Status, iv.Outcome, iv.Args)
+	}
+}
+
+func TestRepeatAfterAnchorChangedArgsReturnsFirstRow(t *testing.T) {
+	sent := proposal("k")
+	sent.Args = map[string]any{"amount": 1234}
+	repeat := func(t *testing.T, e *env, first gate.Intervention) {
+		t.Helper()
+		got, err := e.gate.Propose(context.Background(), agent, sent)
+		if err != nil || got.ID != first.ID || len(e.rows()) != 1 {
+			t.Errorf("repeat = %v, %v with %d rows; want %v and 1", got.ID, err, len(e.rows()), first.ID)
+		}
+	}
+	anchored := func(t *testing.T) (*env, gate.Intervention) {
+		e := newEnv(t)
+		e.reset.anchorArgs = map[string]any{"amount": 1200}
+		return e, e.propose(sent)
+	}
+	t.Run("pending", func(t *testing.T) {
+		e, first := anchored(t)
+		repeat(t, e, first)
+		if first.Args["amount"] != 1200 {
+			t.Errorf("Args = %v, want the anchored ones", first.Args)
+		}
+	})
+	t.Run("rejected", func(t *testing.T) {
+		e, first := anchored(t)
+		if _, err := e.gate.Reject(context.Background(), first.ID, person, "no"); err != nil {
+			t.Fatal(err)
+		}
+		repeat(t, e, first)
+	})
+	t.Run("executed with the anchored args", func(t *testing.T) {
+		e, first := anchored(t)
+		if _, err := e.gate.Approve(context.Background(), first.ID, person, "ok"); err != nil {
+			t.Fatal(err)
+		}
+		repeat(t, e, first)
+		if e.reset.executions() != 1 || fmt.Sprint(e.reset.executed[0].Args["amount"]) != "1200" {
+			t.Errorf("executed %v, want once with the anchored args", e.reset.executed)
+		}
+	})
+	t.Run("expired", func(t *testing.T) {
+		e, first := anchored(t)
+		e.clock.Advance(100 * 24 * time.Hour)
+		if _, err := e.gate.Get(context.Background(), first.ID); err != nil {
+			t.Fatal(err)
+		}
+		repeat(t, e, first)
+	})
+	t.Run("anchor answers differently", func(t *testing.T) {
+		e, first := anchored(t)
+		e.reset.anchorArgs = map[string]any{"amount": 1300}
+		repeat(t, e, first)
+	})
+	t.Run("anchor fails", func(t *testing.T) {
+		e, first := anchored(t)
+		e.reset.anchorErr = errors.New("boom")
+		repeat(t, e, first)
+	})
+	t.Run("changed request is refused", func(t *testing.T) {
+		e, _ := anchored(t)
+		otherArgs, otherExpect, otherKind, otherSubject := sent, sent, sent, sent
+		otherArgs.Args = map[string]any{"amount": 1235}
+		otherExpect.Expect = map[string]string{"state": "off"}
+		otherKind.Kind = "pause"
+		otherSubject.Subject.ID = "w2"
+		for name, p := range map[string]gate.Proposal{"args": otherArgs, "expect": otherExpect, "kind": otherKind, "subject": otherSubject} {
+			if _, err := e.gate.Propose(context.Background(), agent, p); !errors.Is(err, gate.ErrInvalid) {
+				t.Errorf("%s: err = %v, want ErrInvalid", name, err)
+			}
+		}
+	})
+}
+
+func TestConcurrentIdenticalAnchoredProposalsGiveOneRow(t *testing.T) {
+	e := newEnv(t)
+	e.reset.anchorArgs = map[string]any{"amount": 1200}
+	rs := &raceStore{MemStore: e.store}
+	g, err := gate.New(rs, e.clock, gate.Config{Actions: []gate.ActionKind{e.reset}, Principals: map[string]gate.Allow{"agent-1": {Actions: []gate.Kind{"reset"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := proposal("k")
+	p.Args = map[string]any{"amount": 1234}
+	var winner gate.Intervention
+	rs.before = func() {
+		e.reset.anchorArgs = map[string]any{"amount": 1300}
+		winner = e.propose(p)
+	}
+	iv, err := g.Propose(context.Background(), agent, p)
+	if err != nil || iv.ID != winner.ID || len(e.rows()) != 1 {
+		t.Errorf("got %v, %v with %d rows; want the winner %v and 1", iv.ID, err, len(e.rows()), winner.ID)
+	}
+}
+
+func TestLegacyRowWithoutHashIsComparedOnStoredArgs(t *testing.T) {
+	e := newEnv(t)
+	p := proposal("k")
+	legacy := gate.Intervention{ID: newID(), Kind: p.Kind, Subject: p.Subject, Args: p.Args, Expect: p.Expect, Status: gate.StatusPending, ProposedBy: "agent-1", ClientKey: "k", CreatedAt: start, ExpiresAt: start.Add(time.Hour)}
+	if err := e.store.Create(context.Background(), legacy); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.propose(p); got.ID != legacy.ID {
+		t.Errorf("repeat returned %v, want the legacy row %v", got.ID, legacy.ID)
+	}
+	p.Args = map[string]any{"mode": "hard"}
+	if _, err := e.gate.Propose(context.Background(), agent, p); !errors.Is(err, gate.ErrInvalid) {
+		t.Errorf("changed args: err = %v, want ErrInvalid", err)
 	}
 }
