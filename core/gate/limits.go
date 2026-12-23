@@ -28,3 +28,7 @@ const (
 
 // InterruptedOutcome is the outcome of an approval whose result was never recorded.
 const InterruptedOutcome = "approval interrupted before the result was recorded; check the subject"
+
+// LateOutcome is the outcome of an approval whose claim was confirmed too late for the action to
+// finish inside ApprovalGrace; nothing ran.
+const LateOutcome = "approval confirmed too late to run; nothing ran, check the subject"

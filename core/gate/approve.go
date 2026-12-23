@@ -36,9 +36,28 @@ func (g *Gate) approve(ctx context.Context, id uuid.UUID, by Principal, note str
 		if iv, err = g.claimed(ctx, id, token, err); err != nil {
 			return Intervention{}, err
 		}
-		return g.carryOut(ctx, iv)
+		return g.settle(ctx, iv)
 	}
 	iv.DecidedBy, iv.DecisionNote, iv.DecidedAt, iv.ClaimToken = by.ID, note, &now, token
+	return g.settle(ctx, iv)
+}
+
+// settle runs iv, our confirmed claim, unless it must not run: a row no longer pending was failed
+// by ExpireDue and is returned as recorded, and a claim confirmed after DecidedAt plus the grace
+// less ExecuteTimeout could still be running when ExpireDue fails the row, so it is failed here
+// as late. Either way nothing runs.
+func (g *Gate) settle(ctx context.Context, iv Intervention) (Intervention, error) {
+	if iv.Status != StatusPending {
+		return iv, nil
+	}
+	if !g.clock.Now().Before(iv.DecidedAt.Add(ApprovalGrace - ExecuteTimeout)) {
+		ctx = context.WithoutCancel(ctx)
+		done, err := g.complete(ctx, iv.ID, Completion{Status: StatusFailed, Outcome: LateOutcome, At: g.clock.Now().UTC()})
+		if errors.Is(err, ErrNotPending) {
+			return g.recorded(ctx, iv.ID, err)
+		}
+		return done, err
+	}
 	return g.carryOut(ctx, iv)
 }
 
