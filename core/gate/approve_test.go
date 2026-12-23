@@ -783,9 +783,38 @@ func TestApproveDoesNotRunAClaimConfirmedTooLate(t *testing.T) {
 			if e.reset.executions() != 0 {
 				t.Errorf("%d executions, want 0", e.reset.executions())
 			}
-			e.propose(proposal("k2"))
+			e.pending("k2")
 		})
 	}
+}
+
+func TestApproveLeavesAClaimThatCommitsAfterTheReReadForExpireDue(t *testing.T) {
+	e := newEnv(t)
+	cs := &lostClaimStore{MemStore: e.store, lose: func(int) (bool, error) { return false, errReset }}
+	e = envOver2(t, e, cs)
+	iv := e.pending("k")
+	if _, err := e.approve(iv.ID, person, "ok"); !errors.Is(err, errReset) {
+		t.Fatalf("approve err = %v, want the claim's error", err)
+	}
+	// The claim commits only now, after the gate's re-read found none.
+	if err := e.store.Claim(context.Background(), iv.ID, person.ID, "ok", e.clock.Now(), uuid.New()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.approve(iv.ID, person, "ok"); !errors.Is(err, gate.ErrNotPending) {
+		t.Errorf("approving again = %v, want ErrNotPending", err)
+	}
+	if e.reset.executions() != 0 {
+		t.Errorf("%d executions, want 0", e.reset.executions())
+	}
+	e.clock.Advance(6 * time.Minute)
+	if err := e.store.ExpireDue(context.Background(), e.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.store.Get(context.Background(), iv.ID)
+	if err != nil || got.Status != gate.StatusFailed || got.Outcome != gate.InterruptedOutcome {
+		t.Fatalf("row = %q %q, %v; want failed as interrupted", got.Status, got.Outcome, err)
+	}
+	e.pending("k2")
 }
 
 func TestApproveRunsAClaimConfirmedJustInTime(t *testing.T) {
