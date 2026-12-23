@@ -224,6 +224,8 @@ type lostClaimStore struct {
 	*gatetest.MemStore
 	lose   func(call int) (commit bool, replyErr error)
 	getErr error
+	// afterCommit, when set, runs after a claim commits and before its reply (or error) returns.
+	afterCommit func(call int)
 
 	mu    sync.Mutex
 	calls int
@@ -240,6 +242,9 @@ func (s *lostClaimStore) Claim(ctx context.Context, id uuid.UUID, by, note strin
 	}
 	if err := s.MemStore.Claim(context.WithoutCancel(ctx), id, by, note, at, token); err != nil {
 		return err
+	}
+	if s.afterCommit != nil {
+		s.afterCommit(call)
 	}
 	return replyErr
 }
@@ -258,4 +263,20 @@ func (s *lostClaimStore) claimCalls() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.calls
+}
+
+// lateCompleteStore moves the clock by advance after a claim, then lets ExpireDue fail the row
+// before the gate's own Complete, as another gate would.
+type lateCompleteStore struct {
+	*gatetest.MemStore
+	clock   *gatetest.FixedClock
+	advance time.Duration
+}
+
+func (s *lateCompleteStore) Claim(ctx context.Context, id uuid.UUID, by, note string, at time.Time, token uuid.UUID) error {
+	if err := s.MemStore.Claim(ctx, id, by, note, at, token); err != nil {
+		return err
+	}
+	s.clock.Advance(s.advance)
+	return s.MemStore.ExpireDue(ctx, s.clock.Now())
 }

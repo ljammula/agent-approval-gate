@@ -731,3 +731,79 @@ func envOver2(t *testing.T, e *env, st gate.Store) *env {
 	e.gate = g
 	return e
 }
+
+// lateClaimEnv is a gate whose first claim commits, then runs stage, then returns reply.
+func lateClaimEnv(t *testing.T, reply error, stage func(e *env)) (*env, gate.Intervention) {
+	t.Helper()
+	e := newEnv(t)
+	cs := &lostClaimStore{MemStore: e.store, lose: func(call int) (bool, error) {
+		if call == 1 {
+			return true, reply
+		}
+		return true, nil
+	}}
+	cs.afterCommit = func(call int) {
+		if call == 1 {
+			stage(e)
+		}
+	}
+	e = envOver2(t, e, cs)
+	return e, e.pending("k")
+}
+
+func TestApproveDoesNotRunARowExpireDueFailed(t *testing.T) {
+	var second gate.Intervention
+	e, iv := lateClaimEnv(t, errReset, func(e *env) {
+		e.clock.Advance(6 * time.Minute)
+		if err := e.store.ExpireDue(context.Background(), e.clock.Now()); err != nil {
+			t.Error(err)
+		}
+		second = e.propose(proposal("k2"))
+		if _, err := e.approve(second.ID, gate.Principal{ID: "bob", Role: gate.RolePerson}, "ok"); err != nil {
+			t.Error(err)
+		}
+	})
+	got, err := e.approve(iv.ID, person, "ok")
+	if err != nil || got.ID != iv.ID || got.Status != gate.StatusFailed || got.Outcome != gate.InterruptedOutcome {
+		t.Fatalf("got %q %q, %v; want the row failed as interrupted", got.Status, got.Outcome, err)
+	}
+	if e.reset.executions() != 1 || e.reset.executed[0].ID != second.ID {
+		t.Errorf("%d executions; want only the second proposal's", e.reset.executions())
+	}
+}
+
+func TestApproveDoesNotRunAClaimConfirmedTooLate(t *testing.T) {
+	for name, reply := range map[string]error{"lost reply": errReset, "late success": nil} {
+		t.Run(name, func(t *testing.T) {
+			e, iv := lateClaimEnv(t, reply, func(e *env) { e.clock.Advance(4 * time.Minute) })
+			got, err := e.approve(iv.ID, person, "ok")
+			if err != nil || got.Status != gate.StatusFailed || got.Outcome != gate.LateOutcome {
+				t.Fatalf("got %q %q, %v; want failed as late", got.Status, got.Outcome, err)
+			}
+			if e.reset.executions() != 0 {
+				t.Errorf("%d executions, want 0", e.reset.executions())
+			}
+			e.propose(proposal("k2"))
+		})
+	}
+}
+
+func TestApproveRunsAClaimConfirmedJustInTime(t *testing.T) {
+	e, iv := lateClaimEnv(t, errReset, func(e *env) { e.clock.Advance(2*time.Minute + 59*time.Second) })
+	got, err := e.approve(iv.ID, person, "ok")
+	if err != nil || got.Status != gate.StatusExecuted || e.reset.executions() != 1 {
+		t.Fatalf("got %q, %v, %d executions; want executed once", got.Status, err, e.reset.executions())
+	}
+}
+
+func TestApproveReturnsTheRowWhenExpireDueWinsTheLateCompletion(t *testing.T) {
+	e := newEnv(t)
+	cs := &lateCompleteStore{MemStore: e.store, clock: e.clock}
+	e = envOver2(t, e, cs)
+	iv := e.pending("k")
+	cs.advance = 6 * time.Minute
+	got, err := e.approve(iv.ID, person, "ok")
+	if err != nil || got.Status != gate.StatusFailed || got.Outcome != gate.InterruptedOutcome || e.reset.executions() != 0 {
+		t.Fatalf("got %q %q, %v, %d executions; want interrupted row, nothing run", got.Status, got.Outcome, err, e.reset.executions())
+	}
+}

@@ -35,6 +35,7 @@ func RunStoreContract(t *testing.T, newStore func(t *testing.T) gate.Store) {
 		{"reject races claim", contractRejectRacesClaim},
 		{"complete", contractComplete},
 		{"expire due", contractExpireDue},
+		{"a claim expired at the grace is final", contractClaimAfterGrace},
 		{"list sequence and filters", contractListFilters},
 		{"list before", contractListBefore},
 		{"list before with filters", contractBeforeFilters},
@@ -252,6 +253,33 @@ func contractExpireDue(t *testing.T, s gate.Store) {
 	want(freshClaim, gate.StatusPending, "")
 	if _, found, _ := s.PendingFor(ctx, unclaimed.Subject); found {
 		t.Error("an expired row still holds its subject")
+	}
+}
+
+// contractClaimAfterGrace pins what the gate's late-claim check relies on: once ExpireDue has failed
+// a claimed row, Get shows it failed with the claim's token and neither Complete nor a new Claim
+// changes it.
+func contractClaimAfterGrace(t *testing.T, s gate.Store) {
+	ctx := context.Background()
+	iv := row("a1", "k1", "w1", 0)
+	mustCreate(t, s, iv)
+	token := uuid.New()
+	if err := s.Claim(ctx, iv.ID, "p1", "", epoch, token); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ExpireDue(ctx, epoch.Add(gate.ApprovalGrace)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Get(ctx, iv.ID)
+	if err != nil || got.Status != gate.StatusFailed || got.ClaimToken != token || got.Outcome != gate.InterruptedOutcome {
+		t.Fatalf("row = %q %q (%v); want failed as interrupted, still carrying the token", got.Status, got.Outcome, err)
+	}
+	done := gate.Completion{Status: gate.StatusExecuted, Outcome: "ok", At: epoch.Add(gate.ApprovalGrace)}
+	if _, err := s.Complete(ctx, iv.ID, done); !errors.Is(err, gate.ErrNotPending) {
+		t.Errorf("Complete of a failed row = %v, want ErrNotPending", err)
+	}
+	if err := s.Claim(ctx, iv.ID, "p2", "", epoch, uuid.New()); !errors.Is(err, gate.ErrNotPending) {
+		t.Errorf("Claim of a failed row = %v, want ErrNotPending", err)
 	}
 }
 
