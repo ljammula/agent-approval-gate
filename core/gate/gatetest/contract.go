@@ -42,6 +42,7 @@ func RunStoreContract(t *testing.T, newStore func(t *testing.T) gate.Store) {
 		{"list limit", contractListLimit},
 		{"returned values are copies", contractCopies},
 		{"values round-trip as JSON", contractRoundTrip},
+		{"request hash round-trips", contractRequestHash},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { c.run(t, newStore(t)) })
@@ -405,6 +406,19 @@ func contractRoundTrip(t *testing.T, s gate.Store) {
 	got, _ = s.Get(ctx, plain.ID)
 	if got.Args != nil {
 		t.Errorf("Args = %#v; want nil", got.Args)
+	}
+}
+
+func contractRequestHash(t *testing.T, s gate.Store) {
+	ctx := context.Background()
+	iv := row("a1", "k1", "w1", 0)
+	iv.RequestHash = "abc123"
+	mustCreate(t, s, iv)
+	if got, _ := s.Get(ctx, iv.ID); got.RequestHash != "abc123" {
+		t.Errorf("Get RequestHash = %q; want abc123", got.RequestHash)
+	}
+	if got, _, _ := s.ByKey(ctx, "a1", "k1"); got.RequestHash != "abc123" {
+		t.Errorf("ByKey RequestHash = %q; want abc123", got.RequestHash)
 	}
 }
 
