@@ -20,7 +20,8 @@ type Service struct {
 
 	// Lookback is how far back (by creation time) the sweep looks for executed interventions.
 	Lookback time.Duration
-	// Grace is how long after its deadline a goal may still be read. Keep it above the sweep
+	// Grace is how long after its deadline a goal may still be read: a read may begin within it,
+	// but met or missed is recorded only when the read also ends within it. Keep it above the sweep
 	// interval, or a goal whose sweep falls in the gap is never read.
 	Grace time.Duration
 }
@@ -38,10 +39,13 @@ func New(g Gate, store Store, clk Clock, kinds []gate.ActionKind) *Service {
 // outcomes whose deadline has come. It is safe to run twice, or from two processes at once: a
 // store's first Open and first Settle win. When ctx ends it stops and settles nothing more.
 func (s *Service) Sweep(ctx context.Context) error {
-	now := s.clock.Now().UTC().Truncate(time.Microsecond) // the precision the stores keep
+	now := s.now()
 	opened := s.openNew(ctx, now)
 	return errors.Join(opened, s.settleDue(ctx, now))
 }
+
+// now is the clock's time at the precision the stores keep.
+func (s *Service) now() time.Time { return s.clock.Now().UTC().Truncate(time.Microsecond) }
 
 // Run sweeps now and then every interval until ctx ends, logging what a sweep returns.
 func (s *Service) Run(ctx context.Context, every time.Duration) {
@@ -161,7 +165,7 @@ func (s *Service) settleDue(ctx context.Context, now time.Time) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		set, ok := s.guardEvaluate(ctx, o, now)
+		set, ok := s.guardEvaluate(ctx, o)
 		if !ok {
 			continue
 		}
@@ -173,27 +177,26 @@ func (s *Service) settleDue(ctx context.Context, now time.Time) error {
 }
 
 // guardEvaluate is evaluate with a panic in a kind logged and the outcome left pending.
-func (s *Service) guardEvaluate(ctx context.Context, o Outcome, now time.Time) (set Settlement, ok bool) {
+func (s *Service) guardEvaluate(ctx context.Context, o Outcome) (set Settlement, ok bool) {
 	defer recoverSweep("evaluate", o.InterventionID)
-	return s.evaluate(ctx, o, now)
+	return s.evaluate(ctx, o)
 }
 
-// evaluate decides how a due outcome ends. ok is false when it stays pending to be retried, or
+// evaluate decides how a due outcome ends, by the clock at the start and at the end of its own
+// read: a read that starts or ends after the grace is never met or missed. The outcome is
+// stamped with the time its read ended. ok is false when it stays pending to be retried, or
 // when ctx ended during the read: nothing is settled or logged then.
-func (s *Service) evaluate(ctx context.Context, o Outcome, now time.Time) (Settlement, bool) {
-	if now.After(o.Deadline.Add(s.Grace)) {
-		if o.ReadFailures > 0 {
-			return unknown(ReasonReadFailed, now), true
-		}
-		return unknown(ReasonCheckedLate, now), true
+func (s *Service) evaluate(ctx context.Context, o Outcome) (Settlement, bool) {
+	if now := s.now(); now.After(o.Deadline.Add(s.Grace)) {
+		return s.late(o, now), true
 	}
 	iv, err := s.gate.Get(ctx, o.InterventionID)
 	if err != nil {
-		return s.readFailed(ctx, o, now, err)
+		return s.readFailed(ctx, o, s.now(), err)
 	}
 	w := s.watched(iv.Kind)
 	if w == nil {
-		return unknown(ReasonKindGone, now), true
+		return unknown(ReasonKindGone, s.now()), true
 	}
 	readCtx, cancel := context.WithTimeout(ctx, gate.ExecuteTimeout)
 	defer cancel()
@@ -201,6 +204,7 @@ func (s *Service) evaluate(ctx context.Context, o Outcome, now time.Time) (Settl
 		Kind: iv.Kind, Subject: iv.Subject, Reason: iv.Reason, Evidence: iv.Evidence,
 		Expect: iv.Expect, Args: iv.Args, ClientKey: iv.ClientKey,
 	})
+	now := s.now() // the end of the read
 	switch {
 	case ctx.Err() != nil:
 		return Settlement{}, false
@@ -208,6 +212,8 @@ func (s *Service) evaluate(ctx context.Context, o Outcome, now time.Time) (Settl
 		return unknown(ReasonSubjectGone, now), true
 	case err != nil:
 		return s.readFailed(ctx, o, now, err)
+	case now.After(o.Deadline.Add(s.Grace)):
+		return s.late(o, now), true
 	}
 	status := StatusMissed
 	if w.Reached(iv, seen) {
@@ -220,6 +226,15 @@ func (s *Service) evaluate(ctx context.Context, o Outcome, now time.Time) (Settl
 func (s *Service) watched(k gate.Kind) Watched {
 	w, _ := s.kinds[k].(Watched)
 	return w
+}
+
+// late is how an outcome ends that was read after its grace: read_failed when an earlier read
+// had failed, checked_late otherwise.
+func (s *Service) late(o Outcome, now time.Time) Settlement {
+	if o.ReadFailures > 0 {
+		return unknown(ReasonReadFailed, now)
+	}
+	return unknown(ReasonCheckedLate, now)
 }
 
 func unknown(r Reason, now time.Time) Settlement {
