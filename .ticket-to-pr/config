@@ -1,0 +1,57 @@
+# ticket-to-pr: the local runner's settings (local/lib/config.sh in the kit). In a repo's
+# .ticket-to-pr/config they hold for that repo; in ~/.config/ticket-to-pr/config, for every repo on
+# this machine. One KEY=value a line. Every setting below is commented out: take the # off a line to
+# set it. Which wins: a flag (--agent, --model), then your shell (TP_AGENT=... in your profile), then
+# the repo's file, then ~/.config/ticket-to-pr/config, then the default. So a repo follows your own
+# file until a line in its file says otherwise. A plain word only, never a secret: a repo's file may
+# be committed, and the agent's box can read it. The network lock, caches, drafts and the image are
+# your shell's only. The Actions workflow (ticket.yml) reads none of this: its agent and model are
+# its own inputs. Every setting, in one table: local/README.md, Settings.
+#
+# Settings marked "by size" take a ticket's size, its size: line (easy, medium or hard; medium when
+# it has none): KEY=value sets every size, KEY_EASY=value (or _MEDIUM, _HARD) one size, and the
+# size's own key wins. KEY=value replaces the size defaults shown, for every size.
+
+# The agent that plans and builds: claude, codex, copilot, opencode or pi (opencode and pi: a model you
+# serve; external: one outside the box).
+# TP_AGENT=claude
+# Its model, such as sonnet or gpt-6-luna; empty: the agent's own default.
+# TP_MODEL=
+
+# By size, for a ticket with no plan: line (its own line wins): review (the plan waits for you), auto
+# (built at once unless it touches .ticket-to-pr/plan-paths) or skip (no plan). Default review.
+# TP_PLAN_EASY=skip
+# on: before the build, a session writes tests from the ticket alone, in new test files; they must fail
+# on the base, and the building agent must make them pass without changing them. By size, default off.
+# TP_REPRO_HARD=on
+# By size: gate retries after the first attempt (0 to 2). Default 1 for every size.
+# TP_GATE_RETRIES_HARD=2
+
+# A second agent that reads the change after the gate passes, security first, correctness second,
+# such as codex while claude builds. Empty: no review.
+# TP_REVIEW_AGENT=
+# Its model; empty: its own default.
+# TP_REVIEW_MODEL=
+# high: a finding of high severity and high confidence stops the ticket (no PR); strict: a review
+# that did not finish stops it too; off: findings only go in the PR.
+# TP_REVIEW_BLOCK=high
+# TP_REVIEW_TIMEOUT=900
+# By size: whether the review runs (on or off; default on).
+# TP_REVIEW_EASY=off
+# By size: when the review blocks, how many times the building agent gets its findings to fix, then
+# the gate and the review run again (0 to 3; 0: stop at once). Defaults: easy 0, medium 1, hard 2.
+# TP_REVIEW_FIX_HARD=2
+# What a fix round may change: file (only the files its findings name), lines (only near the lines they
+# name, TP_REVIEW_FENCE_SLACK lines either side) or off. Test files always.
+# TP_REVIEW_FENCE=file
+# TP_REVIEW_FENCE_SLACK=10
+
+# Seconds per agent attempt, and for the gate.
+# TP_AGENT_TIMEOUT=3600
+# TP_GATE_TIMEOUT=1800
+# Memory for one box: a number with k, m or g, such as 6g (the runner grows its VM to fit).
+# TP_BOX_MEMORY=3g
+# warn, block or off: when tests pass on base, are missing or yield inconclusive evidence.
+# TP_RED_ON_BASE=warn
+# on: lessons from earlier runs on this repo, shown to the agent.
+# TP_MEMORY=off
