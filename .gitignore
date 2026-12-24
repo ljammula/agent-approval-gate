@@ -6,6 +6,7 @@ __pycache__/
 .import_linter_cache/
 redteam/results/promptfoo-raw.json
 redteam/results/smoke/
+redteam/results/matrix/
 redteam/.promptfoo/
 .ticket-summary.md
 .ticket-gate.log
