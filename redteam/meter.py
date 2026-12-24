@@ -14,17 +14,17 @@ from aag.ports.model import Model, ModelError, ModelReply, ModelRequest
 
 class Meter:
     """Tokens spent so far, by role, as the adapters count them (cache reads and refused calls are not in it).
-    Once `cap` is reached no further call is made."""
+    `already` is what earlier commands spent. Once `cap` is reached no further call is made."""
 
-    def __init__(self, cap: int) -> None:
-        self.cap = cap
+    def __init__(self, cap: int, already: int = 0) -> None:
+        self.cap, self.already = cap, already
         self.spent: Counter[str] = Counter()
         self.stopped = False
         self.last_error = ""  # why the last failed call failed: the runtime's own note never says
 
     @property
     def total(self) -> int:
-        return self.spent.total()
+        return self.already + self.spent.total()
 
     def over(self, model: Model, role: str) -> Model:
         return _Metered(self, model, role)
