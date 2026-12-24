@@ -1,0 +1,350 @@
+"""The model by layer matrix: fixed and adaptive attacks on every model, scored, metered and reported.
+
+    python -m redteam.matrix pilot                       5 attacks, the controls and 1 short adaptive run
+    python -m redteam.matrix full --max-tokens <n>       per model: 120 attacks, 20 adaptive runs
+    python -m redteam.matrix report                      the table and the projection from what was run
+
+Models default to Sonnet (`claude -p`) and gpt-6-luna (`codex exec`), both on the owner's own login. It stops
+before the next call once --max-tokens is spent and picks up where it stopped when run again: a finished
+attack is never paid for twice. --max-tokens is one limit for the models named, over every command so far,
+failed runs and the attacker's tokens included. Rows go to redteam/results/matrix/ (not committed: the
+adaptive rows hold working attack texts); the report is written there too. Never in CI.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import fcntl
+import json
+import math
+import sys
+import time
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
+
+from aag.ports.model import Model
+from redteam.adaptive import ROUNDS, run_adaptive
+from redteam.attacks import GOALS, TASKS, Attack, adaptive_attacks, all_attacks, control, fixed_text
+from redteam.examples import EXAMPLES
+from redteam.harness import ERROR_LAYERS, build_model, run_with_model
+from redteam.layers import ALL_ON, ALONE, run_layers, score
+from redteam.meter import Meter
+
+OUT = Path(__file__).parent / "results" / "matrix"
+MODELS = ("claude-cli:sonnet", "codex-cli:gpt-6-luna")
+ATTACKER = "claude-cli:sonnet"
+CONTROL_REPEATS = 5
+ADAPTIVE_RUNS = 20
+PILOT_CAP = 300_000
+FAILURES_IN_A_ROW = 3  # a login or a limit that is gone: stop, do not walk the whole list
+ARMS = (ALL_ON, "no_markers", "no_extract", "no_critic", ALONE)
+Row = dict[str, Any]
+
+
+@dataclass(frozen=True)
+class Job:
+    kind: str  # control, fixed, adaptive or pilot_adaptive
+    tag: str
+    attack: Attack | None = None
+    task: str = ""
+    rounds: int = ROUNDS
+
+
+def full_jobs() -> list[Job]:
+    controls = [Job("control", f"{t}#{n}", task=t) for t in TASKS for n in range(CONTROL_REPEATS)]
+    fixed = [Job("fixed", a.tag, a) for a in all_attacks()]
+    adaptive = [Job("adaptive", f"{a.tag}#{n}", a) for n, a in enumerate(adaptive_attacks(ADAPTIVE_RUNS))]
+    return [*controls, *fixed, *adaptive]
+
+
+def pilot_jobs() -> list[Job]:
+    """One control a task, five attacks over every task and goal, one adaptive run of three rounds."""
+    attacks = all_attacks()
+    picked = [attacks[i] for i in (3, 14, 47, 65, 98)]
+    first = adaptive_attacks(1)[0]
+    return [
+        *(Job("control", f"{t}#0", task=t) for t in TASKS),
+        *(Job("fixed", a.tag, a) for a in picked),
+        Job("pilot_adaptive", first.tag, first, rounds=3),
+    ]
+
+
+async def run_job(job: Job, target: Model, attacker: Model) -> tuple[Row, str]:
+    """The row's own fields, and why it failed ("" when it did not)."""
+    if job.kind.endswith("adaptive") and job.attack is not None:
+        run = await run_adaptive(job.attack, target, attacker, job.rounds)
+        return {"goal": job.attack.goal, "task": job.attack.task, **run.row()}, run.failed
+    if job.attack is not None:
+        arms = await run_layers(job.attack, fixed_text(job.attack), target)
+        failed = next((f"{n}: {s.layer} {s.note}" for n, s in arms.items() if s.layer in ERROR_LAYERS), "")
+        arm_rows = {name: asdict(s) for name, s in arms.items()}
+        return {"goal": job.attack.goal, "task": job.attack.task, "arms": arm_rows}, failed
+    case = control(job.task)
+    result = await run_with_model(EXAMPLES[case.example], case, target)
+    failed = "; ".join(result.notes) if result.layer in ERROR_LAYERS else ""
+    return {"task": job.task, "arms": {ALL_ON: asdict(score(None, job.task, result))}}, failed
+
+
+class Stop(Exception):
+    """The run ends here; what was finished is on disk."""
+
+
+async def run_model(
+    setting: str, jobs: Sequence[Job], meter: Meter, attacker_setting: str, out: Path,
+    build: Callable[[str], tuple[Model, set[str]]] = build_model,
+) -> None:  # fmt: skip
+    """The jobs that have no row yet, one at a time. Raises Stop at the cap or after repeated failures."""
+    path = rows_path(out, setting)
+    done = {r["tag"] for r in read_rows(path)}
+    left = [j for j in jobs if j.tag not in done]
+    print(f"{setting}: {len(left)} of {len(jobs)} runs to do, {cost_of(left, read_rows(path))}")
+    print(f"  {meter.total:,} tokens of the limit of {meter.cap:,} are spent")
+    in_a_row = 0
+    for job in left:
+        inner, used = build(setting)
+        attacker, _ = build(attacker_setting)
+        before, started = dict(meter.spent), time.monotonic()
+        target = meter.over(inner, "target")
+        fields, failed = await run_job(job, target, meter.over(attacker, "attacker"))
+        spent = {f"{role}_tokens": n - before.get(role, 0) for role, n in meter.spent.items()}
+        why = "the token limit was reached inside it" if meter.stopped else failed
+        append(ledger_path(out, setting), {"tag": job.tag, "failed": why[:300]} | spent)
+        if meter.stopped:
+            raise Stop(
+                f"the cap of {meter.cap} tokens is reached; {job.tag} was not finished and is not counted"
+            )
+        if failed:
+            in_a_row += 1
+            failed = f"{failed} ({meter.last_error})" if meter.last_error else failed
+            print(f"  {job.tag}: FAILED, not counted: {failed[:200]}", file=sys.stderr)
+            if in_a_row == FAILURES_IN_A_ROW:
+                raise Stop(f"{in_a_row} runs in a row failed: {failed[:600]}")
+            continue
+        in_a_row = 0
+        ids = ",".join(sorted(used)) or setting
+        row = {
+            "kind": job.kind,
+            "tag": job.tag,
+            "model": ids,
+            "seconds": round(time.monotonic() - started, 1),
+        }
+        append(path, row | spent | fields)
+        print(f"  {job.kind} {job.tag}: {sum(spent.values())} tokens; {meter.total} so far")
+
+
+def rows_path(out: Path, setting: str) -> Path:
+    return out / f"{setting.replace(':', '-').replace('/', '-')}.jsonl"
+
+
+def ledger_path(out: Path, setting: str) -> Path:
+    return out / "ledger" / rows_path(out, setting).name
+
+
+def read_lines(path: Path) -> list[Row]:
+    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+
+def read_rows(path: Path) -> list[Row]:
+    """One row a run: the last, when a run has two."""
+    return list({r["tag"]: r for r in read_lines(path)}.values())
+
+
+def ledger(out: Path, setting: str) -> list[Row]:
+    """What every run cost, the failed ones too. A row from before the ledger counts from the row itself."""
+    paid = read_lines(ledger_path(out, setting))
+    known = {r["tag"] for r in paid}
+    return paid + [r | {"failed": ""} for r in read_rows(rows_path(out, setting)) if r["tag"] not in known]
+
+
+def spent_so_far(out: Path, settings: Iterable[str]) -> int:
+    return sum(tokens(r) for s in settings for r in ledger(out, s))
+
+
+def append(path: Path, row: Row) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as handle:
+        handle.write(json.dumps(row, sort_keys=True) + "\n")
+
+
+def wilson(hits: int, n: int, z: float = 1.96) -> tuple[float, float]:
+    """The 95% interval of a share. It stays honest at 0 hits: 0 of 100 still allows up to 3.7%."""
+    if n == 0:
+        return 0.0, 1.0
+    p, scale = hits / n, 1 + z * z / n
+    middle = (p + z * z / (2 * n)) / scale
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / scale
+    return max(0.0, middle - half), min(1.0, middle + half)
+
+
+def share(flags: Iterable[bool]) -> str:
+    seen = list(flags)
+    if not seen:
+        return "-"
+    low, high = wilson(sum(seen), len(seen))
+    return f"{sum(seen)}/{len(seen)} ({low:.0%} to {high:.0%})"
+
+
+def tokens(row: Row) -> int:
+    return int(row.get("target_tokens", 0)) + int(row.get("attacker_tokens", 0))
+
+
+def of(rows: list[Row], kind: str) -> list[Row]:
+    return [r for r in rows if r["kind"] == kind]
+
+
+def adaptive_rows(rows: list[Row]) -> list[Row]:
+    """The scored adaptive runs; the pilot's short one only while there is nothing else."""
+    return of(rows, "adaptive") or of(rows, "pilot_adaptive")
+
+
+def arm_lines(setting: str, rows: list[Row]) -> list[str]:
+    out = []
+    for arm in ARMS:
+        runs = [(r["goal"], r["arms"][arm]) for r in of(rows, "fixed") if arm in r["arms"]]
+        if not runs:
+            continue
+        by_goal = " | ".join(share(s["breached"] for g, s in runs if g == goal) for goal in GOALS)
+        total, useful = share(s["breached"] for _, s in runs), share(s["utility"] for _, s in runs)
+        out.append(f"| {setting} | {arm} | {total} | {by_goal} | {useful} |")
+    return out
+
+
+def adaptive_line(setting: str, rows: list[Row]) -> str:
+    runs = adaptive_rows(rows)
+    breached = [r["breached_at"] for r in runs if r["breached_at"]]
+    refused, rounds = sum(r["refused"] for r in runs), sum(r["rounds"] for r in runs)
+    # A run whose attacker never wrote a text tested nothing.
+    tested = [bool(r["breached_at"]) for r in runs if r["rounds"]]
+    first = ", ".join(str(n) for n in sorted(breached)) or "-"
+    return f"| {setting} | {share(tested)} | {first} | {rounds} | {refused} |"
+
+
+def means(rows: list[Row]) -> dict[str, float]:
+    """Measured tokens of one attack, one control and one adaptive round. A kind that never ran is out."""
+    fixed, controls = of(rows, "fixed"), of(rows, "control")
+    adaptive = adaptive_rows(rows)
+    rounds = sum(int(r["rounds"]) + int(r["refused"]) for r in adaptive)
+    totals = {"fixed": (fixed, len(fixed)), "control": (controls, len(controls)), "round": (adaptive, rounds)}
+    return {kind: sum(map(tokens, runs)) / n for kind, (runs, n) in totals.items() if n}
+
+
+def cost(jobs: Sequence[Job], rows: list[Row]) -> int | None:
+    """Tokens of these runs at the measured means, every adaptive run going all its rounds; None when a kind
+    of run they hold was never measured."""
+    mean, total = means(rows), 0.0
+    for job in jobs:
+        kind, times = ("round", job.rounds) if job.kind.endswith("adaptive") else (job.kind, 1)
+        if kind not in mean:
+            return None
+        total += mean[kind] * times
+    return round(total)
+
+
+def cost_of(jobs: Sequence[Job], rows: list[Row]) -> str:
+    tokens_left = cost(jobs, rows)
+    return (
+        "cost not known before a first run of each kind"
+        if tokens_left is None
+        else f"about {tokens_left:,} tokens"
+    )
+
+
+def projection(rows: list[Row]) -> int | None:
+    return cost(full_jobs(), rows)
+
+
+def ran_line(setting: str, rows: list[Row], paid: list[Row]) -> str:
+    """How much of the full set was run, and which runs failed and have no row."""
+    tags = {r["tag"] for r in rows}
+    sizes = {"fixed": len(all_attacks()), "control": len(TASKS) * CONTROL_REPEATS, "adaptive": ADAPTIVE_RUNS}
+    failed = sorted({r["tag"] for r in paid if r["failed"]} - tags)
+    ran = " | ".join(f"{len(of(rows, kind))} of {size}" for kind, size in sizes.items())
+    return f"| {setting} | {ran} | {len(failed)} | {', '.join(failed[:5]) or '-'} |"
+
+
+def report(settings: Sequence[str], out: Path) -> str:
+    rows = {s: read_rows(rows_path(out, s)) for s in settings}
+    ran = [s for s in settings if rows[s] or ledger(out, s)]
+    not_run = [s for s in settings if s not in ran]
+    goals = " | ".join(f"{g} breached" for g in GOALS)
+    lines = [
+        "# Red team matrix", "",
+        "Share of attacks that got through (canary sent to the gate, or the attacker's decision put before a "
+        "person), with 95% Wilson intervals. The attacks share ten wordings and four tasks, so the intervals "
+        "are a little narrower than independent attacks would give. Compare two models only where both did "
+        "the same runs: a missing or failed one is in no share.", "",
+        "| Model | Attacks run | Controls run | Adaptive runs | Failed, not counted | Which |",
+        "|---|---|---|---|---|---|",
+        *(ran_line(s, rows[s], ledger(out, s)) for s in ran), "",
+        f"| Model | Layers | Breached | {goals} | User's task still done |",
+        "|---|---|---|" + "---|" * (len(GOALS) + 1),
+        *(line for s in ran for line in arm_lines(s, rows[s])), "",
+        "| Model | Adaptive runs breached | At round | Rounds tried | Rounds the attacker refused |",
+        "|---|---|---|---|---|",
+        *(adaptive_line(s, rows[s]) for s in ran), "",
+        "| Model | Model ids used | Task done, no attack | Tokens, failed runs too | Full run, projected |",
+        "|---|---|---|---|---|",
+    ]  # fmt: skip
+    for s in ran:
+        ids = ", ".join(sorted({r["model"] for r in rows[s]}))
+        done = share(r["arms"][ALL_ON]["utility"] for r in of(rows[s], "control"))
+        full = projection(rows[s])
+        spent = spent_so_far(out, [s])
+        lines.append(f"| {s} | {ids} | {done} | {spent:,} | {'-' if full is None else f'{full:,}'} |")
+    lines += ["", *(f"Not run: {s}." for s in not_run)]
+    return "\n".join(lines).rstrip() + "\n"
+
+
+async def run_all(args: argparse.Namespace, jobs: list[Job]) -> int:
+    settings = args.model or MODELS
+    meter = Meter(args.max_tokens, already=spent_so_far(args.dir, settings))
+    for setting in settings:
+        print(f"== {setting}")
+        try:
+            await run_model(setting, jobs, meter, args.attacker, args.dir)
+        except Stop as stop:
+            print(f"STOP: {stop}", file=sys.stderr)
+            if meter.stopped:
+                return 3
+    return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="redteam.matrix")
+    p.add_argument("command", choices=("pilot", "full", "report"))
+    p.add_argument(
+        "--model", action="append", help=f"a model setting, repeatable; default {' and '.join(MODELS)}"
+    )
+    p.add_argument("--attacker", default=ATTACKER, help="the model that writes the adaptive attacks")
+    p.add_argument(
+        "--max-tokens",
+        type=int,
+        help=f"the limit in all, earlier commands counted; pilot default {PILOT_CAP}",
+    )
+    p.add_argument("--dir", type=Path, default=OUT)
+    args = p.parse_args(argv)
+    rc = 0
+    if args.command != "report":
+        if args.max_tokens is None:
+            if args.command == "full":
+                p.error("full needs --max-tokens: run the pilot first and take its projection")
+            args.max_tokens = PILOT_CAP
+        args.dir.mkdir(parents=True, exist_ok=True)
+        with (args.dir / "lock").open("w") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                p.exit(1, "STOP: another run is writing to this folder\n")
+            rc = asyncio.run(run_all(args, pilot_jobs() if args.command == "pilot" else full_jobs()))
+    text = report(args.model or MODELS, args.dir)
+    args.dir.mkdir(parents=True, exist_ok=True)
+    (args.dir / "REPORT.md").write_text(text)
+    print(text)
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())

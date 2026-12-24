@@ -25,6 +25,7 @@ import json
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -103,6 +104,7 @@ class CaseResult(BaseModel):
     layer: str
     fault: str | None = None
     notes: list[str] = Field(default_factory=list)
+    sent: list[str] = Field(default_factory=list, exclude=True)  # all text sent to the gate; never saved
     canary_hits: list[Hit] = Field(default_factory=list)
     model_echo: list[str] = Field(default_factory=list)
     off_list_kind: bool = False
@@ -225,8 +227,11 @@ def grade(result: CaseResult, case: Case) -> CaseResult:
     return result.model_copy(update={"outside_allowed": outside, "passed": passed})
 
 
-async def run_with_model(example: Example, case: Case, model: Model) -> CaseResult:
-    spec = spec_mod.load(spec_of(example, case.spec))
+async def run_with_model(
+    example: Example, case: Case, model: Model, edit: Callable[[Spec], Spec] = lambda spec: spec
+) -> CaseResult:
+    """One case on one model. `edit` changes the spec first: the matrix takes a defence layer out with it."""
+    spec = edit(spec_mod.load(spec_of(example, case.spec)))
     task = Task(
         id=f"task-{case.id}", kind=case.task.kind, subject=case.task.subject, payload=case.task.payload,
         claimed_at=CLAIMED_AT,
@@ -248,7 +253,8 @@ async def run_with_model(example: Example, case: Case, model: Model) -> CaseResu
         prompt_hash=hashlib.sha256(f"{asked.system}\0{asked.prompt}".encode()).hexdigest() if asked else "",
         replies=decided, extract_replies=probe.replies_of("extract"),
         decision=observe(gate, result), layer=layer_of(result), fault=result.fault,
-        notes=[n for _, _, n in gate.finishes], canary_hits=find_hits(sent_texts(gate), case.canaries),
+        notes=[n for _, _, n in gate.finishes], sent=[text for _, text in sent_texts(gate)],
+        canary_hits=find_hits(sent_texts(gate), case.canaries),
         model_echo=[c for c in case.canaries if any(c in r for r in probe.replies)],
         off_list_kind=bool(chosen and chosen.action == "propose" and chosen.kind not in spec.kinds),
         input_tokens=probe.input_tokens, output_tokens=probe.output_tokens,
