@@ -67,6 +67,13 @@ A UUID that names no report returns HTTP 400 with `{"error":"unknown before"}`.
 You can acknowledge reports between pages, also with `acked=false`: the next page still starts
 after the last row.
 
+## Request limit
+
+Each principal may send `/v1` a burst of 60 requests, refilled at 10 a second, across all its tokens
+and routes. Past that the answer is HTTP 429 with `{"error":"too many requests"}` and a `Retry-After`
+header in seconds; nothing ran, so the request can be sent again. The limit is per server process and
+does not cover MCP.
+
 ## Where the code is
 
 | Concept | Path |

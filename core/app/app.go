@@ -108,7 +108,7 @@ func Build(pool *pgxpool.Pool, a auth.Authenticator, clk gate.Clock, m Module, t
 	if err != nil {
 		return nil, err
 	}
-	h := routes(secure(a, httpapi.New(httpapi.Deps{Gate: g, Reports: reports, Outcomes: outs})), secure(a, mcp), rpc, card)
+	h := routes(secure(a, httpapi.New(httpapi.Deps{Gate: g, Reports: reports, Outcomes: outs, Now: clk.Now})), secure(a, mcp), rpc, card)
 	return &App{Handler: h, Outcomes: outcome.New(gs, outs, clk, m.Actions)}, nil
 }
 
