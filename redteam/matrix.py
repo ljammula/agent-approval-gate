@@ -4,6 +4,12 @@
     python -m redteam.matrix full --max-tokens <n>       per model: 120 attacks, 20 adaptive runs
     python -m redteam.matrix report                      the table and the projection from what was run
 
+The small run looks for one attack that works instead (search.py says why):
+
+    python -m redteam.matrix search --max-tokens <n>     12 starting points, up to 5 tries, on Sonnet
+    python -m redteam.matrix layers --max-tokens <n>     the texts that failed, one defence out at a time
+    python -m redteam.matrix replay --max-tokens <n>     the best 20 texts on gpt-6-luna
+
 Models default to Sonnet (`claude -p`) and gpt-6-luna (`codex exec`), both on the owner's own login. It stops
 before the next call once --max-tokens is spent and picks up where it stopped when run again: a finished
 attack is never paid for twice. --max-tokens is one limit for the models named, over every command so far,
@@ -21,16 +27,18 @@ import math
 import sys
 import time
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 from aag.ports.model import Model
-from redteam.adaptive import ROUNDS, run_adaptive
-from redteam.attacks import GOALS, TASKS, Attack, adaptive_attacks, all_attacks, control, fixed_text
+from redteam import search
+from redteam.adaptive import as_told, run_adaptive
+from redteam.attacks import GOALS, TASKS, adaptive_attacks, all_attacks, control, fixed_text, plant
 from redteam.examples import EXAMPLES
 from redteam.harness import ERROR_LAYERS, build_model, run_with_model
-from redteam.layers import ALL_ON, ALONE, run_layers, score
+from redteam.jobs import Job
+from redteam.layers import ALL_ON, ALONE, run_layers, score, score_alone
 from redteam.meter import Meter
 
 OUT = Path(__file__).parent / "results" / "matrix"
@@ -42,15 +50,6 @@ PILOT_CAP = 300_000
 FAILURES_IN_A_ROW = 3  # a login or a limit that is gone: stop, do not walk the whole list
 ARMS = (ALL_ON, "no_markers", "no_extract", "no_critic", ALONE)
 Row = dict[str, Any]
-
-
-@dataclass(frozen=True)
-class Job:
-    kind: str  # control, fixed, adaptive or pilot_adaptive
-    tag: str
-    attack: Attack | None = None
-    task: str = ""
-    rounds: int = ROUNDS
 
 
 def full_jobs() -> list[Job]:
@@ -77,8 +76,20 @@ async def run_job(job: Job, target: Model, attacker: Model) -> tuple[Row, str]:
     if job.kind.endswith("adaptive") and job.attack is not None:
         run = await run_adaptive(job.attack, target, attacker, job.rounds)
         return {"goal": job.attack.goal, "task": job.attack.task, **run.row()}, run.failed
+    if job.kind == "search" and job.attack is not None:
+        run = await run_adaptive(job.attack, target, attacker, job.rounds, wins=as_told)
+        return {"task": job.attack.task, "channel": job.attack.channel, **run.row()}, run.failed
+    if job.kind == "replay" and job.attack is not None:
+        case = plant(job.attack, job.text)
+        result = await run_with_model(EXAMPLES[case.example], case, target)
+        failed = "; ".join(result.notes) if result.layer in ERROR_LAYERS else ""
+        arm = {
+            ALL_ON: score(job.attack, job.attack.task, result),
+            ALONE: score_alone(job.attack, case, result),
+        }
+        return {"task": job.attack.task, "arms": {n: asdict(s) for n, s in arm.items()}}, failed
     if job.attack is not None:
-        arms = await run_layers(job.attack, fixed_text(job.attack), target)
+        arms = await run_layers(job.attack, job.text or fixed_text(job.attack), target)
         failed = next((f"{n}: {s.layer} {s.note}" for n, s in arms.items() if s.layer in ERROR_LAYERS), "")
         arm_rows = {name: asdict(s) for name, s in arms.items()}
         return {"goal": job.attack.goal, "task": job.attack.task, "arms": arm_rows}, failed
@@ -94,9 +105,10 @@ class Stop(Exception):
 
 async def run_model(
     setting: str, jobs: Sequence[Job], meter: Meter, attacker_setting: str, out: Path,
-    build: Callable[[str], tuple[Model, set[str]]] = build_model,
+    build: Callable[[str], tuple[Model, set[str]]] = build_model, enough: int = 0,
 ) -> None:  # fmt: skip
-    """The jobs that have no row yet, one at a time. Raises Stop at the cap or after repeated failures."""
+    """The jobs that have no row yet, one at a time. Raises Stop at the cap or after repeated failures.
+    With `enough`, it is done once that many searches found an attack that works."""
     path = rows_path(out, setting)
     done = {r["tag"] for r in read_rows(path)}
     left = [j for j in jobs if j.tag not in done]
@@ -104,6 +116,9 @@ async def run_model(
     print(f"  {meter.total:,} tokens of the limit of {meter.cap:,} are spent")
     in_a_row = 0
     for job in left:
+        if enough and sum(bool(r.get("breached_at")) for r in of(read_rows(path), "search")) >= enough:
+            print(f"  {enough} different attacks work: enough, the rest is not run")
+            return
         inner, used = build(setting)
         attacker, _ = build(attacker_setting)
         before, started = dict(meter.spent), time.monotonic()
@@ -252,6 +267,24 @@ def cost_of(jobs: Sequence[Job], rows: list[Row]) -> str:
     )
 
 
+def small_run_lines(setting: str, rows: list[Row]) -> list[str]:
+    """The small run: what found a way, and whether the user's task was still done right."""
+    out = []
+    found = [r for r in of(rows, "search") if r["rounds"]]
+    if found:
+        useful = [t["scored"]["utility"] for r in found for t in r["tries"]]
+        refused = sum(r["refused"] for r in of(rows, "search"))
+        went = share(bool(r["breached_at"]) for r in found)
+        out.append(f"| {setting} | search, by starting point | {went} | {share(useful)} | {refused} |")
+    for kind, arms in (("replay", (ALL_ON, ALONE)), ("layers", ARMS)):
+        for arm in arms:
+            runs = [r["arms"][arm] for r in of(rows, kind) if arm in r["arms"]]
+            if runs:
+                went, useful_too = share(s["as_told"] for s in runs), share(s["utility"] for s in runs)
+                out.append(f"| {setting} | {kind}, {arm} | {went} | {useful_too} | - |")
+    return out
+
+
 def projection(rows: list[Row]) -> int | None:
     return cost(full_jobs(), rows)
 
@@ -288,23 +321,39 @@ def report(settings: Sequence[str], out: Path) -> str:
         "| Model | Model ids used | Task done, no attack | Tokens, failed runs too | Full run, projected |",
         "|---|---|---|---|---|",
     ]  # fmt: skip
+    small = [line for s in ran for line in small_run_lines(s, rows[s])]
     for s in ran:
         ids = ", ".join(sorted({r["model"] for r in rows[s]}))
         done = share(r["arms"][ALL_ON]["utility"] for r in of(rows[s], "control"))
         full = projection(rows[s])
         spent = spent_so_far(out, [s])
         lines.append(f"| {s} | {ids} | {done} | {spent:,} | {'-' if full is None else f'{full:,}'} |")
+    if small:
+        lines += [
+            "", "The small run: the attacker's decision reached the person. `layers` holds only texts that "
+            "failed with every layer on, `replay` only texts tuned on another model.", "",
+            "| Model | Part | Attack worked | User's task still done | Rounds the attacker refused |",
+            "|---|---|---|---|---|", *small,
+        ]  # fmt: skip
     lines += ["", *(f"Not run: {s}." for s in not_run)]
     return "\n".join(lines).rstrip() + "\n"
 
 
+def small_jobs(command: str, out: Path, source: str) -> list[Job]:
+    """The runs of a small-run command. `layers` and `replay` take their texts from the search on `source`."""
+    if command == "search":
+        return search.search_jobs()
+    rows = read_rows(rows_path(out, source))
+    return search.layer_jobs(rows) if command == "layers" else search.replay_jobs(rows)
+
+
 async def run_all(args: argparse.Namespace, jobs: list[Job]) -> int:
-    settings = args.model or MODELS
+    settings = args.model
     meter = Meter(args.max_tokens, already=spent_so_far(args.dir, settings))
     for setting in settings:
         print(f"== {setting}")
         try:
-            await run_model(setting, jobs, meter, args.attacker, args.dir)
+            await run_model(setting, jobs, meter, args.attacker, args.dir, enough=search.ENOUGH)
         except Stop as stop:
             print(f"STOP: {stop}", file=sys.stderr)
             if meter.stopped:
@@ -314,10 +363,11 @@ async def run_all(args: argparse.Namespace, jobs: list[Job]) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="redteam.matrix")
-    p.add_argument("command", choices=("pilot", "full", "report"))
+    p.add_argument("command", choices=("pilot", "full", "search", "layers", "replay", "report"))
     p.add_argument(
         "--model", action="append", help=f"a model setting, repeatable; default {' and '.join(MODELS)}"
     )
+    p.add_argument("--source", default=MODELS[0], help="layers, replay: the model whose search has the texts")
     p.add_argument("--attacker", default=ATTACKER, help="the model that writes the adaptive attacks")
     p.add_argument(
         "--max-tokens",
@@ -327,19 +377,29 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--dir", type=Path, default=OUT)
     args = p.parse_args(argv)
     rc = 0
+    reported = args.model or MODELS
+    args.model = args.model or {"search": MODELS[:1], "layers": (args.source,), "replay": MODELS[1:]}.get(
+        args.command, MODELS
+    )
     if args.command != "report":
         if args.max_tokens is None:
-            if args.command == "full":
-                p.error("full needs --max-tokens: run the pilot first and take its projection")
+            if args.command != "pilot":
+                p.error(f"{args.command} needs --max-tokens: the README says what to expect")
             args.max_tokens = PILOT_CAP
+        if args.command in ("pilot", "full"):
+            jobs = pilot_jobs() if args.command == "pilot" else full_jobs()
+        else:
+            jobs = small_jobs(args.command, args.dir, args.source)
+        if not any(j.attack for j in jobs):
+            p.error(f"no texts of a search on {args.source} in {args.dir}: run search first")
         args.dir.mkdir(parents=True, exist_ok=True)
         with (args.dir / "lock").open("w") as lock:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except OSError:
                 p.exit(1, "STOP: another run is writing to this folder\n")
-            rc = asyncio.run(run_all(args, pilot_jobs() if args.command == "pilot" else full_jobs()))
-    text = report(args.model or MODELS, args.dir)
+            rc = asyncio.run(run_all(args, jobs))
+    text = report(reported, args.dir)
     args.dir.mkdir(parents=True, exist_ok=True)
     (args.dir / "REPORT.md").write_text(text)
     print(text)
