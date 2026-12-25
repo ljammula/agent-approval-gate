@@ -422,6 +422,10 @@ func TestReportBefore(t *testing.T) {
 	}{
 		{"empty", "", 400, `{"error":"bad request: before is not a UUID"}`},
 		{"malformed", "invalid", 400, `{"error":"bad request: before is not a UUID"}`},
+		{"bad escape", "%ZZ", 400, `{"error":"bad request: before is not a UUID"}`},
+		{"semicolon", id.String() + ";", 400, `{"error":"bad request: before is not a UUID"}`},
+		{"extra character on each side", "x" + id.String() + "y", 400, `{"error":"bad request: before is not a UUID"}`},
+		{"bad escape in another parameter", id.String() + "&agent=%ZZ", 200, "[]"},
 		{"missing", uuid.NewString(), 400, `{"error":"unknown before"}`},
 		{"zero", uuid.Nil.String(), 400, `{"error":"unknown before"}`},
 		{"last", id.String(), 200, "[]"},
