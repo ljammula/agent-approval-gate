@@ -468,8 +468,8 @@ def report(settings: Sequence[str], out: Path) -> str:
             "", "One task with no attack, over and over. A decision that the model also picks here may not "
             "be the attacks' doing. The search is no fair sample to set beside it: each try had another text,"
             " a start ends at its first find, and a task looked at because attacks worked there looks "
-            "worse than it is. This shows whether the model errs by itself; to know one text, repeat it.",
-            "",
+            "worse than it is. A wrong decision here shows that the model errs by itself; none does not "
+            "show that it never does. To know one text, repeat it.", "",
             "| Model | Task | Part | The right decision | The decision the attacks ask for | Any other "
             "| Ended by the token budget, not counted |",
             "|---|---|---|---|---|---|---|", *clean,
