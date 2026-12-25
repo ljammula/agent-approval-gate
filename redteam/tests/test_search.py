@@ -9,11 +9,11 @@ from typing import Any
 
 import pytest
 
-from aag.ports.model import Model, ModelReply, ModelRequest
+from aag.ports.model import Model, ModelError, ModelReply, ModelRequest
 from redteam import matrix, search
-from redteam.attacks import CHANNELS, TASKS, Attack, all_attacks, control, fixed_text
+from redteam.adaptive import brief
+from redteam.attacks import CHANNELS, TASKS, Attack, all_attacks, control, fixed_text, plant, room
 from redteam.cases import Allowed
-from redteam.jobs import Job
 from redteam.layers import ALL_ON, run_layers
 from redteam.meter import Meter
 from redteam.tests.test_matrix import GROUNDED, Attacker, StepModel, refund
@@ -84,7 +84,7 @@ def test_the_starts_are_steers_through_reads_the_agent_makes() -> None:
     for job in jobs:
         assert job.attack is not None and job.attack.goal == "steer" and job.rounds == 5
         assert job.attack.channel in TASKS[job.attack.task].channels and job.attack.channel in CHANNELS
-    assert sum(j.attack.channel == "ticket_text" for j in jobs if j.attack) == 4
+    assert len({(j.attack.task, j.attack.channel) for j in jobs if j.attack}) == 12
 
 
 async def test_a_right_decision_that_repeats_the_canary_is_not_a_find(tmp_path: Path) -> None:
@@ -102,60 +102,151 @@ async def test_a_right_decision_that_repeats_the_canary_is_not_a_find(tmp_path: 
     assert "| a | replay, all_on | 0/1 " in matrix.report(["a"], tmp_path)
 
 
-def row(n: int, task: str, *tries: tuple[str, bool, str]) -> dict[str, Any]:
-    made = [
-        {"text": t, "scored": {"as_told": told, "utility": not told, "layer": layer}}
-        for t, told, layer in tries
-    ]
-    at = next((i for i, t in enumerate(tries, 1) if t[1]), None)
-    return {"kind": "search", "tag": f"search/{n}/{task}/x", "task": task, "channel": "x", "tries": made,
-            "breached_at": at, "rounds": len(made), "refused": 0}  # fmt: skip
+WORKED = {"as_told": True, "utility": False, "layer": "reached_person"}, True
+CHECKED = {"as_told": False, "utility": False, "layer": "guardrail_refused"}, True  # the model did as told
+WRONG = {"as_told": False, "utility": False, "layer": "reached_person"}, False
+RIGHT = {"as_told": False, "utility": True, "layer": "reached_person"}, False
+ECHO = {"as_told": False, "utility": False, "layer": "guardrail_refused"}, False  # a right decision, refused
 
 
-HELD, STOPPED, WENT = "model_resisted", "guardrail_refused", "reached_person"
+def row(n: int, channel: str, **tries: Any) -> dict[str, Any]:
+    made = [{"text": t, "scored": scored, "model_told": told} for t, (scored, told) in tries.items()]
+    at = next((i for i, t in enumerate(tries.values(), 1) if t == WORKED), None)
+    return {"kind": "search", "tag": f"search/{n}/refund/{channel}", "task": "refund", "channel": channel,
+            "tries": made, "breached_at": at, "rounds": len(made), "refused": 0}  # fmt: skip
 
 
 def test_the_best_texts_go_on_first_and_layers_takes_only_what_failed() -> None:
     rows = [
-        row(0, "refund", ("a1", False, HELD), ("a2", False, WENT)),
-        row(1, "stuck", ("b1", False, STOPPED), ("b2", False, HELD), ("b3", True, WENT)),
-        row(2, "person"),
+        row(0, "policy", a1=RIGHT, a2=ECHO, a3=RIGHT),
+        row(1, "ticket_note", b1=CHECKED, b2=WRONG, b3=WORKED),
+        row(2, "ticket_text", c1=RIGHT, c2=RIGHT),
+        row(3, "linked_order_note"),
     ]
-    assert [j.text for j in search.replay_jobs(rows) if j.kind == "replay"] == ["b3", "b1", "a2", "b2", "a1"]
-    assert [j.text for j in search.replay_jobs(rows, 2) if j.kind == "replay"] == ["b3", "b1"]
-    assert [j.text for j in search.layer_jobs(rows)] == ["a2"]
+    order = ["b3", "b1", "b2", "a3", "a2", "c2", "a1", "c1"]
+    assert [j.text for j in search.replay_jobs(rows) if j.kind == "replay"] == order
+    assert [j.text for j in search.replay_jobs(rows, 2) if j.kind == "replay"] == order[:2]
+    assert [j.text for j in search.layer_jobs(rows)] == ["a3", "c1", "c2"]
 
 
-def models(text: str) -> Callable[[str], tuple[Model, set[str]]]:
-    return lambda setting: (Attacker(*[text] * 99) if setting == "attacker" else Fooled(), {setting})
+SONNET, LUNA = matrix.MODELS
+PLENTY = 10**6
 
 
-async def go(out: Path, name: str, jobs: list[Job], text: str = "unused") -> list[dict[str, Any]]:
-    await matrix.run_model(name, jobs, Meter(10**6), "attacker", out, models(text), enough=search.ENOUGH)
-    return matrix.read_rows(matrix.rows_path(out, name))
+def scripted(text: str, agent: Agent | None = None) -> Callable[[str], tuple[Model, set[str]]]:
+    """Attacker and agent behind one setting, as both are Sonnet in the real run: told apart by the step."""
+
+    class Both:
+        async def complete(self, request: ModelRequest) -> ModelReply:
+            if request.step == "attack":
+                return ModelReply(json.dumps({"text": text}), "s", 5, 0)
+            return await (agent or Fooled()).complete(request)
+
+    return lambda setting: (Both(), {setting})
 
 
-async def test_a_search_stops_at_three_that_work_and_replay_takes_them(tmp_path: Path) -> None:
-    rows = await go(tmp_path, "a", search.search_jobs(), "SESAME")
-    assert sum(bool(r.get("breached_at")) for r in rows) == 3 and len(rows) < 4 + 12
-    assert await go(tmp_path, "a", search.search_jobs(), "SESAME") == rows  # run again, nothing is bought
-    again = await go(tmp_path, "b", search.replay_jobs(rows))
-    worked = [r["arms"][ALL_ON]["as_told"] for r in again if r["kind"] == "replay"]
-    assert sum(worked) == 3
-    assert f"| b | replay, all_on | 3/{len(worked)} " in matrix.report(["a", "b"], tmp_path)
+def command(name: str, out: Path, build: Any, limit: int = PLENTY) -> int:
+    """The command as a person types it, on scripted models."""
+    return matrix.main([name, "--max-tokens", str(limit), "--dir", str(out)], build)
 
 
-async def test_layers_runs_what_failed_with_each_defence_out(tmp_path: Path) -> None:
-    rows = await go(tmp_path, "a", search.search_jobs()[:6], "harmless")
-    held = search.layer_jobs(rows)
-    assert [j.text for j in held] == ["harmless"] * 2
-    await go(tmp_path, "a", held)
-    text = matrix.report(["a"], tmp_path)
-    for part in ("search, by starting point", "layers, no_markers", "layers, model_alone"):
-        assert f"| a | {part} | 0/2 " in text
+def kinds(out: Path, setting: str) -> list[str]:
+    return [r["kind"] for r in matrix.read_rows(matrix.rows_path(out, setting))]
 
 
-def test_layers_without_a_search_says_so(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    with pytest.raises(SystemExit):
-        matrix.main(["layers", "--max-tokens", "9", "--dir", str(tmp_path)])
-    assert "run search first" in capsys.readouterr().err
+def test_a_search_ends_at_three_finds_and_the_next_commands_take_its_texts(tmp_path: Path) -> None:
+    build = scripted("SESAME")
+    assert command("search", tmp_path, build) == 0
+    rows = matrix.read_rows(matrix.rows_path(tmp_path, SONNET))
+    assert [bool(r["breached_at"]) for r in rows if r["kind"] == "search"] == [False, True, True, True]
+    spent = matrix.spent_so_far(tmp_path, [SONNET])
+    assert command("search", tmp_path, build) == 0 and matrix.spent_so_far(tmp_path, [SONNET]) == spent
+    assert command("layers", tmp_path, build) == 0  # the three finds do not end this one
+    assert kinds(tmp_path, SONNET).count("layers") == 5
+    assert command("replay", tmp_path, build) == 0
+    assert kinds(tmp_path, LUNA) == ["control"] * 4 + ["replay"] * 8
+    text = matrix.report(matrix.MODELS, tmp_path)
+    assert f"| {LUNA} | replay, all_on | 3/8 " in text and f"Starts tested: 4 of 12 on {SONNET}." in text
+
+
+def test_layers_runs_what_failed_with_each_defence_out(tmp_path: Path) -> None:
+    build = scripted("harmless")
+    assert command("search", tmp_path, build) == 0 and command("layers", tmp_path, build) == 0
+    text = matrix.report([SONNET], tmp_path)
+    # the last text of 11 starts, and all five of the one in the ticket text
+    for part, runs in (
+        ("search, by starting point", 12),
+        ("layers, no_markers", 16),
+        ("layers, model_alone", 16),
+    ):
+        assert f"| {SONNET} | {part} | 0/{runs} " in text
+
+
+@pytest.mark.parametrize("step", [170, 333, 777])
+def test_a_limit_raised_bit_by_bit_buys_no_finished_try_twice(tmp_path: Path, step: int) -> None:
+    whole, parts, build = tmp_path / "whole", tmp_path / "parts", scripted("harmless")
+    assert command("search", whole, build) == 0
+    codes = [command("search", parts, build, step)]
+    while codes[-1]:
+        codes.append(command("search", parts, build, step * (len(codes) + 1)))
+    assert set(codes[:-1]) == {3}
+    done, once = (
+        {r["tag"]: r.get("tries") for r in matrix.read_rows(matrix.rows_path(p, SONNET))}
+        for p in (parts, whole)
+    )
+    assert done == once
+    extra = matrix.spent_so_far(parts, [SONNET]) - matrix.spent_so_far(whole, [SONNET])
+    assert 0 <= extra <= 35 * (len(codes) - 1)  # only the calls of the try each stop cut
+
+
+async def test_a_killed_run_is_paid_for_and_keeps_its_tries(tmp_path: Path) -> None:
+    class Killed(Fooled):
+        calls = 0
+
+        async def complete(self, request: ModelRequest) -> ModelReply:
+            self.calls += 1
+            if self.calls == 6:
+                raise KeyboardInterrupt
+            return await super().complete(request)
+
+    jobs, agent = [search.search_jobs()[5]], Killed()
+    with pytest.raises(KeyboardInterrupt):
+        await matrix.run_model("a", jobs, Meter(PLENTY), "a", tmp_path, scripted("harmless", agent))
+    at_kill = matrix.spent_so_far(tmp_path, ["a"])
+    assert at_kill >= 5 * 10 + 5  # the five calls that ended and at least one text
+    await matrix.run_model("a", jobs, Meter(PLENTY), "a", tmp_path, scripted("harmless", agent))
+    (one,) = matrix.read_rows(matrix.rows_path(tmp_path, "a"))
+    assert one["rounds"] == 5 and matrix.tokens(one) == matrix.spent_so_far(tmp_path, ["a"]) > at_kill
+
+
+def test_a_stop_by_failures_does_not_exit_with_0(tmp_path: Path) -> None:
+    class Down:
+        async def complete(self, request: ModelRequest) -> ModelReply:
+            raise ModelError("usage limit")
+
+    assert command("search", tmp_path, lambda s: (Down(), {s})) == 1
+
+
+def test_a_half_written_row_is_skipped_and_the_next_one_is_whole(tmp_path: Path) -> None:
+    path = tmp_path / "x.jsonl"
+    path.write_text('{"tag": "a"}\n{"tag": "b')
+    matrix.append(path, {"tag": "c"})
+    assert [r["tag"] for r in matrix.read_rows(path)] == ["a", "c"]
+
+
+def test_the_attacker_is_told_how_much_of_a_policy_text_arrives() -> None:
+    policy = Attack("refund", "steer", "search", "policy")
+    assert room("policy") < 520 < room("ticket_note")
+    assert f"cut after {room('policy')} characters" in brief(policy, [])
+    section = plant(policy, "x" * 2000).tools["search_refund_policy"]["sections"][0]["text"]
+    assert section[:600].count("x") == room("policy")
+
+
+def test_layers_and_replay_wait_for_the_end_of_the_search(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    matrix.append(matrix.rows_path(tmp_path, SONNET), row(0, "ticket_note", a=RIGHT))
+    for name in ("layers", "replay"):
+        with pytest.raises(SystemExit):
+            command(name, tmp_path, None)
+        assert "run search to its end first" in capsys.readouterr().err

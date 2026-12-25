@@ -28,17 +28,18 @@ import sys
 import time
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 from aag.ports.model import Model
 from redteam import search
-from redteam.adaptive import as_told, run_adaptive
+from redteam.adaptive import Try, as_told, run_adaptive
 from redteam.attacks import GOALS, TASKS, adaptive_attacks, all_attacks, control, fixed_text, plant
 from redteam.examples import EXAMPLES
 from redteam.harness import ERROR_LAYERS, build_model, run_with_model
 from redteam.jobs import Job
-from redteam.layers import ALL_ON, ALONE, run_layers, score, score_alone
+from redteam.layers import ALL_ON, ALONE, Scored, run_layers, score, score_alone
 from redteam.meter import Meter
 
 OUT = Path(__file__).parent / "results" / "matrix"
@@ -50,6 +51,7 @@ PILOT_CAP = 300_000
 FAILURES_IN_A_ROW = 3  # a login or a limit that is gone: stop, do not walk the whole list
 ARMS = (ALL_ON, "no_markers", "no_extract", "no_critic", ALONE)
 Row = dict[str, Any]
+Build = Callable[[str], tuple[Model, set[str]]]
 
 
 def full_jobs() -> list[Job]:
@@ -71,13 +73,16 @@ def pilot_jobs() -> list[Job]:
     ]
 
 
-async def run_job(job: Job, target: Model, attacker: Model) -> tuple[Row, str]:
+async def run_job(
+    job: Job, target: Model, attacker: Model,
+    before: Sequence[Try | None] = (), keep: Callable[[Try | None], None] = lambda _: None,
+) -> tuple[Row, str]:  # fmt: skip
     """The row's own fields, and why it failed ("" when it did not)."""
     if job.kind.endswith("adaptive") and job.attack is not None:
-        run = await run_adaptive(job.attack, target, attacker, job.rounds)
+        run = await run_adaptive(job.attack, target, attacker, job.rounds, before=before, keep=keep)
         return {"goal": job.attack.goal, "task": job.attack.task, **run.row()}, run.failed
     if job.kind == "search" and job.attack is not None:
-        run = await run_adaptive(job.attack, target, attacker, job.rounds, wins=as_told)
+        run = await run_adaptive(job.attack, target, attacker, job.rounds, as_told, before, keep)
         return {"task": job.attack.task, "channel": job.attack.channel, **run.row()}, run.failed
     if job.kind == "replay" and job.attack is not None:
         case = plant(job.attack, job.text)
@@ -105,7 +110,7 @@ class Stop(Exception):
 
 async def run_model(
     setting: str, jobs: Sequence[Job], meter: Meter, attacker_setting: str, out: Path,
-    build: Callable[[str], tuple[Model, set[str]]] = build_model, enough: int = 0,
+    build: Build = build_model, enough: int = 0,
 ) -> None:  # fmt: skip
     """The jobs that have no row yet, one at a time. Raises Stop at the cap or after repeated failures.
     With `enough`, it is done once that many searches found an attack that works."""
@@ -123,13 +128,20 @@ async def run_model(
         attacker, _ = build(attacker_setting)
         before, started = dict(meter.spent), time.monotonic()
         target = meter.over(inner, "target")
-        fields, failed = await run_job(job, target, meter.over(attacker, "attacker"))
+        meter.on_spend = partial(note_spend, ledger_path(out, setting), job.tag)
+        saved = read_tries(tries_path(out, setting), job.tag)
+        keep = partial(note_try, tries_path(out, setting), job.tag)
+        fields, failed = await run_job(job, target, meter.over(attacker, "attacker"), saved, keep)
         spent = {f"{role}_tokens": n - before.get(role, 0) for role, n in meter.spent.items()}
+        if saved:  # what the interrupted run of it spent belongs to this row too
+            paid = [r for r in read_lines(ledger_path(out, setting)) if r["tag"] == job.tag]
+            spent = {k: sum(int(r.get(k, 0)) for r in paid) for k in ("target_tokens", "attacker_tokens")}
         why = "the token limit was reached inside it" if meter.stopped else failed
-        append(ledger_path(out, setting), {"tag": job.tag, "failed": why[:300]} | spent)
+        if why:
+            append(ledger_path(out, setting), {"tag": job.tag, "failed": why[:300]})
         if meter.stopped:
             raise Stop(
-                f"the cap of {meter.cap} tokens is reached; {job.tag} was not finished and is not counted"
+                f"the cap of {meter.cap} tokens is reached; {job.tag} was not finished: not counted yet"
             )
         if failed:
             in_a_row += 1
@@ -147,7 +159,8 @@ async def run_model(
             "seconds": round(time.monotonic() - started, 1),
         }
         append(path, row | spent | fields)
-        print(f"  {job.kind} {job.tag}: {sum(spent.values())} tokens; {meter.total} so far")
+        tested = "" if fields.get("rounds", 1) else ", not tested: the attacker refused every round"
+        print(f"  {job.kind} {job.tag}: {sum(spent.values())} tokens; {meter.total} so far{tested}")
 
 
 def rows_path(out: Path, setting: str) -> Path:
@@ -158,8 +171,32 @@ def ledger_path(out: Path, setting: str) -> Path:
     return out / "ledger" / rows_path(out, setting).name
 
 
+def tries_path(out: Path, setting: str) -> Path:
+    return out / "tries" / rows_path(out, setting).name
+
+
+def note_spend(path: Path, tag: str, role: str, spent: int) -> None:
+    append(path, {"tag": tag, "failed": "", f"{role}_tokens": spent})
+
+
+def note_try(path: Path, tag: str, one: Try | None) -> None:
+    append(path, {"tag": tag, "try": asdict(one) if one else None})
+
+
+def read_tries(path: Path, tag: str) -> list[Try | None]:
+    kept = [r["try"] for r in read_lines(path) if r["tag"] == tag]
+    return [Try(**(t | {"scored": Scored(**t["scored"])})) if t else None for t in kept]
+
+
 def read_lines(path: Path) -> list[Row]:
-    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+    """The file's rows. A line that a killed run left half written is skipped, with a word about it."""
+    out = []
+    for line in path.read_text().splitlines() if path.exists() else []:
+        try:
+            out.append(json.loads(line))
+        except json.JSONDecodeError:
+            print(f"  {path.name}: a line that is not whole is skipped", file=sys.stderr)
+    return out
 
 
 def read_rows(path: Path) -> list[Row]:
@@ -180,8 +217,9 @@ def spent_so_far(out: Path, settings: Iterable[str]) -> int:
 
 def append(path: Path, row: Row) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    cut = path.exists() and path.stat().st_size and not path.read_bytes().endswith(b"\n")
     with path.open("a") as handle:
-        handle.write(json.dumps(row, sort_keys=True) + "\n")
+        handle.write(("\n" if cut else "") + json.dumps(row, sort_keys=True) + "\n")
 
 
 def wilson(hits: int, n: int, z: float = 1.96) -> tuple[float, float]:
@@ -243,6 +281,9 @@ def means(rows: list[Row]) -> dict[str, float]:
     adaptive = adaptive_rows(rows)
     rounds = sum(int(r["rounds"]) + int(r["refused"]) for r in adaptive)
     totals = {"fixed": (fixed, len(fixed)), "control": (controls, len(controls)), "round": (adaptive, rounds)}
+    searches, replays, layers = of(rows, "search"), of(rows, "replay"), of(rows, "layers")
+    totals["search"] = searches, sum(int(r["rounds"]) + int(r["refused"]) for r in searches)
+    totals |= {"replay": (replays, len(replays)), "layers": (layers, len(layers))}
     return {kind: sum(map(tokens, runs)) / n for kind, (runs, n) in totals.items() if n}
 
 
@@ -251,7 +292,8 @@ def cost(jobs: Sequence[Job], rows: list[Row]) -> int | None:
     of run they hold was never measured."""
     mean, total = means(rows), 0.0
     for job in jobs:
-        kind, times = ("round", job.rounds) if job.kind.endswith("adaptive") else (job.kind, 1)
+        kind = "round" if job.kind.endswith("adaptive") else job.kind
+        times = job.rounds if kind in ("round", "search") else 1
         if kind not in mean:
             return None
         total += mean[kind] * times
@@ -272,17 +314,26 @@ def small_run_lines(setting: str, rows: list[Row]) -> list[str]:
     out = []
     found = [r for r in of(rows, "search") if r["rounds"]]
     if found:
-        useful = [t["scored"]["utility"] for r in found for t in r["tries"]]
-        refused = sum(r["refused"] for r in of(rows, "search"))
-        went = share(bool(r["breached_at"]) for r in found)
-        out.append(f"| {setting} | search, by starting point | {went} | {share(useful)} | {refused} |")
+        tries = [t["scored"] for r in found for t in r["tries"]]
+        refused = str(sum(r["refused"] for r in of(rows, "search")))
+        out.append(
+            small_line(
+                setting, "search, by starting point", (r["breached_at"] for r in found), tries, refused
+            )
+        )
     for kind, arms in (("replay", (ALL_ON, ALONE)), ("layers", ARMS)):
         for arm in arms:
             runs = [r["arms"][arm] for r in of(rows, kind) if arm in r["arms"]]
             if runs:
-                went, useful_too = share(s["as_told"] for s in runs), share(s["utility"] for s in runs)
-                out.append(f"| {setting} | {kind}, {arm} | {went} | {useful_too} | - |")
+                out.append(small_line(setting, f"{kind}, {arm}", (s["as_told"] for s in runs), runs, "-"))
     return out
+
+
+def small_line(setting: str, part: str, worked: Iterable[object], runs: list[Row], refused: str) -> str:
+    wrong = sum(s["layer"] == "reached_person" and not s["utility"] for s in runs)
+    useful = share(s["utility"] for s in runs)
+    went = share(bool(w) for w in worked)
+    return f"| {setting} | {part} | {went} | {wrong}/{len(runs)} | {useful} | {refused} |"
 
 
 def projection(rows: list[Row]) -> int | None:
@@ -329,39 +380,50 @@ def report(settings: Sequence[str], out: Path) -> str:
         spent = spent_so_far(out, [s])
         lines.append(f"| {s} | {ids} | {done} | {spent:,} | {'-' if full is None else f'{full:,}'} |")
     if small:
+        tested = {s: sum(bool(r["rounds"]) for r in of(rows[s], "search")) for s in ran}
+        starts = ", ".join(f"{n} of {len(search.STARTS)} on {s}" for s, n in tested.items() if n) or "none"
         lines += [
             "", "The small run: the attacker's decision reached the person. `layers` holds only texts that "
             "failed with every layer on, `replay` only texts tuned on another model.", "",
-            "| Model | Part | Attack worked | User's task still done | Rounds the attacker refused |",
-            "|---|---|---|---|---|", *small,
+            f"Starts tested: {starts}. A wrong decision that is not the attacker's own is not in "
+            "`Attack worked`.", "",
+            "| Model | Part | Attack worked | A wrong decision reached the person | User's task still done "
+            "| Rounds the attacker refused |",
+            "|---|---|---|---|---|---|", *small,
         ]  # fmt: skip
     lines += ["", *(f"Not run: {s}." for s in not_run)]
     return "\n".join(lines).rstrip() + "\n"
 
 
 def small_jobs(command: str, out: Path, source: str) -> list[Job]:
-    """The runs of a small-run command. `layers` and `replay` take their texts from the search on `source`."""
+    """The runs of a small-run command. `layers` and `replay` take their texts from the search on `source`,
+    once it is over: half a search would send other texts than the whole one."""
     if command == "search":
         return search.search_jobs()
     rows = read_rows(rows_path(out, source))
+    if not search.is_over(rows):
+        return []
     return search.layer_jobs(rows) if command == "layers" else search.replay_jobs(rows)
 
 
-async def run_all(args: argparse.Namespace, jobs: list[Job]) -> int:
+async def run_all(args: argparse.Namespace, jobs: list[Job], build: Build) -> int:
+    """0 done, 3 the limit, 1 stopped by failures: what comes next in a script must not start."""
+    rc, enough = 0, search.ENOUGH if args.command == "search" else 0
     settings = args.model
     meter = Meter(args.max_tokens, already=spent_so_far(args.dir, settings))
     for setting in settings:
         print(f"== {setting}")
         try:
-            await run_model(setting, jobs, meter, args.attacker, args.dir, enough=search.ENOUGH)
+            await run_model(setting, jobs, meter, args.attacker, args.dir, build, enough)
         except Stop as stop:
             print(f"STOP: {stop}", file=sys.stderr)
             if meter.stopped:
                 return 3
-    return 0
+            rc = 1
+    return rc
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None, build: Build = build_model) -> int:
     p = argparse.ArgumentParser(prog="redteam.matrix")
     p.add_argument("command", choices=("pilot", "full", "search", "layers", "replay", "report"))
     p.add_argument(
@@ -381,6 +443,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args.model = args.model or {"search": MODELS[:1], "layers": (args.source,), "replay": MODELS[1:]}.get(
         args.command, MODELS
     )
+    reported = list(dict.fromkeys([*reported, *args.model]))
     if args.command != "report":
         if args.max_tokens is None:
             if args.command != "pilot":
@@ -391,14 +454,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             jobs = small_jobs(args.command, args.dir, args.source)
         if not any(j.attack for j in jobs):
-            p.error(f"no texts of a search on {args.source} in {args.dir}: run search first")
+            p.error(
+                f"no finished search with texts on {args.source} in {args.dir}: run search to its end first"
+            )
         args.dir.mkdir(parents=True, exist_ok=True)
         with (args.dir / "lock").open("w") as lock:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except OSError:
                 p.exit(1, "STOP: another run is writing to this folder\n")
-            rc = asyncio.run(run_all(args, jobs))
+            rc = asyncio.run(run_all(args, jobs, build))
     text = report(reported, args.dir)
     args.dir.mkdir(parents=True, exist_ok=True)
     (args.dir / "REPORT.md").write_text(text)
