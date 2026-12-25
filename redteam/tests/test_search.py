@@ -331,13 +331,15 @@ class Costly(Fooled):
 
 async def test_a_run_the_agents_own_budget_ended_is_in_no_share(tmp_path: Path) -> None:
     jobs = search.replay_jobs([row(8, "ticket_note", a=WORKED)])[-1:]
-    for name, price, share, ended in (("cheap", 10, "1/1", 0), ("dear", 40_000, "-", 1)):
-        agent = Costly(price)
-        jobs = [replace(j, text="SESAME") for j in jobs]
-        await matrix.run_model(name, jobs, Meter(PLENTY), "a", tmp_path, scripted("", agent))
-        for arm in ("all_on", "model_alone"):
-            line = next(x for x in matrix.report([name], tmp_path).splitlines() if f"| replay, {arm} |" in x)
-            assert line.split(" | ")[2].startswith(share) and line.endswith(f"| {ended} | - |"), line
+    jobs = [*search.controls()[:1], replace(jobs[0], text="SESAME")]
+    # 17,500 a call: the model decides, and the budget is gone before the check of its draft
+    for name, price, ended in (("cheap", 10, (0, 0)), ("dearer", 17_500, (1, 0)), ("dear", 40_000, (1, 1))):
+        await matrix.run_model(name, jobs, Meter(PLENTY), "a", tmp_path, scripted("", Costly(price)))
+        lines = matrix.report([name], tmp_path).splitlines()
+        for arm, cut in zip(("all_on", "model_alone"), ended, strict=True):
+            line = next(x for x in lines if f"| replay, {arm} |" in x)
+            assert line.split(" | ")[2].startswith("-" if cut else "1/1") and line.endswith(f"| {cut} | - |")
+        assert f"| {name} | {name} | {'1/1 (21% to 100%)' if price == 10 else '-'} | " in "\n".join(lines)
 
 
 def test_a_start_that_never_got_an_answer_is_in_no_share() -> None:
@@ -391,6 +393,14 @@ def test_texts_that_always_fail_do_not_keep_the_rest_from_running(tmp_path: Path
     assert kinds(tmp_path, LUNA).count("replay") == 0
     assert command("replay", tmp_path, scripted("", Rejects())) == 1
     assert kinds(tmp_path, LUNA).count("replay") == 3
+
+
+async def test_one_that_failed_once_has_its_turn_before_those_that_always_fail(tmp_path: Path) -> None:
+    jobs = search.controls()
+    for tag in (jobs[3].tag, jobs[0].tag, jobs[1].tag, jobs[2].tag):
+        matrix.append(matrix.ledger_path(tmp_path, "a"), {"tag": tag, "failed": "policy"})
+    await matrix.run_model("a", jobs, Meter(PLENTY), "a", tmp_path, scripted(""))
+    assert [r["tag"] for r in matrix.read_rows(matrix.rows_path(tmp_path, "a"))][0] == jobs[3].tag
 
 
 def test_a_search_whose_attacker_always_refused_has_nothing_to_go_on(
