@@ -83,6 +83,13 @@ func (s *MemStore) ListReports(_ context.Context, f report.Filter) ([]report.Rep
 	newest := slices.Clone(s.rows)
 	slices.Reverse(newest)
 	slices.SortStableFunc(newest, func(a, b report.Report) int { return b.CreatedAt.Compare(a.CreatedAt) })
+	if f.Before != nil {
+		i := slices.IndexFunc(newest, func(r report.Report) bool { return r.ID == *f.Before })
+		if i < 0 {
+			return nil, gate.ErrUnknownBefore
+		}
+		newest = newest[i+1:]
+	}
 	out := []report.Report{}
 	for _, r := range newest {
 		if len(out) == f.Limit {

@@ -19,6 +19,11 @@ func (s *server) listReports(r *http.Request, _ gate.Principal) (any, error) {
 		}
 		f.Acked = &acked
 	}
+	before, err := parseBefore(q)
+	if err != nil {
+		return nil, err
+	}
+	f.Before = before
 	limit, err := parseLimit(q)
 	if err != nil {
 		return nil, err

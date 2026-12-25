@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -33,6 +34,10 @@ func RunStoreContract(t *testing.T, newStore func(t *testing.T) (report.Store, r
 		{"ack under concurrency has one winner", contractConcurrentAck},
 		{"list newest first with filters", contractList},
 		{"list limit", contractListLimit},
+		{"list before visits each report once", contractListBefore},
+		{"list before combines with filters", contractBeforeFilters},
+		{"acking the cursor keeps the place", contractAckCursor},
+		{"list before unknown", contractUnknownBefore},
 		{"returned values are copies", contractCopies},
 	}
 	for _, c := range cases {
@@ -219,13 +224,130 @@ func contractList(t *testing.T, s report.Store, tasks router.TaskStore) {
 
 func contractListLimit(t *testing.T, s report.Store, tasks router.TaskStore) {
 	ctx := context.Background()
+	var ids []uuid.UUID
 	for i := range report.MaxList + 5 {
-		mustSave(t, s, draft(newTask(t, tasks, "a1", fmt.Sprint("w", i)), i))
+		ids = append(ids, mustSave(t, s, draft(newTask(t, tasks, "a1", fmt.Sprint("w", i)), i)).ID)
 	}
 	for limit, want := range map[int]int{0: report.MaxList, -3: report.MaxList, 3: 3, report.MaxList + 1: report.MaxList} {
 		got, err := s.ListReports(ctx, report.Filter{Limit: limit})
 		if err != nil || len(got) != want {
 			t.Errorf("Limit %d: %d reports, %v; want %d", limit, len(got), err, want)
+		}
+	}
+	slices.Reverse(ids)
+	if got := walk(t, s, report.Filter{}, nil); !slices.Equal(got, ids) {
+		t.Errorf("walk with no limit = %d reports, want all %d, newest first", len(got), len(ids))
+	}
+}
+
+// walk lists f page by page, each from the last id of the one before, until an empty page. It
+// returns the ids it saw. between, unless nil, runs after each page with that page's last id. A
+// cursor that comes back fails the test, so there are never more pages than reports.
+func walk(t *testing.T, s report.Store, f report.Filter, between func(last uuid.UUID)) []uuid.UUID {
+	t.Helper()
+	var seen []uuid.UUID
+	for {
+		page, err := s.ListReports(context.Background(), f)
+		if err != nil {
+			t.Fatalf("ListReports before %v: %v", f.Before, err)
+		}
+		if len(page) == 0 {
+			return seen
+		}
+		last := page[len(page)-1].ID
+		if slices.Contains(seen, last) {
+			t.Fatalf("ListReports before %v ends at %v again", f.Before, last)
+		}
+		for _, r := range page {
+			seen = append(seen, r.ID)
+		}
+		if between != nil {
+			between(last)
+		}
+		f.Before = &last
+	}
+}
+
+// saveTied stores five reports, the middle three created at the same time, and returns their ids
+// as a list shows them.
+func saveTied(t *testing.T, s report.Store, tasks router.TaskStore) []uuid.UUID {
+	t.Helper()
+	var ids []uuid.UUID
+	for i, offset := range []int{2, 1, 1, 1, 0} {
+		ids = append(ids, mustSave(t, s, draft(newTask(t, tasks, "a1", fmt.Sprint("w", i)), offset)).ID)
+	}
+	return []uuid.UUID{ids[0], ids[3], ids[2], ids[1], ids[4]}
+}
+
+func contractListBefore(t *testing.T, s report.Store, tasks router.TaskStore) {
+	want := saveTied(t, s, tasks)
+	for _, limit := range []int{1, 2} {
+		if got := walk(t, s, report.Filter{Limit: limit}, nil); !slices.Equal(got, want) {
+			t.Errorf("Limit %d: walk = %v, want %v", limit, got, want)
+		}
+	}
+}
+
+func contractBeforeFilters(t *testing.T, s report.Store, tasks router.TaskStore) {
+	add := func(agent, id string, offset int, acked bool) uuid.UUID {
+		r := mustSave(t, s, draft(newTask(t, tasks, agent, id), offset))
+		if acked {
+			if _, err := s.AckReport(context.Background(), r.ID, "p1", "", epoch); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return r.ID
+	}
+	yes, no := true, false
+	// Oldest first; of those that share a time, the last one saved is listed first.
+	r0 := add("a1", "w0", 0, no)
+	r1 := add("a1", "w1", 0, yes)
+	r2 := add("a1", "w2", 1, yes)
+	r3 := add("a1", "w3", 1, no)
+	r4 := add("a2", "w4", 1, no)
+	r5 := add("a1", "w5", 1, yes)
+	r6 := add("a1", "w6", 2, no)
+	r7 := add("a2", "w7", 2, yes)
+	cases := []struct {
+		name string
+		f    report.Filter
+		want []uuid.UUID
+	}{
+		{"agent", report.Filter{Agent: "a1"}, []uuid.UUID{r6, r5, r3, r2, r1, r0}},
+		{"acked", report.Filter{Acked: &yes}, []uuid.UUID{r7, r5, r2, r1}},
+		{"not acked", report.Filter{Acked: &no}, []uuid.UUID{r6, r4, r3, r0}},
+		{"agent and acked", report.Filter{Agent: "a1", Acked: &yes}, []uuid.UUID{r5, r2, r1}},
+		{"agent and not acked", report.Filter{Agent: "a1", Acked: &no}, []uuid.UUID{r6, r3, r0}},
+		{"from a report the filter excludes", report.Filter{Before: &r4, Agent: "a1", Acked: &yes}, []uuid.UUID{r2, r1}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			c.f.Limit = 2
+			if got := walk(t, s, c.f, nil); !slices.Equal(got, c.want) {
+				t.Errorf("walk = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+func contractAckCursor(t *testing.T, s report.Store, tasks router.TaskStore) {
+	want := saveTied(t, s, tasks)
+	acked := false
+	// A limit of 1 would acknowledge every report seen, and hide a store that ignores Before.
+	got := walk(t, s, report.Filter{Acked: &acked, Limit: 2}, func(last uuid.UUID) {
+		if _, err := s.AckReport(context.Background(), last, "p1", "", epoch); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !slices.Equal(got, want) {
+		t.Errorf("walk = %v, want %v", got, want)
+	}
+}
+
+func contractUnknownBefore(t *testing.T, s report.Store, _ router.TaskStore) {
+	for _, id := range []uuid.UUID{uuid.New(), uuid.Nil} {
+		if _, err := s.ListReports(context.Background(), report.Filter{Before: &id}); !errors.Is(err, gate.ErrUnknownBefore) {
+			t.Errorf("ListReports before %v = %v, want ErrUnknownBefore", id, err)
 		}
 	}
 }

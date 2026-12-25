@@ -1,10 +1,15 @@
 package postgres
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ljammula/agent-approval-gate/core/gate"
 )
@@ -46,6 +51,28 @@ func decodeJSON[M ~map[string]V, V any](raw []byte) (M, error) {
 	var m M
 	err := json.Unmarshal(raw, &m)
 	return m, err
+}
+
+type listPosition struct {
+	createdAt time.Time
+	seq       int64
+}
+
+// positionOf is where the row id stands in the list of table. table is a literal in this
+// package, never input. nil for a nil id; gate.ErrUnknownBefore when there is no such row.
+func positionOf(ctx context.Context, pool *pgxpool.Pool, table string, id *uuid.UUID) (*listPosition, error) {
+	if id == nil {
+		return nil, nil
+	}
+	var pos listPosition
+	err := pool.QueryRow(ctx, `SELECT created_at, seq FROM `+table+` WHERE id = $1`, *id).Scan(&pos.createdAt, &pos.seq)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, gate.ErrUnknownBefore
+	}
+	if err != nil {
+		return nil, fmt.Errorf("look up cursor in %s: %w", table, err)
+	}
+	return &pos, nil
 }
 
 func scan(row pgx.Row) (gate.Intervention, error) {

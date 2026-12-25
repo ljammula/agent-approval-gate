@@ -395,3 +395,71 @@ func TestInterventionPages(t *testing.T) {
 		next = path + "&before=" + rows[len(rows)-1].ID.String()
 	}
 }
+
+// fileReport has agent a1 claim the rig's alert and report on it. It leaves the clock where the
+// alert can be claimed again.
+func fileReport(t *testing.T, r *apitest.Rig) uuid.UUID {
+	t.Helper()
+	task, err := r.Router.Claim(context.Background(), apitest.Agent, "a1")
+	if err != nil || task == nil {
+		t.Fatalf("Claim = %v, %v", task, err)
+	}
+	rep, err := r.Reports.Submit(context.Background(), apitest.Agent, task.ID, "Title", "Body", []string{"e"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Clock.Advance(router.DedupeWindow)
+	return rep.ID
+}
+
+func TestReportBefore(t *testing.T) {
+	r := apitest.NewRig(t)
+	id := fileReport(t, r)
+	for _, tc := range []struct {
+		name, id string
+		code     int
+		body     string
+	}{
+		{"empty", "", 400, `{"error":"bad request: before is not a UUID"}`},
+		{"malformed", "invalid", 400, `{"error":"bad request: before is not a UUID"}`},
+		{"missing", uuid.NewString(), 400, `{"error":"unknown before"}`},
+		{"zero", uuid.Nil.String(), 400, `{"error":"unknown before"}`},
+		{"last", id.String(), 200, "[]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			code, body := call(t, r.Tokens, rigDeps(r), "GET", "/v1/reports?before="+tc.id, apitest.PersonToken, "")
+			if code != tc.code || body != tc.body {
+				t.Errorf("got %d %s, want %d %s", code, body, tc.code, tc.body)
+			}
+		})
+	}
+}
+
+func TestReportPages(t *testing.T) {
+	r := apitest.NewRig(t)
+	oldest, middle, newest := fileReport(t, r), fileReport(t, r), fileReport(t, r)
+	// Only the cursor is acknowledged: newest still matches, so a route that ignores before
+	// shows it again.
+	const path = "/v1/reports?agent=a1&acked=false&limit=2"
+	next := path
+	for page, want := range [][]uuid.UUID{{newest, middle}, {oldest}, {}} {
+		code, body := call(t, r.Tokens, rigDeps(r), "GET", next, apitest.PersonToken, "")
+		var rows []struct{ ID uuid.UUID }
+		if err := json.Unmarshal([]byte(body), &rows); err != nil || code != 200 || len(rows) != len(want) {
+			t.Fatalf("page %d: status %d, %d rows, error %v; want %d rows", page, code, len(rows), err, len(want))
+		}
+		for i, row := range rows {
+			if row.ID != want[i] {
+				t.Fatalf("page %d row %d = %v, want %v", page, i, row.ID, want[i])
+			}
+		}
+		if len(rows) == 0 {
+			return
+		}
+		last := rows[len(rows)-1].ID.String()
+		if code, body := call(t, r.Tokens, rigDeps(r), "POST", "/v1/reports/"+last+"/ack", apitest.PersonToken, "{}"); code != 200 {
+			t.Fatalf("ack = %d %s", code, body)
+		}
+		next = path + "&before=" + last
+	}
+}
