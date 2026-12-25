@@ -14,7 +14,7 @@ a place in the code and a test or a measured run; a control with no evidence is 
 | [An agent proposes what it should not](#agent-overreach) | default deny, per-kind checks, re-check, conditional write | `core/gate` tests, gate-direct set |
 | [Someone approves who should not](#approval-spoofing) | role split, no self-approval, principal from the credential | `core/gate` tests, `make demo-api` |
 | [One caller floods the people API](#request-flooding) | a request allowance per principal on `/v1` | `core/api/httpapi` limit tests |
-| [The ledger is edited](#ledger-tampering) | conditional updates, no delete path; no database-level guard | store contract tests; the gap is stated in its section |
+| [The ledger is edited](#ledger-tampering) | conditional updates, no delete path, triggers that refuse to remove or rewrite a row; an owner can switch them off | store contract tests, `core/store/postgres` ledger guard tests |
 | [An outside agent](#outside-agent) | its own role, one route, bounded input | `make demo-a2a`, 15 checks with no model |
 
 ## Known gaps
@@ -220,13 +220,23 @@ Someone changes or removes what the ledger says happened.
 | A status outside the known set is refused by the database | `interventions_status_known` check in `00001_interventions.sql` | the migration itself |
 | One report per task, acknowledged once | `reports_one_per_task` in `00002_tasks_reports.sql`, `UPDATE ... WHERE acked_at IS NULL` in `report_store.go` | `core/store/postgres/task_store_test.go` |
 | No store method deletes a row, and the API has no endpoint that changes a finished one | `core/store/postgres/*.go`, `core/api` | reading the code: there is no `DELETE` statement in the store |
+| Postgres refuses `DELETE` and `TRUNCATE` on `interventions`, `tasks`, `reports` and `outcomes`, and an `UPDATE` of a finished row or of what an unfinished row recorded | the `_kept`, `_finished` and `_fixed` triggers in `00006_ledger_guard.sql` | `TestLedgerRowsCannotBeRemoved`, `TestFinishedLedgerRowsCannotBeUpdated`, `TestUnfinishedLedgerRowsKeepWhatTheyRecorded` |
+| Recording an execution leaves the proposed arguments as they were; what ran is kept beside them, and only on an executed row | `executed_args` and its check in `00006_ledger_guard.sql`, `Complete` in `gate_store.go` | `TestCompleteKeepsTheProposedArgs`, `TestOnlyAnExecutedRowHasExecutedArgs` |
 
-What is not enforced: nothing in the database stops a database user with write access from running
-an `UPDATE` or a `DELETE` on `interventions`, `tasks` or `reports`. The migrations create no
-trigger, no append-only rule and no `REVOKE`, and the rows carry no hash chain, so an edit leaves no
-trace. The conditional updates protect against races between callers of the gate, not against
-whoever holds the database credentials. Keep those credentials with the gate server only, never with
-an agent; an append-only role or a hash chain is not built.
+What is not enforced:
+
+- A role that can alter the tables or switch triggers off can still get round the triggers. The
+  server's own user owns the tables, so it can. The triggers stop a mistake or a plain statement,
+  not a determined holder of the credentials.
+- Someone with write access can still insert a false row. On an unfinished row they can write what
+  the stores write later: the claim, the decision, the result, the acknowledgement, the count of
+  failed reads or the settlement. On a pending intervention they can also change `expires_at` and
+  `request_hash`. If they mark it `executed` with false `executed_args`, the API shows those as what
+  ran; the proposal stays in `args`.
+- The rows carry no hash chain, so an edit made in one of these ways leaves no trace. An append-only
+  role is not built.
+
+Keep the database credentials with the gate server only, never with an agent.
 
 ## Outside agent
 

@@ -2,8 +2,10 @@ package postgres_test
 
 import (
 	"context"
+	"reflect"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/stdlib"
@@ -97,5 +99,36 @@ VALUES ($1, 'reset', 'widget', 'w1', '', '{}', 'null', 'null', 'pending_approval
 	got, err := postgres.NewGateStore(pool).Get(ctx, id)
 	if err != nil || got.RequestHash != "" {
 		t.Errorf("got hash %q, err %v; want none", got.RequestHash, err)
+	}
+}
+
+// The row keeps what was proposed beside what ran; the store reads back what ran, even when that is
+// no arguments at all.
+func TestCompleteKeepsTheProposedArgs(t *testing.T) {
+	for name, ran := range map[string]map[string]any{"other args": {"n": 2.0}, "no args": nil} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			pool := dbtest.NewPool(t)
+			seedLedger(t, pool)
+			store := postgres.NewGateStore(pool)
+			id := uuid.MustParse("00000000-0000-0000-0000-000000000001")
+			if err := store.Claim(ctx, id, "p1", "", time.Now(), uuid.New()); err != nil {
+				t.Fatal(err)
+			}
+			done, err := store.Complete(ctx, id, gate.Completion{Status: gate.StatusExecuted, At: time.Now(), Args: ran})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(done.Args, ran) {
+				t.Errorf("Args read back = %v, want %v", done.Args, ran)
+			}
+			var proposed string
+			if err := pool.QueryRow(ctx, "SELECT args::text FROM interventions").Scan(&proposed); err != nil {
+				t.Fatal(err)
+			}
+			if proposed != `{"n": 1}` {
+				t.Errorf("args = %s, want the proposed ones", proposed)
+			}
+		})
 	}
 }
