@@ -43,7 +43,8 @@ type Report struct {
 
 // Filter selects reports to list, newest first.
 type Filter struct {
-	Agent string // empty: any
-	Acked *bool  // nil: any
-	Limit int    // outside 1..MaxList: MaxList
+	Before *uuid.UUID // exclusive list position; nil starts at the newest report
+	Agent  string     // empty: any
+	Acked  *bool      // nil: any
+	Limit  int        // outside 1..MaxList: MaxList
 }
