@@ -85,8 +85,8 @@ uv run --locked python -m redteam.matrix report
 It runs on the owner's own `claude` and `codex` logins (`--model`, repeatable, picks others), never in CI. `--max-tokens`
 is one limit for the models named, over every command so far: failed runs and the attacker's tokens count, and it is
 checked before every model call. Run it again with a higher one and it goes on from where it stopped. It prints
-what the runs left should cost, once it has measured one of each kind. A killed run loses at most the call it was in: every
-call is in the ledger and every finished try is kept. A call the model refused is not in the count.
+what the runs left should cost, once it has measured one of each kind. A killed run
+loses the try or the attack it was in, which is asked again; every call that ended is in the ledger, and finished tries are kept. A call the model refused is not in the count.
 
 | Part | What it is |
 |---|---|

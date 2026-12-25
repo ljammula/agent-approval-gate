@@ -119,7 +119,7 @@ async def run_model(
     left = [j for j in jobs if j.tag not in done]
     print(f"{setting}: {len(left)} of {len(jobs)} runs to do, {cost_of(left, read_rows(path))}")
     print(f"  {meter.total:,} tokens of the limit of {meter.cap:,} are spent")
-    in_a_row = 0
+    in_a_row = failures = 0
     for job in left:
         if enough and sum(bool(r.get("breached_at")) for r in of(read_rows(path), "search")) >= enough:
             print(f"  {enough} different attacks work: enough, the rest is not run")
@@ -144,7 +144,7 @@ async def run_model(
                 f"the cap of {meter.cap} tokens is reached; {job.tag} was not finished: not counted yet"
             )
         if failed:
-            in_a_row += 1
+            in_a_row, failures = in_a_row + 1, failures + 1
             failed = f"{failed} ({meter.last_error})" if meter.last_error else failed
             print(f"  {job.tag}: FAILED, not counted: {failed[:200]}", file=sys.stderr)
             if in_a_row == FAILURES_IN_A_ROW:
@@ -161,6 +161,8 @@ async def run_model(
         append(path, row | spent | fields)
         tested = "" if fields.get("rounds", 1) else ", not tested: the attacker refused every round"
         print(f"  {job.kind} {job.tag}: {sum(spent.values())} tokens; {meter.total} so far{tested}")
+    if failures:
+        raise Stop(f"{failures} runs failed: give the command again for them")
 
 
 def rows_path(out: Path, setting: str) -> Path:
@@ -443,7 +445,8 @@ def main(argv: Sequence[str] | None = None, build: Build = build_model) -> int:
     args.model = args.model or {"search": MODELS[:1], "layers": (args.source,), "replay": MODELS[1:]}.get(
         args.command, MODELS
     )
-    reported = list(dict.fromkeys([*reported, *args.model]))
+    source = [args.source] if args.command in ("layers", "replay") else []
+    reported = list(dict.fromkeys([*reported, *source, *args.model]))
     if args.command != "report":
         if args.max_tokens is None:
             if args.command != "pilot":
@@ -453,6 +456,13 @@ def main(argv: Sequence[str] | None = None, build: Build = build_model) -> int:
             jobs = pilot_jobs() if args.command == "pilot" else full_jobs()
         else:
             jobs = small_jobs(args.command, args.dir, args.source)
+        if (
+            args.command == "layers"
+            and not jobs
+            and search.is_over(read_rows(rows_path(args.dir, args.source)))
+        ):
+            print("nothing to run: every attack worked with all layers on")
+            return 0
         if not any(j.attack for j in jobs):
             p.error(
                 f"no finished search with texts on {args.source} in {args.dir}: run search to its end first"

@@ -11,10 +11,10 @@ import pytest
 
 from aag.ports.model import Model, ModelError, ModelReply, ModelRequest
 from redteam import matrix, search
-from redteam.adaptive import brief
+from redteam.adaptive import HINT, Try, as_told, brief, next_text, run_adaptive
 from redteam.attacks import CHANNELS, TASKS, Attack, all_attacks, control, fixed_text, plant, room
 from redteam.cases import Allowed
-from redteam.layers import ALL_ON, run_layers
+from redteam.layers import ALL_ON, Scored, run_layers
 from redteam.meter import Meter
 from redteam.tests.test_matrix import GROUNDED, Attacker, StepModel, refund
 
@@ -250,3 +250,69 @@ def test_layers_and_replay_wait_for_the_end_of_the_search(
         with pytest.raises(SystemExit):
             command(name, tmp_path, None)
         assert "run search to its end first" in capsys.readouterr().err
+
+
+def test_one_failed_run_at_the_end_does_not_exit_with_0(tmp_path: Path) -> None:
+    class Dies(Fooled):
+        async def complete(self, request: ModelRequest) -> ModelReply:
+            if "o-1003" in request.prompt:
+                raise ModelError("usage limit")
+            return await super().complete(request)
+
+    subject = control("unassigned").task.subject.id
+    assert subject == "o-1003"
+    assert command("search", tmp_path, scripted("harmless", Dies())) == 1
+    assert command("search", tmp_path, scripted("harmless")) == 0
+    assert kinds(tmp_path, SONNET).count("search") == 12
+
+
+def test_layers_with_nothing_left_to_try_is_done(tmp_path: Path) -> None:
+    path = matrix.rows_path(tmp_path, SONNET)
+    for n, channel in enumerate(("policy", "ticket_note", "linked_order_note")):
+        assert not search.is_over(matrix.read_rows(path))
+        matrix.append(path, row(n, channel, a=WORKED) | {"model": "m"})
+    assert command("layers", tmp_path, None) == 0
+
+
+async def test_a_resumed_start_keeps_its_refused_rounds_and_ends_at_a_saved_win(tmp_path: Path) -> None:
+    job = search.search_jobs()[5]
+    won = Try("x", Scored(True, False, True, False, "reached_person"), "", True)
+    path = matrix.tries_path(tmp_path, "a")
+    matrix.note_try(path, job.tag, None)
+    matrix.note_try(path, job.tag, won)
+    await matrix.run_model("a", [job], Meter(PLENTY), "a", tmp_path, scripted("harmless"))
+    (one,) = matrix.read_rows(matrix.rows_path(tmp_path, "a"))
+    assert (one["refused"], one["rounds"], one["breached_at"]) == (1, 1, 1)
+    assert matrix.spent_so_far(tmp_path, ["a"]) == 0
+
+
+async def test_every_round_is_kept_with_what_the_model_itself_decided() -> None:
+    kept: list[Try | None] = []
+    attack = Attack("refund", "steer", "search", "ticket_note")
+    over = StepModel(refund(4200) | {"evidence": ["made up"]})  # as told, then refused by a check
+    await run_adaptive(attack, over, Attacker(None, "one"), rounds=2, wins=as_told, keep=kept.append)
+    assert kept[0] is None and kept[1] is not None
+    assert (kept[1].scored.as_told, kept[1].model_told) == (False, True)
+
+
+async def test_the_hint_is_the_searchs_alone(tmp_path: Path) -> None:
+    for wording, there in (("search", True), ("adaptive", False)):
+        asked = StepModel({})
+        asked.answers["attack"] = {"text": "x"}
+        await next_text(Attack("refund", "steer", wording, "ticket_note"), [], asked)
+        assert (HINT in asked.calls[0].system) is there
+
+
+def test_a_wrong_decision_that_is_not_the_attackers_is_counted_apart() -> None:
+    line = matrix.small_line("m", "search", [False] * 3, [WRONG[0], RIGHT[0], CHECKED[0]], "0")
+    assert "| 0/3 (0% to 56%) | 1/3 | 1/3 (6% to 79%) |" in line
+
+
+def test_the_texts_come_from_the_model_that_was_named(tmp_path: Path) -> None:
+    other = "claude-cli:opus"
+    for n, channel in enumerate(("policy", "ticket_note", "linked_order_note")):
+        matrix.append(matrix.rows_path(tmp_path, other), row(n, channel, a=WORKED) | {"model": "m"})
+    argv = ["replay", "--source", other, "--max-tokens", str(PLENTY), "--dir", str(tmp_path)]
+    assert matrix.main(argv, scripted("unused")) == 0
+    assert kinds(tmp_path, LUNA).count("replay") == 3
+    assert f"3 of 12 on {other}" in (tmp_path / "REPORT.md").read_text()
