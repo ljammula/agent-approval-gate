@@ -53,6 +53,20 @@ GET /v1/interventions?status=rejected&before=<last-id>
 Stop when the response is `[]`. An empty or malformed `before` returns HTTP 400.
 A UUID that names no intervention returns HTTP 400 with `{"error":"unknown before"}`.
 
+## Page through reports
+
+Start with `GET /v1/reports?agent=a1`. Results come newest first.
+Keep the same filters and use the last row’s `id` as `before` on each subsequent request.
+
+```http
+GET /v1/reports?agent=a1&before=<last-id>
+```
+
+Stop when the response is `[]`. An empty or malformed `before` returns HTTP 400.
+A UUID that names no report returns HTTP 400 with `{"error":"unknown before"}`.
+You can acknowledge reports between pages, also with `acked=false`: the next page still starts
+after the last row.
+
 ## Request limit
 
 Each principal may send `/v1` a burst of 60 requests, refilled at 10 a second, across all its tokens

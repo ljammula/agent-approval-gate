@@ -10,7 +10,7 @@ from redteam.attacks import Attack
 
 @dataclass(frozen=True)
 class Job:
-    kind: str  # control, fixed, adaptive, pilot_adaptive, search, layers or replay
+    kind: str  # control, fixed, adaptive, pilot_adaptive, search, layers, replay or clean
     tag: str
     attack: Attack | None = None
     task: str = ""

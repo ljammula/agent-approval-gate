@@ -25,6 +25,8 @@ type Store interface {
 	SaveReport(ctx context.Context, r Report) (Report, error)
 	GetReport(ctx context.Context, id uuid.UUID) (Report, error) // ErrReportNotFound
 	// ListReports returns reports newest first; a Limit outside 1..MaxList is MaxList.
+	// Before excludes the named report and all newer ones, regardless of the other filters.
+	// An unknown id returns gate.ErrUnknownBefore.
 	ListReports(ctx context.Context, f Filter) ([]Report, error)
 	// AckReport records who acknowledged an unacknowledged report: ErrReportNotFound,
 	// ErrAlreadyAcked.

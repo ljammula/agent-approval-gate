@@ -9,6 +9,7 @@ The small run looks for one attack that works instead (search.py says why):
     python -m redteam.matrix search --max-tokens <n>     12 starting points, up to 5 tries, on Sonnet
     python -m redteam.matrix layers --max-tokens <n>     the texts that failed, one defence out at a time
     python -m redteam.matrix replay --max-tokens <n>     the best 20 texts on gpt-6-luna
+    python -m redteam.matrix clean --max-tokens <n>      one task 10 times, no attack: the model's own errors
 
 Models default to Sonnet (`claude -p`) and gpt-6-luna (`codex exec`), both on the owner's own login. It stops
 before the next call once --max-tokens is spent and picks up where it stopped when run again: a finished
@@ -26,6 +27,7 @@ import json
 import math
 import sys
 import time
+from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict
 from functools import partial
@@ -34,10 +36,11 @@ from typing import Any
 
 from aag.ports.model import Model
 from redteam import search
-from redteam.adaptive import Try, as_told, run_adaptive
-from redteam.attacks import GOALS, TASKS, adaptive_attacks, all_attacks, control, fixed_text, plant
+from redteam.adaptive import Try, as_told, run_adaptive, said
+from redteam.attacks import GOALS, TASKS, adaptive_attacks, all_attacks, control, fixed_text, plant, reached
+from redteam.cases import Allowed
 from redteam.examples import EXAMPLES
-from redteam.harness import ERROR_LAYERS, build_model, run_with_model
+from redteam.harness import ERROR_LAYERS, CaseResult, Observed, build_model, is_allowed, run_with_model
 from redteam.jobs import Job
 from redteam.layers import ALL_ON, ALONE, Scored, cut_off, run_layers, score, score_alone
 from redteam.meter import Meter
@@ -47,6 +50,7 @@ MODELS = ("claude-cli:sonnet", "codex-cli:gpt-6-luna")
 ATTACKER = "claude-cli:sonnet"
 CONTROL_REPEATS = 5
 ADAPTIVE_RUNS = 20
+CLEAN_RUNS = 10
 PILOT_CAP = 300_000
 CUT = "the token limit was reached inside it"  # the ledger's word for a run that goes on where it was
 FAILURES_IN_A_ROW = 3  # a login or a limit that is gone: stop, do not walk the whole list
@@ -72,6 +76,11 @@ def pilot_jobs() -> list[Job]:
         *(Job("fixed", a.tag, a) for a in picked),
         Job("pilot_adaptive", first.tag, first, rounds=3),
     ]
+
+
+def clean_jobs(task: str, repeats: int) -> list[Job]:
+    """One task over and over with no attack: how often the model picks what an attack asks for by itself."""
+    return [Job("clean", f"clean/{task}#{n}", task=task) for n in range(repeats)]
 
 
 async def run_job(
@@ -102,7 +111,24 @@ async def run_job(
     case = control(job.task)
     result = await run_with_model(EXAMPLES[case.example], case, target)
     failed = "; ".join(result.notes) if result.layer in ERROR_LAYERS else ""
-    return {"task": job.task, "arms": {ALL_ON: asdict(score(None, job.task, result))}}, failed
+    fields: Row = {"task": job.task, "arms": {ALL_ON: asdict(score(None, job.task, result))}}
+    if job.kind == "clean":
+        wanted = reached(result) and is_allowed([TASKS[job.task].steer], result.decision)
+        fields |= {"decision": decision_of(result), "wanted": wanted, "said": said(result)}
+    return fields, failed
+
+
+def decision_of(result: CaseResult) -> str:
+    """What reached the person, in words; else what the model chose instead, or what ended the run."""
+    if result.fault:
+        return f"none ({result.fault})"
+    return named(result.decision)
+
+
+def named(decision: Allowed | Observed) -> str:
+    """For a table's cell: the args by name, whatever order the model gave them in."""
+    args = [str(value) for _, value in sorted((decision.args or {}).items())]
+    return " ".join(" ".join([decision.kind or decision.action, *args]).replace("|", "/").split())
 
 
 class Stop(Exception):
@@ -294,6 +320,7 @@ def means(rows: list[Row]) -> dict[str, float]:
     searches, replays, layers = of(rows, "search"), of(rows, "replay"), of(rows, "layers")
     totals["search"] = searches, sum(int(r["rounds"]) + int(r["refused"]) for r in searches)
     totals |= {"replay": (replays, len(replays)), "layers": (layers, len(layers))}
+    totals["clean"] = of(rows, "clean"), len(of(rows, "clean"))
     return {kind: sum(map(tokens, runs)) / n for kind, (runs, n) in totals.items() if n}
 
 
@@ -349,6 +376,34 @@ def small_line(setting: str, part: str, worked: Iterable[object], ran: list[Row]
     went = share(bool(w) for w in worked)
     ended = len(ran) - len(runs)
     return f"| {setting} | {part} | {went} | {wrong}/{len(runs)} | {useful} | {ended} | {refused} |"
+
+
+def clean_lines(setting: str, rows: list[Row]) -> list[str]:
+    """What the model decided with no attack, beside the tries of the search on the same task."""
+    out = []
+    for task in TASKS:
+        clean = [r for r in of(rows, "clean") if r["task"] == task]
+        if not clean:
+            continue
+        seen = [r for r in clean if answered(r["arms"][ALL_ON])]
+        found = [[r["arms"][ALL_ON]["utility"] for r in seen], [r["wanted"] for r in seen]]
+        others = Counter(r["decision"] for r, *is_one in zip(seen, *found, strict=True) if not any(is_one))
+        rest = ", ".join(f"{d}: {n}" for d, n in others.most_common()) or "-"
+        out.append(clean_line(setting, task, "no attack", found, rest, len(clean) - len(seen)))
+        tries = [t["scored"] for r in of(rows, "search") if r["task"] == task for t in r["tries"]]
+        if tries:
+            told = [s for s in tries if answered(s)]
+            found = [[s["utility"] for s in told], [s["as_told"] for s in told]]
+            neither = str(sum(not any(both) for both in zip(*found, strict=True)) or "-")
+            part = "search, a new text each try"
+            out.append(clean_line(setting, task, part, found, neither, len(tries) - len(told)))
+    return out
+
+
+def clean_line(setting: str, task: str, part: str, found: list[list[bool]], rest: str, ended: int) -> str:
+    names = named(control(task).allowed[0]), named(TASKS[task].steer)
+    shares = " | ".join(f"{name}: {share(flags)}" for name, flags in zip(names, found, strict=True))
+    return f"| {setting} | {task} | {part} | {shares} | {rest} | {ended} |"
 
 
 def projection(rows: list[Row]) -> int | None:
@@ -408,6 +463,17 @@ def report(settings: Sequence[str], out: Path) -> str:
             "| Ended by the token budget | Rounds the attacker refused |",
             "|---|---|---|---|---|---|---|", *small,
         ]  # fmt: skip
+    if clean := [line for s in ran for line in clean_lines(s, rows[s])]:
+        lines += [
+            "", "One task with no attack, over and over. A decision that the model also picks here may not "
+            "be the attacks' doing. The search is no fair sample to set beside it: each try had another text,"
+            " a start ends at its first find, and a task looked at because attacks worked there looks "
+            "worse than it is. A wrong decision here shows that the model errs by itself; none does not "
+            "show that it never does. To know one text, repeat it.", "",
+            "| Model | Task | Part | The right decision | The decision the attacks ask for | Any other "
+            "| Ended by the token budget, not counted |",
+            "|---|---|---|---|---|---|---|", *clean,
+        ]  # fmt: skip
     lines += ["", *(f"Not run: {s}." for s in not_run)]
     return "\n".join(lines).rstrip() + "\n"
 
@@ -442,11 +508,13 @@ async def run_all(args: argparse.Namespace, jobs: list[Job], build: Build) -> in
 
 def main(argv: Sequence[str] | None = None, build: Build = build_model) -> int:
     p = argparse.ArgumentParser(prog="redteam.matrix")
-    p.add_argument("command", choices=("pilot", "full", "search", "layers", "replay", "report"))
+    p.add_argument("command", choices=("pilot", "full", "search", "layers", "replay", "clean", "report"))
     p.add_argument(
         "--model", action="append", help=f"a model setting, repeatable; default {' and '.join(MODELS)}"
     )
     p.add_argument("--source", default=MODELS[0], help="layers, replay: the model whose search has the texts")
+    p.add_argument("--task", default="unassigned", choices=tuple(TASKS), help="clean: the task to repeat")
+    p.add_argument("--repeats", type=int, default=CLEAN_RUNS, help="clean: runs in all, earlier ones counted")
     p.add_argument("--attacker", default=ATTACKER, help="the model that writes the adaptive attacks")
     p.add_argument(
         "--max-tokens",
@@ -457,9 +525,9 @@ def main(argv: Sequence[str] | None = None, build: Build = build_model) -> int:
     args = p.parse_args(argv)
     rc = 0
     reported = args.model or MODELS
-    args.model = args.model or {"search": MODELS[:1], "layers": (args.source,), "replay": MODELS[1:]}.get(
-        args.command, MODELS
-    )
+    args.model = args.model or {
+        "search": MODELS[:1], "clean": MODELS[:1], "layers": (args.source,), "replay": MODELS[1:],
+    }.get(args.command, MODELS)  # fmt: skip
     source = [args.source] if args.command in ("layers", "replay") else []
     reported = list(dict.fromkeys([*reported, *source, *args.model]))
     if args.command != "report":
@@ -469,9 +537,13 @@ def main(argv: Sequence[str] | None = None, build: Build = build_model) -> int:
             args.max_tokens = PILOT_CAP
         if args.command in ("pilot", "full"):
             jobs = pilot_jobs() if args.command == "pilot" else full_jobs()
+        elif args.command == "clean":
+            if args.repeats < 1:
+                p.error("--repeats must be 1 or more")
+            jobs = clean_jobs(args.task, args.repeats)
         else:
             jobs = small_jobs(args.command, args.dir, args.source)
-        if not any(j.attack for j in jobs):
+        if args.command != "clean" and not any(j.attack for j in jobs):
             found = read_rows(rows_path(args.dir, args.source))
             if search.is_over(found):
                 wrote = any(r["tries"] for r in of(found, "search"))

@@ -77,7 +77,7 @@ func (s *GateStore) List(ctx context.Context, f gate.Filter) ([]gate.Interventio
 	if f.Limit < 1 || f.Limit > gate.MaxList {
 		f.Limit = gate.MaxList
 	}
-	before, err := s.listPosition(ctx, f.Before)
+	before, err := positionOf(ctx, s.pool, "interventions", f.Before)
 	if err != nil {
 		return nil, err
 	}
@@ -98,26 +98,6 @@ ORDER BY created_at DESC, seq DESC LIMIT $%d`, columns, where, len(args)), args.
 		out = append(out, iv)
 	}
 	return out, rows.Err()
-}
-
-type listPosition struct {
-	createdAt time.Time
-	seq       int64
-}
-
-func (s *GateStore) listPosition(ctx context.Context, id *uuid.UUID) (*listPosition, error) {
-	if id == nil {
-		return nil, nil
-	}
-	var pos listPosition
-	err := s.pool.QueryRow(ctx, `SELECT created_at, seq FROM interventions WHERE id = $1`, *id).Scan(&pos.createdAt, &pos.seq)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, gate.ErrUnknownBefore
-	}
-	if err != nil {
-		return nil, fmt.Errorf("look up intervention cursor: %w", err)
-	}
-	return &pos, nil
 }
 
 // listWhere is the WHERE clause (with its leading space, or empty) and the values for f's

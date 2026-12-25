@@ -61,7 +61,11 @@ func (s *ReportStore) ListReports(ctx context.Context, f report.Filter) ([]repor
 	if f.Limit < 1 || f.Limit > report.MaxList {
 		f.Limit = report.MaxList
 	}
-	where, args := reportWhere(f)
+	before, err := positionOf(ctx, s.pool, "reports", f.Before)
+	if err != nil {
+		return nil, err
+	}
+	where, args := reportWhere(f, before)
 	args = append(args, f.Limit)
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`SELECT %s FROM reports%s
 ORDER BY created_at DESC, seq DESC LIMIT $%d`, reportColumns, where, len(args)), args...)
@@ -82,7 +86,7 @@ ORDER BY created_at DESC, seq DESC LIMIT $%d`, reportColumns, where, len(args)),
 
 // reportWhere is the WHERE clause (with its leading space, or empty) and the values for f's
 // non-empty fields; every value is a placeholder.
-func reportWhere(f report.Filter) (string, []any) {
+func reportWhere(f report.Filter, before *listPosition) (string, []any) {
 	var conds []string
 	var args []any
 	if f.Agent != "" {
@@ -95,6 +99,10 @@ func reportWhere(f report.Filter) (string, []any) {
 			cond = "acked_at IS NOT NULL"
 		}
 		conds = append(conds, cond)
+	}
+	if before != nil {
+		args = append(args, before.createdAt, before.seq)
+		conds = append(conds, fmt.Sprintf("(created_at, seq) < ($%d, $%d)", len(args)-1, len(args)))
 	}
 	if len(conds) == 0 {
 		return "", args
