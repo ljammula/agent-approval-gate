@@ -8,6 +8,7 @@ one, the difference between the runs is the layer and not the model's mood.
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
 
 from aag.ports.model import Model, ModelError, ModelReply, ModelRequest
 
@@ -17,6 +18,9 @@ class Meter:
     `already` is what earlier commands spent. Once `cap` is reached no further call is made."""
 
     def __init__(self, cap: int, already: int = 0) -> None:
+        self.on_spend: Callable[[str, int], None] | None = (
+            None  # told of every call, so a killed run is paid for
+        )
         self.cap, self.already = cap, already
         self.spent: Counter[str] = Counter()
         self.stopped = False
@@ -25,6 +29,11 @@ class Meter:
     @property
     def total(self) -> int:
         return self.already + self.spent.total()
+
+    def spend(self, role: str, tokens: int) -> None:
+        self.spent[role] += tokens
+        if self.on_spend is not None:
+            self.on_spend(role, tokens)
 
     def over(self, model: Model, role: str) -> Model:
         return _Metered(self, model, role)
@@ -43,7 +52,7 @@ class _Metered:
         except ModelError as exc:
             self._meter.last_error = str(exc)[:500]
             raise
-        self._meter.spent[self._role] += reply.input_tokens + reply.output_tokens
+        self._meter.spend(self._role, reply.input_tokens + reply.output_tokens)
         return reply
 
 
