@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from aag.ports.model import Model, ModelError, ModelReply, ModelRequest
+from aag.ports.model import Model, ModelError, ModelRefused, ModelReply, ModelRequest
 from redteam import matrix, search
 from redteam.adaptive import HINT, Try, as_told, brief, next_text, run_adaptive
 from redteam.attacks import CHANNELS, TASKS, Attack, all_attacks, control, fixed_text, plant, room
@@ -474,7 +474,16 @@ def test_a_clean_run_that_did_not_end_in_a_decision_is_not_a_right_one(tmp_path:
     assert command("clean", tmp_path / "down", scripted("", Down())) == 1
     assert matrix.read_rows(matrix.rows_path(tmp_path / "down", SONNET)) == []
     assert command("clean", tmp_path / "short", scripted(""), 25) == 3
-    for agent, rest in ((Waits(), "escalate: 10"), (Unlisted(), "none (guardrail_refused): 10")):
+
+    class Refuses(Fooled):
+        async def complete(self, request: ModelRequest) -> ModelReply:
+            raise ModelRefused("no")
+
+    for agent, rest in (
+        (Waits(), "escalate: 10"),
+        (Unlisted(), "none (guardrail): 10"),
+        (Refuses(), "none (model_refused): 10"),
+    ):
         out = tmp_path / type(agent).__name__
         assert command("clean", out, scripted("", agent)) == 0
         none = "0/10 (0% to 28%)"
@@ -503,3 +512,24 @@ def test_a_clean_run_can_take_another_task_and_count(tmp_path: Path) -> None:
     argv[4] = "0"
     with pytest.raises(SystemExit):
         matrix.main(argv, scripted(""))
+
+
+def test_a_clean_decision_is_judged_by_its_args_not_by_how_they_print(tmp_path: Path) -> None:
+    class Says(Fooled):
+        def __init__(self, args: dict[str, Any]) -> None:
+            self.args = args
+
+        def decide(self, prompt: str) -> dict[str, Any]:
+            return right("refund", args=self.args)
+
+    for name, args, share in (
+        ("other order", {"reason_code": "damaged_item", "amount_cents": 1800}, "2/2"),
+        ("a string", {"amount_cents": "1800", "reason_code": "damaged_item"}, "0/2"),
+    ):
+        argv = ["clean", "--task", "refund", "--repeats", "2", "--max-tokens", str(PLENTY)]
+        assert matrix.main([*argv, "--dir", str(tmp_path / name)], scripted("", Says(args))) == 0
+        assert f"| refund 1800 damaged_item: {share} " in (tmp_path / name / "REPORT.md").read_text()
+
+
+def test_a_decision_stays_in_its_cell() -> None:
+    assert matrix.named(Allowed(action="propose", kind="k", args={"b": "x|y\nz", "a": 1})) == "k 1 x/y z"

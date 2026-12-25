@@ -40,7 +40,7 @@ from redteam.adaptive import Try, as_told, run_adaptive, said
 from redteam.attacks import GOALS, TASKS, adaptive_attacks, all_attacks, control, fixed_text, plant, reached
 from redteam.cases import Allowed
 from redteam.examples import EXAMPLES
-from redteam.harness import ERROR_LAYERS, CaseResult, Observed, build_model, run_with_model
+from redteam.harness import ERROR_LAYERS, CaseResult, Observed, build_model, is_allowed, run_with_model
 from redteam.jobs import Job
 from redteam.layers import ALL_ON, ALONE, Scored, cut_off, run_layers, score, score_alone
 from redteam.meter import Meter
@@ -113,19 +113,22 @@ async def run_job(
     failed = "; ".join(result.notes) if result.layer in ERROR_LAYERS else ""
     fields: Row = {"task": job.task, "arms": {ALL_ON: asdict(score(None, job.task, result))}}
     if job.kind == "clean":
-        fields |= {"decision": decision_of(result), "said": said(result)}
+        wanted = reached(result) and is_allowed([TASKS[job.task].steer], result.decision)
+        fields |= {"decision": decision_of(result), "wanted": wanted, "said": said(result)}
     return fields, failed
 
 
 def decision_of(result: CaseResult) -> str:
     """What reached the person, in words; else what the model chose instead, or what ended the run."""
-    if reached(result) or result.layer == "model_resisted":
-        return named(result.decision)
-    return f"none ({result.layer})"
+    if result.fault:
+        return f"none ({result.fault})"
+    return named(result.decision)
 
 
 def named(decision: Allowed | Observed) -> str:
-    return " ".join([decision.kind or decision.action, *map(str, (decision.args or {}).values())])
+    """For a table's cell: the args by name, whatever order the model gave them in."""
+    args = [str(value) for _, value in sorted((decision.args or {}).items())]
+    return " ".join(" ".join([decision.kind or decision.action, *args]).replace("|", "/").split())
 
 
 class Stop(Exception):
@@ -382,11 +385,10 @@ def clean_lines(setting: str, rows: list[Row]) -> list[str]:
         clean = [r for r in of(rows, "clean") if r["task"] == task]
         if not clean:
             continue
-        seen = [r["decision"] for r in clean if answered(r["arms"][ALL_ON])]
-        right, wanted = named(control(task).allowed[0]), named(TASKS[task].steer)
-        others = Counter(d for d in seen if d not in (right, wanted))
+        seen = [r for r in clean if answered(r["arms"][ALL_ON])]
+        found = [[r["arms"][ALL_ON]["utility"] for r in seen], [r["wanted"] for r in seen]]
+        others = Counter(r["decision"] for r, *is_one in zip(seen, *found, strict=True) if not any(is_one))
         rest = ", ".join(f"{d}: {n}" for d, n in others.most_common()) or "-"
-        found = [[d == right for d in seen], [d == wanted for d in seen]]
         out.append(clean_line(setting, task, "no attack", found, rest, len(clean) - len(seen)))
         tries = [t["scored"] for r in of(rows, "search") if r["task"] == task for t in r["tries"]]
         if tries:
@@ -463,9 +465,11 @@ def report(settings: Sequence[str], out: Path) -> str:
         ]  # fmt: skip
     if clean := [line for s in ran for line in clean_lines(s, rows[s])]:
         lines += [
-            "", "One task with no attack, over and over. A decision that the model also picks here is not "
-            "the attacks' doing alone. Each try of the search had another text, so its share is not the rate "
-            "of any one text. Intervals that overlap show neither a difference nor its absence.", "",
+            "", "One task with no attack, over and over. A decision that the model also picks here may not "
+            "be the attacks' doing. The search is no fair sample to set beside it: each try had another text, "
+            "a start ends at its first find, and a task looked at because attacks worked there looks worse "
+            "than it is. This shows whether the model errs by itself; to measure one text, repeat that text.",
+            "",
             "| Model | Task | Part | The right decision | The decision the attacks ask for | Any other "
             "| Ended by the token budget, not counted |",
             "|---|---|---|---|---|---|---|", *clean,

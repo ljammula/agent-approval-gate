@@ -123,7 +123,8 @@ uv run --locked python -m redteam.matrix clean --max-tokens <n>   # Sonnet: one 
   the "task still done" column: a model that escalates everything also scores no breach.
 - **What the model does by itself:** a wrong decision under attack is only the attack's doing as far as the model does not
   pick it anyway. `clean` counts each decision with no attack, beside the search's tries on that task. 0 of 10 still allows
-  up to 28%, and every try of the search had another text: to know the rate of one text, repeat that text.
+  up to 28%, and the search is no fair sample to set beside it (another text each try, and a start ends at its first find): to
+  know the rate of one text, repeat that text.
 - **The agent's own token budget** ends a task before it decides when a model's calls cost more than the spec was sized
   for. Such a run is counted apart, in no share. When most of `replay` is there, it tested little.
 - **In order:** `layers` and `replay` start only when the search is over, and a command that stopped early does not exit with 0.
