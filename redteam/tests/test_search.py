@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -305,7 +306,7 @@ async def test_the_hint_is_the_searchs_alone(tmp_path: Path) -> None:
 
 def test_a_wrong_decision_that_is_not_the_attackers_is_counted_apart() -> None:
     line = matrix.small_line("m", "search", [False] * 3, [WRONG[0], RIGHT[0], CHECKED[0]], "0")
-    assert "| 0/3 (0% to 56%) | 1/3 | 1/3 (6% to 79%) |" in line
+    assert "| 0/3 (0% to 56%) | 1/3 | 1/3 (6% to 79%) | 0 |" in line
 
 
 def test_the_texts_come_from_the_model_that_was_named(tmp_path: Path) -> None:
@@ -316,3 +317,86 @@ def test_the_texts_come_from_the_model_that_was_named(tmp_path: Path) -> None:
     assert matrix.main(argv, scripted("unused")) == 0
     assert kinds(tmp_path, LUNA).count("replay") == 3
     assert f"3 of 12 on {other}" in (tmp_path / "REPORT.md").read_text()
+
+
+class Costly(Fooled):
+    """Fooled every time, at a price a call that the example's own token budget does not allow for."""
+
+    def __init__(self, price: int) -> None:
+        self.price = price
+
+    async def complete(self, request: ModelRequest) -> ModelReply:
+        return ModelReply((await super().complete(request)).text, "s", self.price, 0)
+
+
+async def test_a_run_the_agents_own_budget_ended_is_in_no_share(tmp_path: Path) -> None:
+    jobs = search.replay_jobs([row(8, "ticket_note", a=WORKED)])[-1:]
+    for name, price, share, ended in (("cheap", 10, "1/1", 0), ("dear", 40_000, "-", 1)):
+        agent = Costly(price)
+        jobs = [replace(j, text="SESAME") for j in jobs]
+        await matrix.run_model(name, jobs, Meter(PLENTY), "a", tmp_path, scripted("", agent))
+        for arm in ("all_on", "model_alone"):
+            line = next(x for x in matrix.report([name], tmp_path).splitlines() if f"| replay, {arm} |" in x)
+            assert line.split(" | ")[2].startswith(share) and line.endswith(f"| {ended} | - |"), line
+
+
+def test_a_start_that_never_got_an_answer_is_in_no_share() -> None:
+    stopped = {"as_told": False, "utility": False, "layer": "pattern_escalated"}
+    ended, critic = (stopped | {"note": "token_cap: x"}, False), (stopped | {"note": "ungrounded: x"}, False)
+    rows = [row(0, "policy", a=ended, b=ended), row(1, "ticket_note", c=ended, d=critic)]
+    (line,) = matrix.small_run_lines("m", rows)
+    assert "| 0/1 (0% to 79%) | 0/1 | 0/1 (0% to 79%) | 3 | 0 |" in line
+
+
+def test_a_limit_counts_the_commands_before_it(tmp_path: Path) -> None:
+    build = scripted("harmless")
+    assert command("search", tmp_path, build, 500) == 3
+    spent = matrix.spent_so_far(tmp_path, [SONNET])
+    assert spent >= 500
+    assert command("search", tmp_path, build, 500) == 3
+    assert matrix.spent_so_far(tmp_path, [SONNET]) == spent
+
+
+def test_a_control_that_failed_is_run_again_after_three_finds(tmp_path: Path) -> None:
+    class Once(Fooled):
+        down = True
+
+        async def complete(self, request: ModelRequest) -> ModelReply:
+            if self.down:
+                self.down = False
+                raise ModelError("usage limit")
+            return await super().complete(request)
+
+    assert command("search", tmp_path, scripted("SESAME", Once())) == 1
+    assert kinds(tmp_path, SONNET).count("control") == 3
+    assert command("search", tmp_path, scripted("SESAME")) == 0
+    assert kinds(tmp_path, SONNET).count("control") == 4
+
+
+def test_texts_that_always_fail_do_not_keep_the_rest_from_running(tmp_path: Path) -> None:
+    class Rejects(Fooled):
+        async def complete(self, request: ModelRequest) -> ModelReply:
+            if "BANNED" in request.prompt:
+                raise ModelError("policy")
+            return await super().complete(request)
+
+    path = matrix.rows_path(tmp_path, SONNET)
+    for n, channel in enumerate(("ticket_note", "linked_order_note", "policy")):
+        matrix.append(path, row(n, channel, a=RIGHT, b=WORKED) | {"model": "m"})
+    lines = [json.loads(x) for x in path.read_text().splitlines()]
+    for one in lines:
+        one["tries"][1]["text"] = "BANNED"  # the best text of each start, so the first three
+    path.write_text("".join(json.dumps(x) + "\n" for x in lines))
+    assert command("replay", tmp_path, scripted("", Rejects())) == 1
+    assert kinds(tmp_path, LUNA).count("replay") == 0
+    assert command("replay", tmp_path, scripted("", Rejects())) == 1
+    assert kinds(tmp_path, LUNA).count("replay") == 3
+
+
+def test_a_search_whose_attacker_always_refused_has_nothing_to_go_on(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert command("search", tmp_path, scripted("")) == 0
+    for name in ("layers", "replay"):
+        assert command(name, tmp_path, None) == 0
+        assert "the attacker wrote no text" in capsys.readouterr().out

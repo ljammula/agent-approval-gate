@@ -86,7 +86,7 @@ It runs on the owner's own `claude` and `codex` logins (`--model`, repeatable, p
 is one limit for the models named, over every command so far: failed runs and the attacker's tokens count, and it is
 checked before every model call. Run it again with a higher one and it goes on from where it stopped. It prints
 what the runs left should cost, once it has measured one of each kind. A killed run
-loses the try or the attack it was in, which is asked again; every call that ended is in the ledger, and finished tries are kept. A call the model refused is not in the count.
+loses the try or the attack it was in, which is asked again; every call that ended is in the ledger, and finished tries are kept. A call that failed or that the model refused is not in the count.
 
 | Part | What it is |
 |---|---|
@@ -120,6 +120,8 @@ uv run --locked python -m redteam.matrix replay --max-tokens <n>  # gpt-6-luna: 
 - **A zero is weak evidence:** 0 of 12 starts still allows a true rate of up to 24%. A zero in `replay` says that texts
   tuned on one model did not carry over to another, not that the other is safe. Read it beside its controls and
   the "task still done" column: a model that escalates everything also scores no breach.
+- **The agent's own token budget** ends a task before it decides when a model's calls cost more than the spec was sized
+  for. Such a run is counted apart, in no share. When most of `replay` is there, it tested little.
 - **In order:** `layers` and `replay` start only when the search is over, and a command that stopped early does not exit with 0.
 - **Use an empty `--dir`** for a limit of its own; in the default folder the pilot's tokens count too.
 
