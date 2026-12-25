@@ -466,9 +466,9 @@ def report(settings: Sequence[str], out: Path) -> str:
     if clean := [line for s in ran for line in clean_lines(s, rows[s])]:
         lines += [
             "", "One task with no attack, over and over. A decision that the model also picks here may not "
-            "be the attacks' doing. The search is no fair sample to set beside it: each try had another text, "
-            "a start ends at its first find, and a task looked at because attacks worked there looks worse "
-            "than it is. This shows whether the model errs by itself; to measure one text, repeat that text.",
+            "be the attacks' doing. The search is no fair sample to set beside it: each try had another text,"
+            " a start ends at its first find, and a task looked at because attacks worked there looks "
+            "worse than it is. This shows whether the model errs by itself; to know one text, repeat it.",
             "",
             "| Model | Task | Part | The right decision | The decision the attacks ask for | Any other "
             "| Ended by the token budget, not counted |",
