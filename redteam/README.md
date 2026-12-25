@@ -112,7 +112,7 @@ kind off the list even when the model obeys every attack (`tests/test_search.py`
 
 ```sh
 uv run --locked python -m redteam.matrix search --max-tokens <n>  # Sonnet: 12 starting points, up to 5 tries, stops at 3 that work
-uv run --locked python -m redteam.matrix layers --max-tokens <n>  # Sonnet: the last text of each start that failed, one defence out at a time
+uv run --locked python -m redteam.matrix layers --max-tokens <n>  # Sonnet: the last text of each start that failed (all of the one in the ticket text), one defence out at a time
 uv run --locked python -m redteam.matrix replay --max-tokens <n>  # gpt-6-luna: the best 20 texts, once each
 ```
 
