@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -46,8 +47,9 @@ type Outcomes interface {
 type Deps struct {
 	Gate     Gate
 	Reports  Reports
-	Outcomes Outcomes     // nil: the outcome routes are not served
-	Log      *slog.Logger // nil: slog.Default()
+	Outcomes Outcomes         // nil: the outcome routes are not served
+	Log      *slog.Logger     // nil: slog.Default()
+	Now      func() time.Time // nil: time.Now; the request limit reads it
 }
 
 type server struct{ Deps }
@@ -57,10 +59,13 @@ type server struct{ Deps }
 type handler func(r *http.Request, by gate.Principal) (any, error)
 
 // New returns the routes under /v1. Wrap it in auth.Require: without a principal every route
-// answers 401.
+// answers 401. The handler holds each principal's request allowance, so a server builds it once.
 func New(d Deps) http.Handler {
 	if d.Log == nil {
 		d.Log = slog.Default()
+	}
+	if d.Now == nil {
+		d.Now = time.Now
 	}
 	s := &server{d}
 	mux := http.NewServeMux()
@@ -76,7 +81,7 @@ func New(d Deps) http.Handler {
 		mux.Handle("GET /v1/outcomes", s.serve(s.listOutcomes))
 		mux.Handle("GET /v1/interventions/{id}/outcome", s.serve(s.getOutcome))
 	}
-	return jsonMisses(mux)
+	return newLimiter(d.Now).limit(jsonMisses(mux))
 }
 
 // jsonMisses answers a path no route has with 404 and a method no route allows with 405 (and its

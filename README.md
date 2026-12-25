@@ -53,6 +53,13 @@ GET /v1/interventions?status=rejected&before=<last-id>
 Stop when the response is `[]`. An empty or malformed `before` returns HTTP 400.
 A UUID that names no intervention returns HTTP 400 with `{"error":"unknown before"}`.
 
+## Request limit
+
+Each principal may send `/v1` a burst of 60 requests, refilled at 10 a second, across all its tokens
+and routes. Past that the answer is HTTP 429 with `{"error":"too many requests"}` and a `Retry-After`
+header in seconds; nothing ran, so the request can be sent again. The limit is per server process and
+does not cover MCP.
+
 ## Where the code is
 
 | Concept | Path |

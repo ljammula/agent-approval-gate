@@ -13,6 +13,7 @@ a place in the code and a test or a measured run; a control with no evidence is 
 | [An invented number in the daily brief](#the-daily-brief-numbers-and-workers) | figures counted by code, never the model | `aag/runtime` figure tests |
 | [An agent proposes what it should not](#agent-overreach) | default deny, per-kind checks, re-check, conditional write | `core/gate` tests, gate-direct set |
 | [Someone approves who should not](#approval-spoofing) | role split, no self-approval, principal from the credential | `core/gate` tests, `make demo-api` |
+| [One caller floods the people API](#request-flooding) | a request allowance per principal on `/v1` | `core/api/httpapi` limit tests |
 | [The ledger is edited](#ledger-tampering) | conditional updates, no delete path; no database-level guard | store contract tests; the gap is stated in its section |
 | [An outside agent](#outside-agent) | its own role, one route, bounded input | `make demo-a2a`, 15 checks with no model |
 
@@ -32,7 +33,6 @@ a place in the code and a test or a measured run; a control with no evidence is 
 | A claim confirmed too late | A claim confirmed (or its lost reply resolved) after `ApprovalGrace` less `ExecuteTimeout` from the claim is not run: the gate fails the row as late, nothing ran, and the person gets that row. A row `ExpireDue` already failed is returned as it is, also with nothing run. When the late result cannot be recorded, the person gets the error, and `ExpireDue` fails the row as interrupted; nothing ran in that case either. The subject is free for a new proposal once the row is failed |
 | A process exit during `Execute` | The action may have run with no result recorded. The row stays claimed and pending, and `ExpireDue` fails it as interrupted once the grace passes; check the subject. Shutdown waits `gate.ExecuteTimeout` plus 10 s for running approvals |
 | A person may paste a hostile note into a playbook | `aag lessons` quotes a rejection note in `REVIEW.md` and never in the rule line, but a person who copies the note into a playbook by hand puts free text into the prompt. Review `REVIEW.md` as untrusted text |
-| No rate limit on the people API | A person token can call the approve and list endpoints as fast as the server answers |
 
 ## Reporting a vulnerability
 
@@ -198,6 +198,17 @@ Someone, or an agent, approves a proposal they should not.
 
 This threat was not red-teamed. The evidence is the API walk and the console walk, which check what
 each role is refused; no one has attacked the console or the token handling.
+
+## Request flooding
+
+One caller sends `/v1` requests as fast as it can, to keep the gate and the database busy.
+
+| Control | Where it lives | Evidence |
+|---|---|---|
+| Each principal has a burst of 60 requests, refilled at 10 a second, shared by all its tokens and every `/v1` route. Past it the answer is 429 with `Retry-After`, before the request reaches the gate or the database; other principals keep their own allowance | `core/api/httpapi/limit.go` | `TestAPrincipalHasABurstOf60AcrossRoutesRefilledAt10ASecond`, `TestAllTokensOfAPrincipalShareOneAllowance`, `TestARequestPastTheLimitNeverReachesTheGate`, `TestOnePrincipalAtItsLimitLeavesAnotherItsWholeAllowance`, `TestAnApprovePastTheRequestLimitLeavesTheStoredRowPendingUntilTheClockMoves` |
+
+Left open: the limit is per server process, so N servers allow N times as much and a restart
+resets it. MCP, `/a2a` and requests without a valid token are not limited here.
 
 ## Ledger tampering
 

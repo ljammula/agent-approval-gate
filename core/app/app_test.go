@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
@@ -26,6 +27,7 @@ import (
 	"github.com/ljammula/agent-approval-gate/core/api/mcpapi"
 	"github.com/ljammula/agent-approval-gate/core/auth"
 	"github.com/ljammula/agent-approval-gate/core/gate"
+	"github.com/ljammula/agent-approval-gate/core/store/postgres"
 	"github.com/ljammula/agent-approval-gate/core/store/postgres/dbtest"
 )
 
@@ -454,5 +456,90 @@ func TestAnInboxThatWantsTheLedgerGetsTheGates(t *testing.T) {
 	}
 	if in.ledger == nil {
 		t.Error("the inbox was not given the ledger")
+	}
+}
+
+// spendV1 sends /v1 requests with the token until one gets 429; the rig's clock stands still, so
+// the allowance does not refill meanwhile.
+func spendV1(t *testing.T, url, token string) {
+	t.Helper()
+	for range 61 {
+		if status(t, "GET", url+"/v1/me", token, "") == http.StatusTooManyRequests {
+			return
+		}
+	}
+	t.Fatal("61 requests to /v1 and none got 429")
+}
+
+// builtServer serves what Build makes of the rig's kind over a fresh Postgres schema, on the rig's clock.
+func builtServer(t *testing.T) (*httptest.Server, *apitest.Rig, *pgxpool.Pool) {
+	t.Helper()
+	rig, pool := apitest.NewRig(t), dbtest.NewPool(t)
+	m := Module{Actions: []gate.ActionKind{rig.Kind}, Agents: []Agent{{ID: "a1", Kinds: []gate.Kind{"reset"}}}}
+	built, err := Build(pool, rig.Tokens, rig.Clock, m, rig.Tokens)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(built.Handler)
+	t.Cleanup(srv.Close)
+	return srv, rig, pool
+}
+
+func TestAnApprovePastTheRequestLimitLeavesTheStoredRowPendingUntilTheClockMoves(t *testing.T) {
+	srv, rig, pool := builtServer(t)
+	g, err := gate.New(postgres.NewGateStore(pool), rig.Clock, gate.Config{
+		Actions: []gate.ActionKind{rig.Kind}, Principals: map[string]gate.Allow{"a1": {Actions: []gate.Kind{"reset"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rig.Gate = g // propose into the server's database
+	iv := rig.Propose(t, "k1")
+	path := srv.URL + "/v1/interventions/" + iv.ID.String()
+
+	spendV1(t, srv.URL, apitest.PersonToken)
+	if got := status(t, "POST", path+"/approve", apitest.PersonToken, `{"note":"go"}`); got != http.StatusTooManyRequests {
+		t.Errorf("p1 approving past the limit = %d, want 429", got)
+	}
+	if stored, err := g.Get(context.Background(), iv.ID); err != nil || stored.Status != gate.StatusPending {
+		t.Errorf("row after the refused approve = %q, %v; want pending", stored.Status, err)
+	}
+	if got := status(t, "GET", path, apitest.Person2Token, ""); got != http.StatusOK {
+		t.Errorf("p2 with p1 at its limit = %d, want 200", got)
+	}
+	rig.Clock.Advance(time.Second)
+	if got := status(t, "POST", path+"/approve", apitest.PersonToken, `{"note":"go"}`); got != http.StatusOK || rig.Kind.State() != "off" {
+		t.Errorf("p1 approving a second later = %d, state %q; want 200 and off", got, rig.Kind.State())
+	}
+}
+
+func TestTheRequestLimitCoversOnlyV1(t *testing.T) {
+	srv, _, _ := builtServer(t)
+	spendV1(t, srv.URL, apitest.AgentToken)
+	for range 61 {
+		if got := status(t, "POST", srv.URL+"/mcp", apitest.AgentToken, `{}`); got == http.StatusTooManyRequests {
+			t.Fatal("POST /mcp past the /v1 limit = 429, want no limit")
+		}
+	}
+	if got := toolsOf(t, srv.URL, apitest.AgentToken); len(got) == 0 {
+		t.Error("a1 lists no MCP tools past its /v1 limit")
+	}
+	for _, path := range []string{"/healthz", "/console/"} {
+		if got := status(t, "GET", srv.URL+path, apitest.AgentToken, ""); got != http.StatusOK {
+			t.Errorf("GET %s past the /v1 limit = %d, want 200", path, got)
+		}
+	}
+}
+
+func TestAnOutsideCallerIsRefusedByRoleAndNeverLimited(t *testing.T) {
+	srv, _ := inboxServer(t, stubInbox{})
+	for range 61 {
+		if got := status(t, "GET", srv.URL+"/v1/me", apitest.OutsideToken, ""); got != http.StatusForbidden {
+			t.Fatalf("outside GET /v1/me = %d, want 403", got)
+		}
+	}
+	body := `{"jsonrpc":"2.0","id":1,"method":"GetTask","params":{"id":"` + uuid.NewString() + `"}}`
+	if got := status(t, "POST", srv.URL+"/a2a", apitest.OutsideToken, body); got != http.StatusOK {
+		t.Errorf("outside POST /a2a = %d, want 200", got)
 	}
 }
