@@ -16,7 +16,7 @@ import (
 
 const columns = `id, kind, subject_kind, subject_id, reason, evidence, expect, args, status,
 	proposed_by, client_key, decided_by, decision_note, outcome,
-	created_at, expires_at, decided_at, executed_at, claim_token, request_hash`
+	created_at, expires_at, decided_at, executed_at, claim_token, request_hash, executed_args`
 
 // micro is t in UTC at the precision Postgres keeps.
 func micro(t time.Time) time.Time { return t.UTC().Truncate(time.Microsecond) }
@@ -78,10 +78,10 @@ func positionOf(ctx context.Context, pool *pgxpool.Pool, table string, id *uuid.
 func scan(row pgx.Row) (gate.Intervention, error) {
 	var iv gate.Intervention
 	var kind, status string
-	var expect, args []byte
+	var expect, args, executedArgs []byte
 	err := row.Scan(&iv.ID, &kind, &iv.Subject.Kind, &iv.Subject.ID, &iv.Reason, &iv.Evidence, &expect, &args, &status,
 		&iv.ProposedBy, &iv.ClientKey, &iv.DecidedBy, &iv.DecisionNote, &iv.Outcome,
-		&iv.CreatedAt, &iv.ExpiresAt, &iv.DecidedAt, &iv.ExecutedAt, &iv.ClaimToken, &iv.RequestHash)
+		&iv.CreatedAt, &iv.ExpiresAt, &iv.DecidedAt, &iv.ExecutedAt, &iv.ClaimToken, &iv.RequestHash, &executedArgs)
 	if err != nil {
 		return gate.Intervention{}, err
 	}
@@ -90,6 +90,9 @@ func scan(row pgx.Row) (gate.Intervention, error) {
 	iv.DecidedAt, iv.ExecutedAt = microPtr(iv.DecidedAt), microPtr(iv.ExecutedAt)
 	if iv.Expect, err = decodeJSON[map[string]string](expect); err != nil {
 		return gate.Intervention{}, err
+	}
+	if executedArgs != nil {
+		args = executedArgs
 	}
 	if iv.Args, err = decodeJSON[map[string]any](args); err != nil {
 		return gate.Intervention{}, err

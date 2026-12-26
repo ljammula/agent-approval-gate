@@ -37,7 +37,7 @@ func (s *GateStore) Create(ctx context.Context, iv gate.Intervention) error {
 		return fmt.Errorf("%w: args: %v", gate.ErrInvalid, err)
 	}
 	_, err = s.pool.Exec(ctx, `INSERT INTO interventions (`+columns+`)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, NULL)`,
 		iv.ID, string(iv.Kind), iv.Subject.Kind, iv.Subject.ID, iv.Reason, evidenceOrEmpty(iv.Evidence), expect, args, string(iv.Status),
 		iv.ProposedBy, iv.ClientKey, iv.DecidedBy, iv.DecisionNote, iv.Outcome,
 		micro(iv.CreatedAt), micro(iv.ExpiresAt), microPtr(iv.DecidedAt), microPtr(iv.ExecutedAt), iv.ClaimToken, iv.RequestHash)
@@ -197,9 +197,10 @@ func (s *GateStore) Complete(ctx context.Context, id uuid.UUID, c gate.Completio
 	if err != nil {
 		return gate.Intervention{}, fmt.Errorf("%w: args: %v", gate.ErrInvalid, err)
 	}
+	// Executed with no args is stored as JSON null: SQL NULL would read back as the proposed args.
 	iv, found, err := s.one(ctx, `UPDATE interventions SET status = $2::text, outcome = $3,
 	executed_at = CASE WHEN $2::text = 'executed' THEN $4::timestamptz ELSE executed_at END,
-	args = CASE WHEN $2::text = 'executed' THEN $5::jsonb ELSE args END
+	executed_args = CASE WHEN $2::text = 'executed' THEN COALESCE($5::jsonb, 'null') END
 WHERE id = $1 AND status = 'pending_approval' AND decided_by <> ''
 RETURNING `+columns, id, string(c.Status), c.Outcome, micro(c.At), args)
 	if err != nil {
