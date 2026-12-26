@@ -3,12 +3,14 @@ package postgres_test
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
 
 	"github.com/ljammula/agent-approval-gate/core/store/postgres"
 	"github.com/ljammula/agent-approval-gate/core/store/postgres/dbtest"
@@ -151,6 +153,40 @@ WHERE proname = 'refuse_ledger_change' AND pronamespace = current_schema()::regn
 		t.Fatal(err)
 	}
 	wantRefused(t, pool, "DELETE FROM interventions", "interventions", "ledger rows are never removed")
+}
+
+func TestRollbackKeepsTheArgsThatRan(t *testing.T) {
+	for name, tc := range map[string]struct{ change, want string }{
+		"other args":   {`executed_args = '{"n": 2}', status = 'executed'`, `{"n": 2}`},
+		"no args":      {`executed_args = 'null', status = 'executed'`, "none"},
+		"not executed": {`status = 'refused'`, `{"n": 1}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			pool := dbtest.NewPool(t)
+			seedLedger(t, pool)
+			db := stdlib.OpenDBFromPool(pool)
+			defer db.Close()
+			if _, err := pool.Exec(ctx, "UPDATE interventions SET "+tc.change); err != nil {
+				t.Fatal(err)
+			}
+			// Rollback undoes every migration, the tables too; this undoes the guard alone.
+			migrations, err := goose.NewProvider(goose.DialectPostgres, db, os.DirFS("migrations"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := migrations.DownTo(ctx, 5); err != nil {
+				t.Fatal(err)
+			}
+			var got string
+			if err := pool.QueryRow(ctx, "SELECT COALESCE(args::text, 'none') FROM interventions").Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Errorf("args after the rollback = %s, want %s", got, tc.want)
+			}
+		})
+	}
 }
 
 // seedLedger stores one unfinished row in each ledger table.

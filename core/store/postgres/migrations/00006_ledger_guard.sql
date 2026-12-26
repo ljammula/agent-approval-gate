@@ -71,4 +71,6 @@ CREATE TRIGGER outcomes_fixed BEFORE UPDATE ON outcomes FOR EACH ROW
 -- +goose Down
 -- CASCADE also drops the triggers, which all use the function.
 DROP FUNCTION refuse_ledger_change() CASCADE;
+-- The version before keeps what ran in args, with no args as SQL NULL, so a rollback puts it back there.
+UPDATE interventions SET args = NULLIF(executed_args, 'null') WHERE executed_args IS NOT NULL;
 ALTER TABLE interventions DROP COLUMN executed_args;
